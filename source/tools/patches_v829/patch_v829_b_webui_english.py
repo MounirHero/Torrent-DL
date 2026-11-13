@@ -1,0 +1,21 @@
+# v8.29 (b): WebUI pages in English (the last Italian messages of the phone/browser pages)
+import io, os
+ROOT = os.environ.get('PSPLAY_ROOT', '/mnt/agents/work/bbr/ps5-homebrew-ui')
+def load(rel): return io.open(os.path.join(ROOT, rel), encoding='utf-8').read()
+def save(rel, s): io.open(os.path.join(ROOT, rel), 'w', encoding='utf-8').write(s)
+def rep(s, old, new, n=1):
+    assert s.count(old) == n, (old[:80], s.count(old))
+    return s.replace(old, new)
+w = load('src/ppcore/pp_webui.c')
+w = rep(w, "Needs browser: supera Cloudflare nel browser, copia il link diretto e usa il campo sotto.",
+        "Needs browser: pass the Cloudflare check in the browser, copy the direct link and use the field below.")
+w = rep(w, 'err[0] ? err : "login fallito"', 'err[0] ? err : "login failed"')
+w = rep(w, 'fetch fallito: controlla login/server', 'fetch failed: check login/server')
+w = rep(w, 'download playlist fallito', 'playlist download failed')
+w = rep(w, 'installazione in corso', 'install in progress')
+w = rep(w, '\\"err\\":\\"avvio fallito\\"', '\\"err\\":\\"start failed\\"')
+save('src/ppcore/pp_webui.c', w)
+j = load('src/ppcore/webui_appjs.h')
+j = rep(j, "(it.dir?'cartella':fmtB(it.size))", "(it.dir?'folder':fmtB(it.size))")
+save('src/ppcore/webui_appjs.h', j)
+print('patch_v829_b_webui_english: ok')

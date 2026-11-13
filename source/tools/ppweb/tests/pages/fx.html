@@ -1,0 +1,15 @@
+<html><head><style>body{background:#202124;color:#e8eaed;font-family:sans-serif;margin:20px}
+.t{display:inline-block;width:150px;height:90px;margin:10px;vertical-align:top} .t img{width:150px;height:75px}
+.g{filter:grayscale(1)} .s{filter:sepia(1)} .i{filter:invert(1)} .b{filter:blur(3px)} .br{filter:brightness(.5)} .h{filter:hue-rotate(120deg)}
+.c{clip-path:circle(40%)} .p{clip-path:polygon(50% 0, 100% 100%, 0 100%)}
+.bg{position:relative;height:120px;background:linear-gradient(90deg,#ea4335,#fbbc04,#34a853,#1a73e8);margin-top:20px}
+.glass{position:absolute;left:60px;top:20px;width:300px;height:80px;backdrop-filter:blur(8px);background:rgba(255,255,255,0.15);border-radius:12px;padding:10px}
+.fade{animation:fadein 2s forwards;opacity:0} @keyframes fadein{from{opacity:0;transform:translateY(20px)} to{opacity:1;transform:translateY(0)}}
+</style></head><body>
+<div class="t"><img src="http://127.0.0.1:8099/wide.svg">none</div><div class="t g"><img src="http://127.0.0.1:8099/wide.svg">grayscale</div>
+<div class="t s"><img src="http://127.0.0.1:8099/wide.svg">sepia</div><div class="t i"><img src="http://127.0.0.1:8099/wide.svg">invert</div>
+<div class="t b"><img src="http://127.0.0.1:8099/wide.svg">blur</div><div class="t br"><img src="http://127.0.0.1:8099/wide.svg">brightness</div>
+<div class="t h"><img src="http://127.0.0.1:8099/wide.svg">hue-rotate</div><div class="t"><img class="c" src="http://127.0.0.1:8099/wide.svg">circle</div>
+<div class="t"><img class="p" src="http://127.0.0.1:8099/wide.svg">polygon</div>
+<div class="bg"><div class="glass">backdrop-filter: blur (frosted glass)</div></div>
+<p class="fade">animated in with keyframes: shown in its final state</p></body></html>

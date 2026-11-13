@@ -1,0 +1,228 @@
+961	Presentación detenida	Diaporama arrêté	Diashow gestoppt
+962	Presentación: una foto cada 5 segundos	Diaporama : une photo toutes les 5 secondes	Diashow: alle 5 Sekunden ein Foto
+963	Ranura	Emplacement	Platz
+964	Pequeño	Petit	Klein
+965	SMB necesita el nombre de la carpeta compartida	SMB a besoin du nom du dossier partagé	SMB braucht den Namen der Freigabe
+966	Suave	Lisse	Weich
+967	Suave	Doux	Sanft
+968	Fuente	Source	Quelle
+969	Fuente: 	Source : 	Quelle: 
+970	Fuentes	Sources	Quellen
+971	Límite de velocidad	Limite de vitesse	Geschwindigkeitslimit
+972	Patrocinio saltado (SponsorBlock)	Sponsor passé (SponsorBlock)	Sponsor übersprungen (SponsorBlock)
+973	Cuadrado	Carré	Quadrat
+974	Cuadrado en la página: volver a buscar	Carré sur la page : nouvelle analyse	Quadrat auf der Seite: erneut suchen
+975	Cuadrado: descargar del repositorio de trucos · archivos en /data/ps_play/cheats	Carré : télécharger depuis le dépôt de triches · fichiers dans /data/ps_play/cheats	Quadrat: aus dem Cheat-Repo laden · Dateien in /data/ps_play/cheats
+976	Cuadrado: descargar del repositorio de partidas · Triángulo: aplicar con el asistente	Carré : télécharger depuis le dépôt de sauvegardes · Triangle : appliquer via l'assistant	Quadrat: aus dem Spielstand-Repo laden · Dreieck: über den Helfer anwenden
+977	Cuadrado: teclado	Carré : clavier	Quadrat: Tastatur
+978	Descubrimiento SSDP en 239.255.255.250:1900 · Cuadrado: reintentar	Découverte SSDP sur 239.255.255.250:1900 · Carré : réessayer	SSDP-Suche auf 239.255.255.250:1900 · Quadrat: wiederholen
+979	Búsqueda SSDP en curso...	Recherche SSDP en cours...	SSDP-Suche läuft...
+980	Sonda de la fase 3 enviada: resultados en /data/ps_play/logs/wine3.log	Sonde de la phase 3 envoyée : résultats dans /data/ps_play/logs/wine3.log	Phase-3-Test gesendet: Ergebnisse in /data/ps_play/logs/wine3.log
+981	Estrellas	Étoiles	Sterne
+982	Iniciar	Démarrer	Starten
+983	Empezar en la última página	Démarrer sur la dernière page	Auf der letzten Seite starten
+984	Iniciar la cola	Démarrer la file	Warteschlange starten
+985	Iniciar el servidor FTP	Démarrer le serveur FTP	FTP-Server starten
+986	Iniciar Wine	Démarrer Wine	Wine starten
+987	Iniciado: los registros de abajo se actualizan cada 2 s	Démarré : les journaux ci-dessous se mettent à jour toutes les 2 s	Gestartet: die Protokolle unten aktualisieren sich alle 2 s
+988	Iniciando 	Démarrage de 	Starte 
+989	Iniciando el emisor de demostración...	Démarrage de la source de démo...	Demo-Quelle wird gestartet...
+990	Iniciando el juego en el PC	Lancement du jeu sur le PC	Spiel wird am PC gestartet
+991	Iniciando el juego...	Lancement du jeu...	Spiel wird gestartet...
+992	Iniciando el torrent...	Démarrage du torrent...	Torrent wird gestartet...
+993	Estado cargado de la ranura 	État chargé depuis l'emplacement 	Status geladen aus Platz 
+994	Estado guardado en la ranura 	État enregistré dans l'emplacement 	Status gespeichert in Platz 
+995	Quedarse	Rester	Bleiben
+996	PASOS DENTRO DE WINE (wine_trace.log)	ÉTAPES DANS WINE (wine_trace.log)	SCHRITTE IN WINE (wine_trace.log)
+997	Detener	Arrêter	Stopp
+998	¿Detener la reproducción?	Arrêter la lecture ?	Wiedergabe stoppen?
+999	Detener la cola	Arrêter la file	Warteschlange stoppen
+1000	Almacenamiento	Stockage	Speicher
+1001	emisión	flux	Stream
+1002	Emisión no reproducible	Flux non lisible	Stream nicht abspielbar
+1003	Catálogo de streaming · Cuadrado: buscar	Catalogue de streaming · Carré : rechercher	Streaming-Katalog · Quadrat: suchen
+1004	Stremio no accesible	Stremio inaccessible	Stremio nicht erreichbar
+1005	Estirar	Étirer	Strecken
+1006	Retraso de subtítulos	Décalage des sous-titres	Untertitelverzögerung
+1007	Idioma de los subtítulos	Langue des sous-titres	Untertitelsprache
+1008	Tamaño de los subtítulos	Taille des sous-titres	Untertitelgröße
+1009	Pista de subtítulos	Piste de sous-titres	Untertitelspur
+1010	Subtítulos	Sous-titres	Untertitel
+1011	Subtítulos desde el audio (Whisper)	Sous-titres depuis l'audio (Whisper)	Untertitel aus dem Ton (Whisper)
+1012	Subtítulos desde el audio: 	Sous-titres depuis l'audio : 	Untertitel aus dem Ton: 
+1013	Subtítulos desde el audio: preparando...	Sous-titres depuis l'audio : préparation...	Untertitel aus dem Ton: Vorbereitung...
+1014	Subtítulos traducidos	Sous-titres traduits	Untertitel übersetzt
+1015	Intercambiar X/O	Inverser X/O	X/O tauschen
+1016	Cambiar de disco	Changer de disque	Disc wechseln
+1017	SISTEMA	SYSTÈME	SYSTEM
+1018	Sistema	Système	System
+1019	Pestaña	Onglet	Tab
+1020	Probando los espejos de 	Test des miroirs de 	Teste die Mirrors von 
+1021	Texto	Texte	Text
+1022	Texto del teléfono guardado: rellena el próximo teclado	Texte du téléphone enregistré : il remplit le prochain clavier	Text vom Handy gespeichert: füllt die nächste Tastatur
+1023	Tamaño del texto	Taille du texte	Textgröße
+1024	La cuenta se guarda en la consola (/data/ps_play/services)	Le compte est enregistré sur la console (/data/ps_play/services)	Das Konto wird auf der Konsole gespeichert (/data/ps_play/services)
+1025	La consola entrará en reposo cuando terminen todas las descargas	La console se mettra en veille à la fin de tous les téléchargements	Die Konsole geht in den Ruhemodus, wenn alle Downloads fertig sind
+1026	El dispositivo no es un reproductor (sin AVTransport)	L'appareil n'est pas un lecteur (pas d'AVTransport)	Das Gerät ist kein Renderer (kein AVTransport)
+1027	el emulador falló mientras	l'émulateur a planté pendant	der Emulator ist abgestürzt während
+1028	El juego no se pudo iniciar: 	Le jeu n'a pas pu démarrer : 	Das Spiel konnte nicht starten: 
+1029	El host necesita una verificación: complétala en el navegador: 	L'hébergeur demande une vérification : terminez-la dans le navigateur : 	Der Hoster verlangt eine Prüfung: im Browser abschließen: 
+1030	El panel se cierra solo cuando llega el enlace  ·  Círculo para cerrar	Le panneau se ferme seul à l'arrivée du lien  ·  Rond pour fermer	Das Fenster schließt sich von selbst, wenn der Link ankommt  ·  Kreis zum Schließen
+1031	El PC necesita un servidor VNC (TightVNC, RealVNC, UltraVNC...)  ·  O: cancelar	Le PC a besoin d'un serveur VNC (TightVNC, RealVNC, UltraVNC...)  ·  O : annuler	Der PC braucht einen VNC-Server (TightVNC, RealVNC, UltraVNC...)  ·  O: abbrechen
+1032	El PIN necesita al menos 4 cifras	Le code doit avoir au moins 4 chiffres	Die PIN braucht mindestens 4 Ziffern
+1033	El puerto debe ser un número	Le port doit être un nombre	Der Port muss eine Zahl sein
+1034	La posición guardada no era válida: empezando desde el principio	La position enregistrée n'était pas valide : lecture depuis le début	Die gespeicherte Position war ungültig: Start von vorn
+1035	La sesión terminó	La session est terminée	Die Sitzung ist beendet
+1036	Tema	Thème	Design
+1037	Tema guardado: 	Thème enregistré : 	Design gespeichert: 
+1038	Tema: 	Thème : 	Design: 
+1039	Temas	Thèmes	Designs
+1040	luego 	puis 	dann 
+1041	Este complemento no tiene catálogos	Ce module n'a pas de catalogue	Dieses Add-on hat keine Kataloge
+1042	esta carpeta	ce dossier	dieser Ordner
+1043	este juego no está en RetroAchievements	ce jeu n'est pas dans RetroAchievements	dieses Spiel ist nicht bei RetroAchievements
+1044	Este juego no está instalado en la consola (solo quedan sus datos)	Ce jeu n'est pas installé sur la console (il n'en reste que les données)	Dieses Spiel ist nicht auf der Konsole installiert (nur seine Daten sind noch da)
+1045	Este juego no está instalado en la consola (solo quedan sus datos): 	Ce jeu n'est pas installé sur la console (il n'en reste que les données) : 	Dieses Spiel ist nicht auf der Konsole installiert (nur seine Daten sind noch da): 
+1046	Esta emisora no se inició: 	Cette station n'a pas démarré : 	Dieser Sender ist nicht gestartet: 
+1047	Fondo de los mosaicos	Fond des tuiles	Kachelhintergrund
+1048	Color de los mosaicos	Couleur des tuiles	Kachelfarbe
+1049	Esquinas de los mosaicos	Coins des tuiles	Kachelecken
+1050	Menú del mosaico	Menu de la tuile	Kachelmenü
+1051	Se acaba el tiempo: quedan unos 5 minutos	Le temps est presque écoulé : environ 5 minutes restantes	Die Zeit ist fast um: noch etwa 5 Minuten
+1052	Se acabó el tiempo: ¡a descansar!	Le temps est écoulé : place au repos !	Die Zeit ist um - Zeit für eine Pause!
+1053	Tiempo agotado esperando la verificación	Délai dépassé en attendant la vérification	Zeitüberschreitung beim Warten auf die Prüfung
+1054	Tiempo agotado: inténtalo de nuevo	Délai dépassé : réessayez	Zeitüberschreitung: erneut versuchen
+1055	Tintado	Teinté	Getönt
+1056	Detalles del título	Détails du titre	Titeldetails
+1057	ID de títulos encontrados en /user/app	ID de titres trouvés dans /user/app	Gefundene Titel-IDs in /user/app
+1058	Para copiar	À copier	Zum Kopieren
+1059	Para mover	À déplacer	Zum Verschieben
+1060	en svc_accounts.txt	dans svc_accounts.txt	in svc_accounts.txt
+1061	Herramientas	Outils	Werkzeuge
+1062	Torrent (obteniendo metadatos)	Torrent (récupération des métadonnées)	Torrent (Metadaten werden geholt)
+1063	Torrent terminado: 	Torrent terminé : 	Torrent fertig: 
+1064	Carpeta de torrents	Dossier des torrents	Torrent-Ordner
+1065	Búsqueda de torrents fallida (red o API caída)	Échec de la recherche de torrents (réseau ou API en panne)	Torrent-Suche fehlgeschlagen (Netzwerk/API ausgefallen)
+1066	Torrent iniciado: primero los metadatos y luego una descarga en orden (podrás verlo pronto)	Torrent lancé : d'abord les métadonnées, puis un téléchargement dans l'ordre (visionnage bientôt possible)	Torrent gestartet: erst Metadaten, dann Download der Reihe nach (bald ansehbar)
+1067	Torrent detenido: 	Torrent arrêté : 	Torrent gestoppt: 
+1068	Panel táctil: menú  ·  L3: guardar  ·  R3: cargar	Pavé tactile : menu  ·  L3 : sauvegarder  ·  R3 : charger	Touchpad: Menü  ·  L3: speichern  ·  R3: laden
+1069	Pista	Piste	Titel
+1070	Traducir a	Traduire en	Übersetzen nach
+1071	Traduciendo subtítulos...	Traduction des sous-titres...	Untertitel werden übersetzt...
+1072	Caché de traducción borrada	Cache de traduction vidé	Übersetzungscache geleert
+1073	Traducción fallida	Échec de la traduction	Übersetzung fehlgeschlagen
+1074	Translúcido	Translucide	Durchscheinend
+1075	Triángulo / Círculo: cerrar	Triangle / Rond : fermer	Dreieck / Kreis: schließen
+1076	Triángulo: reproducir/pausar desde aquí	Triangle : lecture/pause d'ici	Dreieck: von hier abspielen/pausieren
+1077	Triángulo: reanudar el último	Triangle : reprendre le dernier	Dreieck: letztes fortsetzen
+1078	Triángulo: resuélvela AQUÍ en la consola (abre el navegador del sistema).	Triangle : résolvez-la ICI sur la console (ouvre le navigateur du système).	Dreieck: HIER auf der Konsole lösen (öffnet den Systembrowser).
+1079	Trofeos	Trophées	Trophäen
+1080	TROFEOS	TROPHÉES	TROPHÄEN
+1081	Guía de TV	Guide TV	TV-Programm
+1082	Guía de TV: 	Guide TV : 	TV-Programm: 
+1083	Guías de TV (EPG)	Guides TV (EPG)	TV-Programme (EPG)
+1084	Dos paneles	Deux panneaux	Zwei Bereiche
+1085	Tipo	Type	Typ
+1086	sin cambios durante	inchangé pendant	unverändert seit
+1087	Entendiendo...	Analyse...	Verstehe...
+1088	Desbloquear desde el teléfono	Déverrouiller depuis le téléphone	Vom Handy entsperren
+1089	Desbloqueado desde el teléfono: 	Déverrouillé depuis le téléphone : 	Vom Handy entsperrt: 
+1090	Desmarcar	Démarquer	Markierung aufheben
+1091	No accesible	Inaccessible	Nicht erreichbar
+1092	hasta las 	jusqu'à 	bis 
+1093	Subir	Monter	Nach oben
+1094	Arriba/Abajo: canal  ·  X: ver  ·  O: cerrar	Haut/Bas : chaîne  ·  X : regarder  ·  O : fermer	Oben/Unten: Sender  ·  X: ansehen  ·  O: schließen
+1095	Arriba/Abajo: elegir  ·  Círculo: volver a los PC	Haut/Bas : choisir  ·  Rond : retour aux PC	Oben/Unten: wählen  ·  Kreis: zurück zu den PCs
+1096	Arriba/Abajo: elegir  ·  Cruz: leer en el navegador  ·  Círculo: cerrar	Haut/Bas : choisir  ·  Croix : lire dans le navigateur  ·  Rond : fermer	Oben/Unten: wählen  ·  Kreuz: im Browser lesen  ·  Kreis: schließen
+1097	Arriba/Abajo: elegir  ·  Cuadrado: borrar archivo  ·  Círculo: cerrar	Haut/Bas : choisir  ·  Carré : supprimer le fichier  ·  Rond : fermer	Oben/Unten: wählen  ·  Quadrat: Datei löschen  ·  Kreis: schließen
+1098	Arriba/Abajo: elegir  ·  X: aplicar  ·  Círculo: cerrar	Haut/Bas : choisir  ·  X : appliquer  ·  Rond : fermer	Oben/Unten: wählen  ·  X: anwenden  ·  Kreis: schließen
+1099	Arriba/Abajo: elegir  ·  X: abrir plugin  ·  Círculo: cerrar	Haut/Bas : choisir  ·  X : ouvrir le plugin  ·  Rond : fermer	Oben/Unten: wählen  ·  X: Plugin öffnen  ·  Kreis: schließen
+1100	Arriba/Abajo: elegir  ·  X: reproducir / abrir  ·  Círculo: atrás	Haut/Bas : choisir  ·  X : lire / ouvrir  ·  Rond : retour	Oben/Unten: wählen  ·  X: abspielen / öffnen  ·  Kreis: zurück
+1101	Arriba/Abajo: desplazar  ·  Cruz: cerrar	Haut/Bas : défiler  ·  Croix : fermer	Oben/Unten: blättern  ·  Kreuz: schließen
+1102	Arriba/Abajo: volumen	Haut/Bas : volume	Oben/Unten: Lautstärke
+1103	ACTUALIZACIÓN	MISE À JOUR	UPDATE
+1104	Actualizar todo	Tout mettre à jour	Alle aktualisieren
+1105	Actualización disponible en el catálogo nexgen	Mise à jour disponible dans le catalogue nexgen	Update im nexgen-Katalog verfügbar
+1106	Actualizar catálogo	Mettre à jour le catalogue	Katalog aktualisieren
+1107	actualización v	mise à jour v	Update v
+1108	ACTUALIZACIONES DISPONIBLES	MISES À JOUR DISPONIBLES	UPDATES VERFÜGBAR
+1109	Actualizaciones disponibles	Mises à jour disponibles	Updates verfügbar
+1110	Actualizando 	Mise à jour de 	Aktualisiere 
+1111	Actualizando el catálogo...	Mise à jour du catalogue...	Katalog wird aktualisiert...
+1112	Actualizando...	Mise à jour...	Wird aktualisiert...
+1113	subir / descargar	envoi / téléchargement	hoch- / herunterladen
+1114	SUBIR PAYLOAD DESDE EL TELÉFONO	ENVOYER UN PAYLOAD DEPUIS LE TÉLÉPHONE	PAYLOAD VOM HANDY HOCHLADEN
+1115	Escalado	Mise à l'échelle	Hochskalierung
+1116	Intensidad del escalado	Intensité de la mise à l'échelle	Stärke der Hochskalierung
+1117	Usar para catálogos	Utiliser pour les catalogues	Für Kataloge verwenden
+1118	Usuario (opcional)	Utilisateur (facultatif)	Benutzer (optional)
+1119	Nombre de usuario	Nom d'utilisateur	Benutzername
+1120	Se necesita verificación: complétala en el navegador: 	Vérification nécessaire : terminez-la dans le navigateur : 	Prüfung nötig: im Browser abschließen: 
+1121	Vibración	Vibration	Vibration
+1122	Vídeo	Vidéo	Video
+1123	VÍDEO Y SUBTÍTULOS	VIDÉO ET SOUS-TITRES	VIDEO & UNTERTITEL
+1124	OPCIONES DE VÍDEO	OPTIONS VIDÉO	VIDEOOPTIONEN
+1125	Vídeo: %.1f h este mes, %.1f h en total	Vidéo : %.1f h ce mois-ci, %.1f h au total	Video: %.1f h diesen Monat, %.1f h insgesamt
+1126	Vista	Affichage	Ansicht
+1127	Órdenes de voz (mantén L3)	Commandes vocales (maintenez L3)	Sprachbefehle (L3 halten)
+1128	Órdenes de voz desactivadas	Commandes vocales désactivées	Sprachbefehle aus
+1129	Órdenes de voz activadas: mantén L3 y habla, p. ej. "open music"	Commandes vocales activées : maintenez L3 et parlez, ex. "open music"	Sprachbefehle an: L3 halten und sprechen, z. B. "open music"
+1130	Órdenes de voz: 	Commandes vocales : 	Sprachbefehle: 
+1131	Voz: 	Voix : 	Stimme: 
+1132	Volumen	Volume	Lautstärke
+1133	Esperando la red...	En attente du réseau...	Warte auf das Netzwerk...
+1134	Esperando la imagen...	En attente de l'image...	Warte auf das Bild...
+1135	Fondo de pantalla	Fond d'écran	Hintergrundbild
+1136	Modo del fondo de pantalla	Mode du fond d'écran	Hintergrundbild-Modus
+1137	Fondo de pantalla aplicado	Fond d'écran défini	Hintergrundbild gesetzt
+1138	Fondo de pantalla: 	Fond d'écran : 	Hintergrundbild: 
+1139	Fondo de pantalla: desactivado	Fond d'écran : désactivé	Hintergrundbild: aus
+1140	Ver	Regarder	Ansehen
+1141	Ondas	Vagues	Wellen
+1142	Novedades de 	Nouveautés de 	Neu in 
+1143	¿Qué canción es esta?	Quelle est cette chanson ?	Welcher Song ist das?
+1144	Blanco	Blanc	Weiß
+1145	Prefijo de Windows	Préfixe Windows	Windows-Präfix
+1146	Programas de Windows en la PS5	Programmes Windows sur la PS5	Windows-Programme auf der PS5
+1147	Wine de un inicio anterior sigue en marcha: reinicia la consola y vuelve a intentarlo	Wine d'un lancement précédent tourne encore : redémarrez la console, puis réessayez	Wine von einem früheren Start läuft noch: Konsole neu starten, dann erneut versuchen
+1148	SALIDA DE WINE (wine_out.log)	SORTIE DE WINE (wine_out.log)	WINE-AUSGABE (wine_out.log)
+1149	Sonda de Wine	Sonde Wine	Wine-Test
+1150	Sonda de Wine enviada: resultados en /data/ps_play/logs/winecheck.log	Sonde Wine envoyée : résultats dans /data/ps_play/logs/winecheck.log	Wine-Test gesendet: Ergebnisse in /data/ps_play/logs/winecheck.log
+1151	Sonda de la fase 3 de Wine	Sonde Wine phase 3	Wine-Test Phase 3
+1152	Wine, Moonlight y Escritorio remoto	Wine, Moonlight et Bureau à distance	Wine, Moonlight und Remotedesktop
+1153	No se encuentra wine3.elf	wine3.elf introuvable	wine3.elf nicht gefunden
+1154	No se encuentra winecheck.elf	winecheck.elf introuvable	winecheck.elf nicht gefunden
+1155	No se encuentra winepe.elf	winepe.elf introuvable	winepe.elf nicht gefunden
+1156	No se encuentra winerun.elf	winerun.elf introuvable	winerun.elf nicht gefunden
+1157	Trabajando	En cours	In Arbeit
+1158	Escríbelo como smb://usuario:contraseña@DIRECCIÓN-PC/CARPETA	Écrivez-le sous la forme smb://utilisateur:motdepasse@ADRESSE-PC/PARTAGE	Schreibe es als smb://benutzer:passwort@PC-ADRESSE/FREIGABE
+1159	Escribe primero la dirección (IP o nombre)	Écrivez d'abord l'adresse (IP ou nom)	Zuerst die Adresse eingeben (IP oder Name)
+1160	Escribe primero la dirección del PC	Écrivez d'abord l'adresse du PC	Zuerst die Adresse des PCs eingeben
+1161	PIN incorrecto	Code incorrect	Falsche PIN
+1162	X u O: cerrar	X ou O : fermer	X oder O: schließen
+1163	X u O: soltar	X ou O : déposer	X oder O: ablegen
+1164	X: añadir a stremio.cfg · O/Triángulo: cerrar	X : ajouter à stremio.cfg · O/Triangle : fermer	X: zu stremio.cfg hinzufügen · O/Dreieck: schließen
+1165	X: elegir  ·  O: cerrar	X : choisir  ·  O : fermer	X: wählen  ·  O: schließen
+1166	X: CONECTAR	X : CONNECTER	X: VERBINDEN
+1167	X: conectar  ·  Options dos veces: desconectar	X : connecter  ·  Options deux fois : déconnecter	X: verbinden  ·  Options zweimal: trennen
+1168	X: detalles y descarga · Arriba/Abajo/Izq./Der.: mover	X : détails et téléchargement · Haut/Bas/Gauche/Droite : déplacer	X: Details & Download · Oben/Unten/Links/Rechts: bewegen
+1169	X: DESCONECTAR	X : DÉCONNECTER	X: TRENNEN
+1170	X: siguiente  ·  Options: saltar el tutorial	X : suivant  ·  Options : passer le tutoriel	X: weiter  ·  Options: Tutorial überspringen
+1171	X: emparejar / abrir juegos  ·  Cuadrado: quitar PC  ·  Círculo: cerrar	X : associer / ouvrir les jeux  ·  Carré : retirer le PC  ·  Rond : fermer	X: koppeln / Spiele öffnen  ·  Quadrat: PC entfernen  ·  Kreis: schließen
+1172	X: reproducir  ·  Cuadrado: mundo/Italia/pódcasts/mezcla  ·  O: cerrar	X : lire  ·  Carré : monde/Italie/podcasts/mix  ·  O : fermer	X: abspielen  ·  Quadrat: weltweit/Italien/Podcasts/Mix  ·  O: schließen
+1173	X: jugar · Triángulo: lista / cajas 3D · O: atrás	X : jouer · Triangle : liste / boîtiers 3D · O : retour	X: spielen · Dreieck: Liste / 3D-Hüllen · O: zurück
+1174	X: reproducir ahora  ·  O: cancelar	X : lire maintenant  ·  O : annuler	X: jetzt abspielen  ·  O: abbrechen
+1175	X: reproducir/pausa  ·  </>: -10s/+10s  ·  O: salir	X : lecture/pause  ·  </> : -10s/+10s  ·  O : quitter	X: Wiedergabe/Pause  ·  </>: -10s/+10s  ·  O: beenden
+1176	X: leer  ·  Triángulo: actualizar	X : lire  ·  Triangle : actualiser	X: lesen  ·  Dreieck: aktualisieren
+1177	X: escribir/confirmar · Triángulo: borrar · Cuadrado: cerrar	X : saisir/confirmer · Triangle : effacer · Carré : fermer	X: tippen/bestätigen · Dreieck: löschen · Quadrat: schließen
+1178	X: ver a pantalla completa	X : regarder en plein écran	X: im Vollbild ansehen
+1179	Dirección del panel Xtream Codes, p. ej. http://servidor:8080	Adresse du panneau Xtream Codes, ex. http://serveur:8080	Adresse des Xtream-Codes-Panels, z. B. http://server:8080
+1180	Sí	Oui	Ja
+1181	Tus favoritos	Vos favoris	Deine Favoriten
+1182	Tu biblioteca	Votre bibliothèque	Deine Bibliothek
+1183	Tu música de USB y /data/ps_play	Votre musique depuis l'USB et /data/ps_play	Deine Musik von USB und /data/ps_play
+1184	Tu PS Play, a tu manera	Votre PS Play, à votre façon	Dein PS Play, wie du es willst
+1185	Tus estadísticas	Vos statistiques	Deine Statistiken
+1186	TU VERSIÓN	VOTRE VERSION	DEINE VERSION
+1187	Tuyo: 	Le vôtre : 	Deins: 
+1188	YouTube: no se encontró ninguna emisión (piped caído)	YouTube : aucun flux trouvé (piped en panne)	YouTube: kein Stream gefunden (piped ausgefallen)

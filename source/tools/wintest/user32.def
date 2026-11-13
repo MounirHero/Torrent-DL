@@ -1,0 +1,19 @@
+LIBRARY user32.dll
+EXPORTS
+RegisterClassExA
+CreateWindowExA
+ShowWindow
+UpdateWindow
+GetMessageA
+TranslateMessage
+DispatchMessageA
+DefWindowProcA
+PostQuitMessage
+BeginPaint
+EndPaint
+InvalidateRect
+SetTimer
+LoadCursorA
+GetClientRect
+FillRect
+wsprintfA

@@ -1,0 +1,7 @@
+<html><body style="margin:0;font-family:sans-serif;background:#f8f9fa;color:#202124">
+<div style="padding:10px"><label><input type="checkbox" id="cb"> I'm not a robot</label>
+<p><input id="t" placeholder="code" style="width:150px"> <button id="go">Send</button></p><p id="r">-</p><a id="next" href="http://127.0.0.1:8099/widget2.html">next step</a></div>
+<script>
+document.getElementById('cb').addEventListener('change', (e) => { document.getElementById('r').textContent = 'checked: ' + e.target.checked; });
+document.getElementById('go').addEventListener('click', () => { document.getElementById('r').textContent = 'sent: ' + document.getElementById('t').value; });
+</script></body></html>

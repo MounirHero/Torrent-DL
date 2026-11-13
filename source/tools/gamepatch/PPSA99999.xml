@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<Patch>
+  <TitleID><ID>PPSA99999</ID></TitleID>
+  <Metadata Title="Test" Name="bytes with ImageBase" Author="t" PatchVer="1.0" AppVer="01.000.000" ImageBase="0x35b4c000" AppElf="eboot.bin">
+    <PatchList><!-- a comment inside PatchList -->
+      <Line Type="bytes" Address="0x35b4c100" Value="9090"/>
+      <Line Type="bytes32" Address="0x35b5c010" Value="0x12345678"/>
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Test" Name="mask + offset" AppVer="01.000.000" ImageBase="0x0" AppElf="eboot.bin">
+    <PatchList><Line Type="mask" Address="c5 f9 ?? 87" Value="cccc" Offset="+2"/></PatchList>
+  </Metadata>
+  <Metadata Title="Test" Name="patchCall" AppVer="mask" ImageBase="0x0" AppElf="eboot.bin">
+    <PatchList><Line Type="patchCall" Address="0x1200" Value="b801000000c3"/></PatchList>
+  </Metadata>
+  <Metadata Title="Test" Name="jump32" AppVer="all" ImageBase="0x0" AppElf="eboot.bin">
+    <PatchList><Line Type="mask_jump32" Address="48 89 c7 48 83 c4" Target="de ad be ef" Size="7" Value="31c0" Offset="+0"/></PatchList>
+  </Metadata>
+  <Metadata Title="Test" Name="other version" AppVer="01.020.000" ImageBase="0x0" AppElf="eboot.bin">
+    <PatchList><Line Type="bytes" Address="0x100" Value="90"/></PatchList>
+  </Metadata>
+  <Metadata Title="Test" Name="module patch" AppVer="01.000.000" ImageBase="0x0" AppElf="libGame.prx">
+    <PatchList><Line Type="bytes" Address="0x100" Value="90"/></PatchList>
+  </Metadata>
+  <Metadata Title="Test" Name="pattern absent" AppVer="01.000.000" ImageBase="0x0" AppElf="eboot.bin">
+    <PatchList><Line Type="bytes" Address="0x100" Value="90"/><Line Type="mask" Address="11 22 33 44 55" Value="90"/></PatchList>
+  </Metadata>
+  <Metadata Title="Test" Name="outside the module" AppVer="01.000.000" ImageBase="0x0" AppElf="eboot.bin">
+    <PatchList><Line Type="bytes" Address="0x900000" Value="90"/></PatchList>
+  </Metadata>
+</Patch>

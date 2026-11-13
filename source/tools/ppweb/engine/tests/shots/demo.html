@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html><head><style>
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.5 'DejaVu Sans'; color: #222; background: #f2f3f7; }
+header { display: flex; align-items: center; justify-content: space-between; padding: 0 32px; height: 64px; background: #1e2a44; color: white; }
+.logo { font: bold 24px 'DejaVu Serif'; letter-spacing: 1px; }
+nav { display: flex; gap: 24px; }
+nav a { color: #cfd8ff; text-decoration: none; }
+nav a.active { color: white; border-bottom: 3px solid #ffb703; padding-bottom: 4px; }
+.hero { margin: 24px 32px; padding: 32px; border-radius: 14px; background: #3a5bd9; color: white; display: grid; grid-template-columns: 2fr 1fr; gap: 24px; align-items: center; }
+.hero h1 { margin: 0 0 8px; font: bold 34px/1.2 'DejaVu Serif'; }
+.hero p { margin: 0; opacity: 0.9; }
+.badge { justify-self: end; background: #ffb703; color: #1e2a44; padding: 16px 24px; border-radius: 40px; font-weight: bold; }
+main { display: flex; gap: 24px; margin: 0 32px; align-items: flex-start; }
+.cards { flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
+.card { background: white; border: 1px solid #dde1ea; border-radius: 10px; padding: 16px; }
+.card h3 { margin: 0 0 6px; font-size: 18px; color: #1e2a44; }
+.card .tag { display: inline-block; background: #e8edff; color: #3a5bd9; font-size: 12px; padding: 2px 8px; border-radius: 10px; }
+.card p { margin: 8px 0 0; font-size: 14px; color: #555; }
+aside { width: 280px; background: white; border: 1px solid #dde1ea; border-radius: 10px; padding: 16px; }
+aside h4 { margin: 0 0 8px; }
+aside ul { margin: 0; padding-left: 20px; }
+table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
+th, td { border-bottom: 1px solid #dde1ea; padding: 6px 4px; text-align: left; }
+th { color: #1e2a44; }
+form { margin-top: 16px; display: flex; gap: 8px; }
+input { flex: 1; }
+button { background: #3a5bd9; color: white; border: none; border-radius: 6px; padding: 6px 14px; }
+footer { margin: 24px 32px 0; padding: 16px 0 24px; border-top: 1px solid #ccd; color: #667; font-size: 13px; text-align: center; }
+.float { float: right; width: 90px; height: 60px; margin: 0 0 8px 12px; background: #ffd6a5; border-radius: 6px; }
+</style></head><body>
+<header><div class="logo">PS Play News</div><nav><a class="active" href="#">Home</a><a href="#">Giochi</a><a href="#">Hardware</a><a href="#">Community</a></nav></header>
+<section class="hero"><div><h1>Il nuovo motore del browser</h1><p>Costruito da zero, componente per componente, e misurato contro un riferimento.</p></div><div class="badge">Build 52</div></section>
+<main>
+  <div class="cards">
+    <div class="card"><span class="tag">Motore</span><h3>Parser HTML</h3><p>7.046 casi su 7.046 della suite ufficiale del tokenizer.</p></div>
+    <div class="card"><span class="tag">CSS</span><h3>Cascata</h3><p>Selettori, colori, var(), calc(), @layer e @media verificati.</p></div>
+    <div class="card"><span class="tag">Layout</span><h3>Flex e Grid</h3><div class="float"></div><p>Tutti gli algoritmi della specifica, con il testo che scorre accanto ai float.</p></div>
+    <div class="card"><span class="tag">Tabelle</span><h3>Tabelle</h3><p>Colspan, rowspan e bordi collassati come nei browser.</p></div>
+  </div>
+  <aside><h4>Stato</h4><ul><li>Tokenizer HTML</li><li>Costruzione albero</li><li>Cascata CSS</li><li>Layout</li></ul>
+    <table><tr><th>Area</th><th>Esito</th></tr><tr><td>Flexbox</td><td>96/96</td></tr><tr><td>Grid</td><td>163/163</td></tr><tr><td>Tabelle</td><td>99/99</td></tr></table>
+    <form><input type="text" placeholder="Cerca"><button>Vai</button></form>
+  </aside>
+</main>
+<footer>PS Play - motore ppengine, anteprima del disegno</footer>
+</body></html>

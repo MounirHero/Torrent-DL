@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#071d16">
+<title>Torrent &amp; DL</title>
+<style>
+:root{--bg:#071d16;--card:rgba(255,255,255,.06);--line:rgba(255,255,255,.10);--acc:#34d399;--accl:#a7f3d0;--accdk:#022c22;--txt:#fff;--sub:#b8d2c7;--dim:#7a9a8e;--lime:#86efac;--red:#fca5a5}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.wrap{max-width:1200px;margin:0 auto;padding:16px}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.logo{width:40px;height:40px;border-radius:10px;background:var(--acc);display:grid;place-items:center;color:var(--accdk);font-weight:800}
+h1{font-size:20px;margin:0}
+.pill{padding:4px 10px;border-radius:999px;background:rgba(52,211,153,.18);color:var(--accl);font-size:12px;font-weight:600}
+.stats{margin-left:auto;color:var(--sub);font-weight:600;font-size:13px}
+.grid{display:grid;grid-template-columns:1fr;gap:16px}
+@media(min-width:900px){.grid{grid-template-columns:1.3fr 1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
+.input{display:flex;gap:8px;align-items:center;background:rgba(255,255,255,.08);border:2px solid rgba(52,211,153,.7);border-radius:14px;padding:4px 6px 4px 12px}
+.input input{flex:1;background:none;border:0;color:var(--txt);font-size:16px;padding:10px 0;outline:none;min-width:0}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+button,.btn{appearance:none;border:0;border-radius:999px;padding:10px 16px;font-weight:700;font-size:14px;cursor:pointer;color:var(--txt);background:rgba(255,255,255,.1)}
+button.pri{background:var(--acc);color:var(--accdk)}
+button.small{padding:6px 12px;font-size:13px}
+.drop{border:2px dashed rgba(167,243,208,.5);color:var(--sub);background:none;flex:1;min-width:180px;text-align:center}
+.drop.over{background:rgba(52,211,153,.12)}
+.sec{font-size:12px;font-weight:700;color:var(--dim);letter-spacing:.04em;margin:16px 0 8px;text-transform:uppercase;display:flex;justify-content:space-between}
+.item{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.04);margin-bottom:8px}
+.item .k{width:34px;height:34px;border-radius:10px;background:rgba(52,211,153,.18);display:grid;place-items:center;color:var(--acc);font-weight:800;flex:none}
+.item .b{flex:1;min-width:0}
+.item .t{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .s{color:var(--sub);font-size:13px}
+.bar{height:6px;border-radius:3px;background:rgba(255,255,255,.12);margin-top:6px;overflow:hidden}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--acc),var(--accl))}
+.seeds{color:var(--lime);font-weight:700}
+.muted{color:var(--dim);font-size:13px}
+.err{color:var(--red)}
+.set{display:grid;grid-template-columns:1fr auto;gap:8px 12px;align-items:center}
+.set input{background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:10px;color:var(--txt);padding:8px 10px;width:100%}
+.steps button{min-width:38px;padding:6px 0}
+.steps button.on{background:var(--acc);color:var(--accdk)}
+#pinbox{position:fixed;inset:0;background:rgba(3,14,10,.92);display:none;align-items:center;justify-content:center;padding:20px}
+#pinbox .card{max-width:360px;width:100%;text-align:center}
+#pin{font-size:32px;letter-spacing:12px;text-align:center;width:100%;background:rgba(255,255,255,.08);border:2px solid var(--acc);border-radius:14px;color:var(--txt);padding:10px;margin:12px 0}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--acc);color:var(--accdk);font-weight:700;padding:10px 18px;border-radius:999px;display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">&#8681;</div>
+    <div><h1>Torrent &amp; DL</h1><div class="muted">PS5 web panel</div></div>
+    <span class="pill" id="conn">connecting</span>
+    <span class="stats" id="stats"></span>
+  </header>
+  <div class="grid">
+    <div>
+      <div class="card">
+        <div class="input"><span>&#128279;</span><input id="q" placeholder="Paste a link or a magnet, or type to search" autocomplete="off" autocapitalize="off"></div>
+        <div class="row">
+          <button class="pri" id="go">Download</button>
+          <button id="find">Search</button>
+          <label class="btn drop" id="drop">Drop .torrent files here or tap<input type="file" id="file" accept=".torrent" multiple hidden></label>
+        </div>
+        <div class="muted" style="margin-top:8px">Torrents and magnets go to /data/torrent, everything else to /data/download.</div>
+      </div>
+      <div class="sec"><span id="restitle">Search</span><span id="ressrc"></span></div>
+      <div id="results" class="muted">Search your Prowlarr and Jackett: type something and press Search.</div>
+    </div>
+    <div>
+      <div class="card">
+        <div class="sec" style="margin-top:0"><span>On the PS5 now</span><span>live &#9679;</span></div>
+        <div id="queue" class="muted">Loading...</div>
+        <div class="row"><button class="small" id="clear">Clear finished</button></div>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <div class="sec" style="margin-top:0"><span>Settings</span></div>
+        <div class="set">
+          <span>Simultaneous downloads</span><span class="steps" id="s_dl"></span>
+          <span>Active torrents at once</span><span class="steps" id="s_tr"></span>
+          <span>Speed limit (kB/s, 0 = none)</span><input id="cap" inputmode="numeric" style="width:110px">
+          <span>Prowlarr address</span><input id="prowlarr" placeholder="http://192.168.1.10:9696">
+          <span>Prowlarr API key</span><input id="prowlarr_key" placeholder="unchanged">
+          <span>Jackett address</span><input id="jackett" placeholder="http://192.168.1.10:9117">
+          <span>Jackett API key</span><input id="jackett_key" placeholder="unchanged">
+        </div>
+        <div class="row"><button class="pri small" id="save">Save</button></div>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="pinbox"><div class="card"><h2 style="margin:0 0 6px">PIN</h2><div class="muted">Type the PIN shown on the PS5 (Torrent &amp; DL, touchpad).</div>
+<input id="pin" inputmode="numeric" maxlength="4"><button class="pri" id="pinok" style="width:100%">Enter</button></div></div>
+<div id="toast"></div>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const size = b => b <= 0 ? '' : b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GB' : b >= 1048576 ? (b / 1048576).toFixed(0) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+const toast = t => { const e = $('#toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => e.style.display = 'none', 2600); };
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body});
+  if (r.status === 401) { $('#pinbox').style.display = 'flex'; throw new Error('pin'); }
+  return r.json();
+}
+const form = o => Object.entries(o).map(([k, v]) => encodeURIComponent(k) + '=' + encodeURIComponent(v)).join('&');
+let cfg = null;
+function steps(id, val, max, key) {
+  const el = $(id); el.innerHTML = '';
+  for (let i = 1; i <= max; i++) { const b = document.createElement('button'); b.textContent = i; if (i === val) b.className = 'on';
+    b.onclick = async () => { await api('/api/settings', form({[key]: i})); refresh(); }; el.appendChild(b); }
+}
+async function refresh() {
+  try {
+    const s = await api('/api/state');
+    $('#conn').textContent = 'connected';
+    const items = s.items || [];
+    const speed = items.reduce((a, i) => a + (i.state === 'active' && i.kbps ? i.kbps : 0), 0);
+    $('#stats').textContent = (speed > 0 ? '\u2193 ' + (speed >= 1024 ? (speed / 1024).toFixed(1) + ' MB/s' : Math.round(speed) + ' kB/s') + '   ' : '') + (s.free > 0 ? size(s.free) + ' free' : '');
+    $('#queue').innerHTML = items.length ? items.map(i => {
+      const pct = i.kind === 'bt' ? i.progress : (i.total > 0 ? Math.floor(100 * i.have / i.total) : 0);
+      const sub = i.kind === 'bt' ? `Torrent \u00b7 ${i.state} \u00b7 ${i.peers} peers` : `${i.state}${i.kbps > 0 && i.state === 'active' ? ' \u00b7 ' + Math.round(i.kbps) + ' kB/s' : ''}${i.total > 0 ? ' \u00b7 ' + size(i.have) + ' / ' + size(i.total) : ''}`;
+      const act = i.state === 'paused' ? 'resume' : (i.state === 'active' || i.state === 'queued') ? 'pause' : null;
+      return `<div class="item"><div class="k">${i.kind === 'bt' ? 'U' : '&#8681;'}</div><div class="b"><div class="t">${esc(i.label)}</div>
+        <div class="s ${i.err ? 'err' : ''}">${esc(i.err || sub)}</div>${i.state !== 'done' ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ''}</div>
+        ${act ? `<button class="small" onclick="cmd('${act}','${i.id}')">${act === 'pause' ? 'Pause' : 'Resume'}</button>` : ''}
+        <button class="small" onclick="cmd('${i.state === 'done' ? 'remove' : 'cancel'}','${i.id}')">&#10005;</button></div>`; }).join('') : '<div class="muted">Nothing yet: paste a link or search.</div>';
+    if (!cfg || document.activeElement.tagName !== 'INPUT') {
+      cfg = s.settings; steps('#s_dl', cfg.max_dl, 5, 'max_dl'); steps('#s_tr', cfg.max_tr, 3, 'max_tr');
+      if (document.activeElement.id !== 'cap') $('#cap').value = cfg.cap;
+      if (document.activeElement.id !== 'prowlarr') $('#prowlarr').value = cfg.prowlarr;
+      if (document.activeElement.id !== 'jackett') $('#jackett').value = cfg.jackett;
+      $('#prowlarr_key').placeholder = cfg.prowlarr_key ? 'saved - unchanged' : 'API key';
+      $('#jackett_key').placeholder = cfg.jackett_key ? 'saved - unchanged' : 'API key';
+    }
+  } catch (e) { if (e.message !== 'pin') $('#conn').textContent = 'offline'; }
+}
+async function cmd(verb, id) { await api('/api/cmd', form({verb, id})); refresh(); }
+async function add(url, label) {
+  const r = await api('/api/add', form({url, label: label || ''}));
+  toast(r.ok ? 'Sent to the PS5' : 'Could not add it'); refresh();
+}
+async function search(q) {
+  $('#restitle').textContent = 'Search \u00b7 "' + q + '"'; $('#results').innerHTML = '<div class="muted">Searching...</div>';
+  const r = await api('/api/search?q=' + encodeURIComponent(q));
+  if (!r.configured) { $('#results').innerHTML = '<div class="muted">Add your Prowlarr or Jackett address and API key in Settings to search torrents.</div>'; return; }
+  $('#ressrc').textContent = r.results.length + ' results';
+  $('#results').innerHTML = r.results.length ? r.results.map((h, k) => `<div class="item"><div class="k">${h.link.startsWith('magnet:') ? 'U' : '&#8681;'}</div><div class="b"><div class="t">${esc(h.title)}</div>
+    <div class="s">${size(h.size)} \u00b7 <span class="seeds">${h.seeds}</span> / ${h.peers} \u00b7 ${esc(h.source)}</div></div>
+    <button class="pri small" onclick="sendHit(${k})">Send to PS5</button></div>`).join('') : '<div class="muted">No results.</div>';
+  window.hits = r.results;
+}
+function sendHit(k) { const h = window.hits[k]; add(h.link, h.title); }
+$('#go').onclick = () => { const v = $('#q').value.trim(); if (!v) return; if (/^(https?|ftp|magnet):/i.test(v)) { add(v); $('#q').value = ''; } else search(v); };
+$('#find').onclick = () => { const v = $('#q').value.trim(); if (v) search(v); };
+$('#q').onkeydown = e => { if (e.key === 'Enter') $('#go').click(); };
+$('#clear').onclick = () => cmd('clear', '0');
+$('#save').onclick = async () => {
+  const o = {cap: $('#cap').value || '0', prowlarr: $('#prowlarr').value.trim(), jackett: $('#jackett').value.trim()};
+  if ($('#prowlarr_key').value) o.prowlarr_key = $('#prowlarr_key').value.trim();
+  if ($('#jackett_key').value) o.jackett_key = $('#jackett_key').value.trim();
+  await api('/api/settings', form(o)); $('#prowlarr_key').value = ''; $('#jackett_key').value = ''; toast('Saved'); refresh();
+};
+async function upload(files) {
+  for (const f of files) {
+    const r = await fetch('/api/torrent', {method: 'POST', headers: {'X-Filename': f.name}, body: await f.arrayBuffer()});
+    const j = await r.json().catch(() => ({})); toast(j.ok ? f.name + ' sent to the PS5' : f.name + ': not added');
+  }
+  refresh();
+}
+$('#file').onchange = e => upload(e.target.files);
+const drop = $('#drop');
+['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => upload(e.dataTransfer.files));
+$('#pinok').onclick = async () => { const r = await fetch('/api/login', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: 'pin=' + $('#pin').value});
+  if (r.ok) { $('#pinbox').style.display = 'none'; refresh(); } else toast('Wrong PIN'); };
+refresh(); setInterval(refresh, 2000);
+</script>
+</body>
+</html>

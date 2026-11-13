@@ -1,0 +1,240 @@
+1	ninguna: pon direcciones XMLTV en /data/ps_play/config/epg_urls.txt	aucune : mettez des adresses XMLTV dans /data/ps_play/config/epg_urls.txt	keine: XMLTV-Adressen in /data/ps_play/config/epg_urls.txt eintragen
+2	Nada descargándose (hasta 3 a la vez)	Aucun téléchargement (jusqu'à 3 à la fois)	Nichts wird geladen (bis zu 3 gleichzeitig)
+3	(predeterminado)	(par défaut)	(Standard)
+4	(juego ya instalado: se puede borrar)	(jeu déjà installé : suppression sans risque)	(Spiel bereits installiert: kann gelöscht werden)
+5	(en pausa)	(en pause)	(pausiert)
+6	(Ajustes > Sistema > Mostrar mosaicos ocultos)	(Paramètres > Système > Afficher les tuiles masquées)	(Einstellungen > System > Ausgeblendete Kacheln zeigen)
+7	(tu juego es v	(votre jeu est en v	(dein Spiel ist v
+8	-  error: 	-  erreur : 	-  Fehler: 
+9	·  CONECTADO	·  CONNECTÉ	·  VERBUNDEN
+10	·  juegos gratis  ·  Abajo: explorar  ·  Cuadrado: toda la tienda	·  jeux gratuits  ·  Bas : parcourir  ·  Carré : toute la boutique	·  Gratisspiele  ·  Unten: durchsuchen  ·  Quadrat: ganzer Shop
+11	·  en etaHEN elige "Cache and reload Cheats list"	·  dans etaHEN choisissez "Cache and reload Cheats list"	·  in etaHEN "Cache and reload Cheats list" wählen
+12	·  ninguna orden reconocida	·  aucune commande reconnue	·  kein Befehl erkannt
+13	·  emisor en silencio	·  source muette	·  Quelle stumm
+14	·  solo lectura	·  lecture seule	·  schreibgeschützt
+15	·  ver Descargas	·  voir Téléchargements	·  siehe Downloads
+16	·  sin guardar	·  non enregistré	·  nicht gespeichert
+17	·  X reintentos	·  X nouvelles tentatives	·  X Wiederholungen
+18	✓ tu versión	✓ votre version	✓ deine Version
+19	(una carpeta no puede ir dentro de sí misma)	(un dossier ne peut pas aller dans lui-même)	(ein Ordner kann nicht in sich selbst liegen)
+20	(ver la página Descargas; descomprime los repositorios en la carpeta)	(voir la page Téléchargements ; décompressez les dépôts dans le dossier)	(siehe Downloads; Repos in den Ordner entpacken)
+21	(Cuadrado: solo jugables)	(Carré : jouables seulement)	(Quadrat: nur spielbare)
+22	(Cuadrado: mostrar todo)	(Carré : tout afficher)	(Quadrat: alle zeigen)
+23	· cargando...	· chargement...	· wird geladen...
+24	logros	succès	Erfolge
+25	álbumes	albums	Alben
+26	y tu juego es v	et votre jeu est en v	und dein Spiel ist v
+27	completado	terminé	abgeschlossen
+28	consolas	consoles	Konsolen
+29	fallido	échec	fehlgeschlagen
+30	fallido (ver el registro)	échec (voir le journal)	fehlgeschlagen (siehe Protokoll)
+31	archivo(s) copiado(s) al PC	fichier(s) copié(s) sur le PC	Datei(en) auf den PC kopiert
+32	carpeta(s) omitida(s): por ahora solo archivos	dossier(s) ignoré(s) : fichiers seulement pour l'instant	Ordner übersprungen: vorerst nur Dateien
+33	libre	libre	frei
+34	libres de 	libres sur 	frei von 
+35	juego: 	jeu : 	Spiel: 
+36	juegos	jeux	Spiele
+37	juegos en 	jeux sur 	Spiele auf 
+38	en curso	en cours	läuft
+39	en segundo plano: 	en arrière-plan : 	im Hintergrund: 
+40	es ahora la fuente del catálogo	est maintenant la source du catalogue	ist jetzt die Katalogquelle
+41	elemento(s)	élément(s)	Element(e)
+42	elementos	éléments	Elemente
+43	cargados  ·  /data/ps_play/catalogs	chargés  ·  /data/ps_play/catalogs	geladen  ·  /data/ps_play/catalogs
+44	necesita una verificación en el navegador: inícialo de nuevo desde la Tienda	nécessite une vérification dans le navigateur : relancez-le depuis la Boutique	braucht eine Prüfung im Browser: erneut im Shop starten
+45	dispositivos nuevos	nouveaux appareils	neue Geräte
+46	emparejado	associé	gekoppelt
+47	PC guardado(s)	PC enregistré(s)	PC(s) gespeichert
+48	PC guardado(s)  · 	PC enregistré(s)  · 	PC(s) gespeichert  · 
+49	fuentes reproducibles	sources lisibles	abspielbare Quellen
+50	reproducciones	lectures	Wiedergaben
+51	rechazado: carpeta dentro de sí misma)	refusé : dossier dans lui-même)	abgelehnt: Ordner in sich selbst)
+52	carpetas de guardado	dossiers de sauvegarde	Speicherordner
+53	ajustes	paramètres	Einstellungen
+54	canciones	chansons	Songs
+55	fuente(s) no accesible(s)	source(s) inaccessible(s)	Quelle(n) nicht erreichbar
+56	noticias	articles	Meldungen
+57	torrent(s) activo(s)	torrent(s) actif(s)	Torrent(s) aktiv
+58	total  ·  usado 	total  ·  utilisé 	gesamt  ·  belegt 
+59	pistas	pistes	Titel
+60	actualizaciones descargándose	mises à jour en téléchargement	Updates werden geladen
+61	%d ROMs encontradas	%d ROMs trouvées	%d ROMs gefunden
+62	%ld min restantes	%ld min restantes	noch %ld Min.
+63	(Cruz para escribir)	(Croix pour saisir)	(Kreuz zum Tippen)
+64	(vacío)	(vide)	(leer)
+65	(GeForce Experience muestra su propia ventana de PIN)	(GeForce Experience affiche sa propre fenêtre de PIN)	(GeForce Experience zeigt ein eigenes PIN-Fenster)
+66	(aún no hay registro)	(pas encore de journal)	(noch kein Protokoll)
+67	(aún no hay pasos)	(pas encore d'étapes)	(noch keine Schritte)
+68	(esperando el registro de prueba...)	(en attente du journal de test...)	(warte auf das Testprotokoll...)
+69	+ Añadir una carpeta de red (SMB / FTP / NFS / SFTP)	+ Ajouter un dossier réseau (SMB / FTP / NFS / SFTP)	+ Netzwerkordner hinzufügen (SMB / FTP / NFS / SFTP)
+70	+ Añadir un PC (su dirección)	+ Ajouter un PC (son adresse)	+ PC hinzufügen (seine Adresse)
+71	+%d más · panel táctil	+%d de plus · pavé tactile	+%d weitere · Touchpad
+72	, app: 	, app : 	, App: 
+73	, carpeta	, dossier	, Ordner
+74	, página	, page	, Seite
+75	=	=	=
+76	archivos .torrent en /data/ps_play/torrents	fichiers .torrent dans /data/ps_play/torrents	.torrent-Dateien in /data/ps_play/torrents
+77	30 minutos más	30 minutes de plus	30 Minuten mehr
+78	9 sistemas compatibles	9 systèmes pris en charge	9 Systeme unterstützt
+79	: etaHEN no lo cargará	: etaHEN ne le chargera pas	: etaHEN lädt es nicht
+80	: su emulador falló antes - reinicia PS Play para intentarlo de nuevo	: son émulateur a planté - redémarrez PS Play pour réessayer	: sein Emulator ist abgestürzt - PS Play neu starten und erneut versuchen
+81	Ya hay una copia en curso	Une copie est déjà en cours	Es läuft bereits eine Kopie
+82	Ya hay una copia al PC en curso	Une copie vers le PC est déjà en cours	Es läuft bereits eine Kopie zum PC
+83	Se envió una foto a la PS5: las fotos aún no se muestran	Une photo a été envoyée à la PS5 : les photos ne s'affichent pas encore	Ein Foto wurde an die PS5 gesendet: Fotos werden noch nicht angezeigt
+84	Ya se está iniciando un torrent, espera...	Un torrent démarre déjà, patientez...	Ein Torrent startet bereits, bitte warten...
+85	Color de acento	Couleur d'accent	Akzentfarbe
+86	Acceso denegado o inexistente: 	Accès refusé ou introuvable : 	Zugriff verweigert oder fehlt: 
+87	Cuenta	Compte	Konto
+88	Cuenta: 	Compte : 	Konto: 
+89	Clave de AcoustID	Clé AcoustID	AcoustID-Schlüssel
+90	Clave de AcoustID eliminada	Clé AcoustID supprimée	AcoustID-Schlüssel entfernt
+91	Clave de AcoustID guardada	Clé AcoustID enregistrée	AcoustID-Schlüssel gespeichert
+92	AcoustID no accesible	AcoustID inaccessible	AcoustID nicht erreichbar
+93	Acciones	Actions	Aktionen
+94	DESCARGAS ACTIVAS / RECIENTES	TÉLÉCHARGEMENTS ACTIFS / RÉCENTS	AKTIVE / LETZTE DOWNLOADS
+95	DESCARGAS ACTIVAS	TÉLÉCHARGEMENTS ACTIFS	AKTIVE DOWNLOADS
+96	Añadir	Ajouter	Hinzufügen
+97	Añadir 	Ajouter 	Hinzufügen 
+98	AÑADIR CATÁLOGO	AJOUTER UN CATALOGUE	KATALOG HINZUFÜGEN
+99	Añadir catálogo	Ajouter un catalogue	Katalog hinzufügen
+100	AÑADIR DESDE EL TELÉFONO	AJOUTER DEPUIS LE TÉLÉPHONE	VOM HANDY HINZUFÜGEN
+101	Añadir desde el teléfono	Ajouter depuis le téléphone	Vom Handy hinzufügen
+102	Añadido a marcadores	Ajouté aux favoris	Zu Lesezeichen hinzugefügt
+103	Añadido a favoritos	Ajouté aux favoris	Zu Favoriten hinzugefügt
+104	Añadido a favoritos: 	Ajouté aux favoris : 	Zu Favoriten hinzugefügt: 
+105	Añadido a la cola: 	Ajouté à la file : 	Zur Warteschlange hinzugefügt: 
+106	Añadido a la cola (guardado en config.txt)	Ajouté à la file (enregistré dans config.txt)	Zur Warteschlange hinzugefügt (in config.txt gespeichert)
+107	Añadido: 	Ajouté : 	Hinzugefügt: 
+108	Complemento añadido, cargando el manifiesto...	Module ajouté, chargement du manifeste...	Add-on hinzugefügt, Manifest wird geladen...
+109	Complemento ya instalado	Module déjà installé	Add-on bereits installiert
+110	Complemento ya presente	Module déjà présent	Add-on bereits vorhanden
+111	Catálogos del complemento · O: atrás	Catalogues du module · O : retour	Add-on-Kataloge · O: zurück
+112	TIENDA DE COMPLEMENTOS	BOUTIQUE DE MODULES	ADD-ON-STORE
+113	Complemento no accesible	Module inaccessible	Add-on nicht erreichbar
+114	Dirección (IP o nombre)	Adresse (IP ou nom)	Adresse (IP oder Name)
+115	Todo	Tout	Alle
+116	Todos los juegos	Tous les jeux	Alle Spiele
+117	Todas las listas	Toutes les listes	Alle Listen
+118	Todas las fuentes: 	Toutes les sources : 	Alle Quellen: 
+119	Todos los títulos	Tous les titres	Alle Titel
+120	Ya existe: 	Existe déjà : 	Existiert bereits: 
+121	Ya registrado	Déjà enregistré	Bereits registriert
+122	Ya se está enviando, espera	Envoi déjà en cours, patientez	Wird bereits gesendet, bitte warten
+123	y escríbelo allí	et saisissez-le là-bas	und dort eingeben
+124	Fondo animado	Fond animé	Animierter Hintergrund
+125	Ya hay otra instalación en curso	Une autre installation est déjà en cours	Eine andere Installation läuft bereits
+126	Archivos de la app: 	Fichiers de l'app : 	App-Dateien: 
+127	Información de la app	Infos sur l'app	App-Info
+128	Se aplica en cada inicio de 	Appliqué à chaque lancement de 	Wird bei jedem Start angewendet von 
+129	Se aplica al instante · guardado en /data/ps_play · L1/R1: secciones	Appliqué immédiatement · enregistré dans /data/ps_play · L1/R1 : sections	Sofort angewendet · in /data/ps_play gespeichert · L1/R1: Bereiche
+130	Aplicación solicitada al asistente (requiere jailbreak)	Application demandée à l'assistant (jailbreak requis)	Anwendung beim Helfer angefordert (Jailbreak nötig)
+131	Archivo comprimido	Archive	Archiv
+132	Formato	Format	Format
+133	Relación de aspecto	Format d'image	Seitenverhältnis
+134	Audio	Audio	Audio
+135	Audio en cola para descargar: 	Audio en file de téléchargement : 	Audio zum Download eingereiht: 
+136	Pista de audio	Piste audio	Tonspur
+137	Autenticando...	Authentification...	Anmeldung...
+138	AUTOR	AUTEUR	AUTOR
+139	Traducción automática	Traduction auto	Auto-Übersetzung
+140	Traducir subtítulos automáticamente	Traduire les sous-titres automatiquement	Untertitel automatisch übersetzen
+141	Buscar actualizaciones automáticamente	Vérification auto des mises à jour	Automatische Update-Prüfung
+142	Actualizar el catálogo de payloads automáticamente	Mise à jour auto du catalogue de payloads	Payload-Katalog automatisch aktualisieren
+143	Avatar	Avatar	Avatar
+144	Atrás	Retour	Zurück
+145	atrás	retour	zurück
+146	Volver al vídeo	Retour à la vidéo	Zurück zum Video
+147	Copiar partidas guardadas	Sauvegarder les parties	Spielstände sichern
+148	Copiar ajustes	Sauvegarder les paramètres	Einstellungen sichern
+149	Copiar las partidas guardadas ahora	Sauvegarder les parties maintenant	Spielstände jetzt sichern
+150	Descargas en segundo plano	Téléchargements en arrière-plan	Hintergrund-Downloads
+151	Sincronización en segundo plano...	Synchronisation en arrière-plan...	Hintergrund-Synchronisierung...
+152	Copia de seguridad en curso...	Sauvegarde en cours...	Sicherung läuft...
+153	Copia de seguridad en /data/ps_play/saves en integración	Sauvegarde vers /data/ps_play/saves en cours d'intégration	Sicherung nach /data/ps_play/saves wird integriert
+154	Copias en 	Sauvegardes dans 	Sicherungen in 
+155	Negro	Noir	Schwarz
+156	Salida de audio Bluetooth	Sortie audio Bluetooth	Bluetooth-Audioausgabe
+157	Dispositivos Bluetooth	Appareils Bluetooth	Bluetooth-Geräte
+158	MARCADORES	FAVORIS	LESEZEICHEN
+159	Brillo	Luminosité	Helligkeit
+160	Explorar	Parcourir	Durchsuchen
+161	Explorar / cambiar panel	Parcourir / changer de panneau	Durchsuchen / Bereich wechseln
+162	Navegador abierto: completa la verificación, se descarga solo	Navigateur ouvert : terminez la vérification, le téléchargement démarre seul	Browser geöffnet: Prüfung abschließen, der Download startet von selbst
+163	Caché borrada: 	Cache vidé : 	Cache geleert: 
+164	Cancelar	Annuler	Abbrechen
+165	Cancelar / quitar	Annuler / retirer	Abbrechen / entfernen
+166	No se puede crear data/homebrew	Impossible de créer data/homebrew	data/homebrew kann nicht erstellt werden
+167	No se puede crear el certificado de la consola	Impossible de créer le certificat de la console	Konsolenzertifikat kann nicht erstellt werden
+168	No se puede abrir 	Impossible d'ouvrir 	Kann nicht geöffnet werden: 
+169	No se puede abrir el navegador: enlace vacío	Impossible d'ouvrir le navigateur : lien vide	Browser kann nicht geöffnet werden: leerer Link
+170	No se puede abrir el archivo	Impossible d'ouvrir le fichier	Datei kann nicht geöffnet werden
+171	No se puede abrir esta imagen	Impossible d'ouvrir cette image	Bild kann nicht geöffnet werden
+172	No se puede abrir esta emisión	Impossible d'ouvrir ce flux	Stream kann nicht geöffnet werden
+173	No se puede abrir este vídeo	Impossible d'ouvrir cette vidéo	Video kann nicht geöffnet werden
+174	No se puede reproducir este archivo	Impossible de lire ce fichier	Datei kann nicht abgespielt werden
+175	No se puede reproducir este enlace	Impossible de lire ce lien	Link kann nicht abgespielt werden
+176	No se puede leer 	Impossible de lire 	Kann nicht gelesen werden: 
+177	No se puede leer el archivo comprimido: 	Impossible de lire l'archive : 	Archiv kann nicht gelesen werden: 
+178	No se pueden leer los juegos: 	Impossible de lire les jeux : 	Spiele können nicht gelesen werden: 
+179	No se puede reanudar este contenido	Impossible de reprendre ce média	Medium kann nicht fortgesetzt werden
+180	No se puede guardar (¿ubicación de solo lectura?)	Impossible d'enregistrer (emplacement en lecture seule ?)	Speichern nicht möglich (schreibgeschützter Ort?)
+181	No se puede iniciar el cargador	Impossible de démarrer le chargeur	Loader kann nicht gestartet werden
+182	Captura activa: pasa la verificación en el navegador y luego inicia la descarga.	Capture active : passez la vérification dans le navigateur, puis lancez le téléchargement.	Erfassung aktiv: Prüfung im Browser bestehen, dann den Download starten.
+183	Capturado de la consola: 	Capturé depuis la console : 	Von der Konsole erfasst: 
+184	TRANSMITIR	DIFFUSER	STREAMEN
+185	Transmitir (DLNA)	Diffuser (DLNA)	Streamen (DLNA)
+186	Transmisión fallida	Échec de la diffusion	Streamen fehlgeschlagen
+187	La transmisión no se inició	La diffusion n'a pas démarré	Streamen konnte nicht starten
+188	Transmisión iniciada en el reproductor	Diffusion lancée sur le lecteur	Streamen auf dem Renderer gestartet
+189	Transmitir a la PS5: 	Diffuser vers la PS5 : 	Auf die PS5 streamen: 
+190	Transmite a esta PS5: visible como "PS5 (PS Play)"	Diffusez vers cette PS5 : visible comme "PS5 (PS Play)"	Auf diese PS5 streamen: sichtbar als "PS5 (PS Play)"
+191	Transmitiendo al reproductor...	Diffusion vers le lecteur...	Streame zum Renderer...
+192	Catálogo	Catalogue	Katalog
+193	Contenido del catálogo · O: atrás	Contenu du catalogue · O : retour	Kataloginhalt · O: zurück
+194	Catálogo: 	Catalogue : 	Katalog: 
+195	Catálogos	Catalogues	Kataloge
+196	Catálogos y servicios	Catalogues et services	Kataloge und Dienste
+197	Cambiar	Changer	Ändern
+198	Canal %d de %d	Chaîne %d sur %d	Sender %d von %d
+199	canales	chaînes	Sender
+200	Canales	Chaînes	Sender
+201	Truco enviado al asistente (parche en memoria)	Triche envoyée à l'assistant (correctif en mémoire)	Cheat an den Helfer gesendet (Patch im Speicher)
+202	TRUCOS ACTIVOS	TRICHES ACTIVES	CHEATS AKTIV
+203	Trucos aplicados: 	Triches appliquées : 	Cheats angewendet: 
+204	Trucos instalados para etaHEN: actívalos en el juego desde el menú de etaHEN	Triches installées pour etaHEN : activez-les en jeu depuis le menu etaHEN	Cheats für etaHEN installiert: im Spiel über das etaHEN-Menü aktivieren
+205	Trucos instalados, pero el juego no se pudo iniciar	Triches installées, mais le jeu n'a pas pu démarrer	Cheats installiert, aber das Spiel konnte nicht starten
+206	Trucos instalados: iniciando el juego, actívalos desde el menú de etaHEN	Triches installées : lancement du jeu, activez-les depuis le menu etaHEN	Cheats installiert: Spiel startet, im etaHEN-Menü aktivieren
+207	Comprobar la conexión	Vérifier la connexion	Verbindung prüfen
+208	Verificación superada: descarga iniciada	Vérification réussie : téléchargement lancé	Prüfung bestanden: Download gestartet
+209	Buscar actualizaciones	Vérifier les mises à jour	Nach Updates suchen
+210	comprobando el enlace...	vérification du lien...	Link wird geprüft...
+211	Comprobando el enlace...	Vérification du lien...	Link wird geprüft...
+212	Elegir	Choisir	Wählen
+213	Elige una canción y pulsa X: el reproductor se abre aquí a pantalla completa.	Choisissez un morceau et appuyez sur X : le lecteur s'ouvre ici en plein écran.	Song wählen und X drücken: der Player öffnet sich hier im Vollbild.
+214	Elegir y cambiar	Choisir et changer	Wählen und wechseln
+215	Elegir fondo de pantalla	Choisir le fond d'écran	Hintergrundbild wählen
+216	Círculo / Cruz: cerrar	Rond / Croix : fermer	Kreis / Kreuz: schließen
+217	Círculo: cerrar	Rond : fermer	Kreis: schließen
+218	Borrar caché	Vider le cache	Cache leeren
+219	Borrar completados y fallidos	Effacer terminés et échoués	Fertige und fehlgeschlagene löschen
+220	Borrar terminados	Effacer les terminés	Fertige löschen
+221	Reloj arriba	Horloge en haut	Uhr oben
+222	Cerrar	Fermer	Schließen
+223	¿Cerrar PS Play?	Fermer PS Play ?	PS Play schließen?
+224	Cerrando...	Fermeture...	Wird geschlossen...
+225	Completa la verificación en el navegador y luego se descarga solo: 	Terminez la vérification dans le navigateur, puis le téléchargement démarre seul : 	Prüfung im Browser abschließen, dann lädt es von selbst: 
+226	Completa la verificación en el navegador...	Terminez la vérification dans le navigateur...	Prüfung im Browser abschließen...
+227	Completa la verificación en el navegador: 	Terminez la vérification dans le navigateur : 	Prüfung im Browser abschließen: 
+228	Completado	Terminé	Abgeschlossen
+229	completado	terminé	abgeschlossen
+230	Completados y fallidos eliminados de la lista	Terminés et échoués retirés de la liste	Fertige und fehlgeschlagene aus der Liste entfernt
+231	Confirmar	Confirmer	Bestätigen
+232	Confirmar antes de borrar	Confirmer avant de supprimer	Vor dem Löschen bestätigen
+233	Confirmar al salir	Confirmer en quittant	Beim Beenden bestätigen
+234	Conectar	Connecter	Verbinden
+235	Conecta primero un reproductor DLNA (página DLNA)	Connectez d'abord un lecteur DLNA (page DLNA)	Zuerst einen DLNA-Renderer verbinden (DLNA-Seite)
+236	Conéctate primero a un reproductor de la lista de arriba	Connectez-vous d'abord à un lecteur de la liste ci-dessus	Zuerst mit einem Renderer aus der Liste oben verbinden
+237	Conectando	Connexion	Verbinde
+238	Conectando con 	Connexion à 	Verbinde mit 
+239	Conectando...	Connexion...	Verbinde...
+240	Conexión: 	Connexion : 	Verbindung: 

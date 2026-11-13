@@ -1,0 +1,16 @@
+import * as os from 'qjs:os';
+globalThis.setTimeout = (f, ms) => os.setTimeout(f, ms); globalThis.clearTimeout = (t) => os.clearTimeout(t);
+globalThis.Event = class { constructor(t) { this.type = t; } }; globalThis.dispatchEvent = () => true;
+const THREE = await import('./three.module.js');
+const listener = new THREE.AudioListener();
+const cam = new THREE.PerspectiveCamera(); cam.add(listener);
+const sfx = new THREE.PositionalAudio(listener);
+const ctx = listener.context;
+const buf = await ctx.decodeAudioData(new ArrayBuffer(32000));
+sfx.setBuffer(buf); sfx.setRefDistance(5); sfx.setVolume(0.7);
+let ended = false; sfx.onEnded = () => { ended = true; THREE.Audio.prototype.onEnded.call(sfx); };
+sfx.play();
+cam.updateMatrixWorld(true); listener.updateMatrixWorld(true); sfx.updateMatrixWorld(true);
+print('AudioContext', ctx.state, '| buffer', buf.duration.toFixed(2), 's', buf.numberOfChannels, 'ch | playing', sfx.isPlaying, '| gamepads', navigator.getGamepads().filter(Boolean).length);
+await new Promise(r => setTimeout(r, 2300));
+print('after the clip: ended', ended, '| playing', sfx.isPlaying, '| context time', ctx.currentTime.toFixed(1), 's');

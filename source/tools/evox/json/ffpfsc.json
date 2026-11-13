@@ -1,0 +1,25 @@
+{
+  "name": "AIO Store FFPFSC",
+  "files": [
+    {
+      "name": "Evoplayer-V0.12.0-Ppsa99039",
+      "filename": "EVOPlayer-v0.12.0-PPSA99039.ffpfsc",
+      "url": "https://github.com/sainsaji/EVO-PLAYER-PS5/releases/download/v0.12.0/EVOPlayer-v0.12.0-PPSA99039.ffpfsc",
+      "local_path": "ffpfsc/EVO-PLAYER-PS5/v0.12.0/EVOPlayer-v0.12.0-PPSA99039.ffpfsc",
+      "description": "A media player for jailbroken PS5",
+      "version": "v0.12.0",
+      "checksum": "7136deb47f08ff176b69fd2eb82e544040218d51adac9edc87075f3e1ed78709",
+      "category": "FFPFSC"
+    },
+    {
+      "name": "Prospero Radio",
+      "filename": "PROSPERO_RADIO.ffpfsc",
+      "url": "https://github.com/RastaFairy/Prospero_Radio_Vulkan/releases/download/02.000.055/PROSPERO_RADIO.ffpfsc",
+      "local_path": "ffpfsc/ProsperoRadio_Vulkan_Edition/02.000.055/PROSPERO_RADIO.ffpfsc",
+      "description": "An internet radio for PS5 with a real radio face — rendered with Vulkan.",
+      "version": "02.000.055",
+      "checksum": "7fc1350a77683c344b9098f1cdfc26fd9080fed3efce35891789bf08f0cfeeec",
+      "category": "FFPFSC"
+    }
+  ]
+}

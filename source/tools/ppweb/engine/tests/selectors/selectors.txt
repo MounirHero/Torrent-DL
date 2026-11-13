@@ -1,0 +1,198 @@
+*
+p
+P
+div p
+div > p
+div + div
+div ~ p
+li + li
+li ~ li
+#a
+#A
+#a > *
+.box
+.Box
+.box.blue
+.box.red
+.Red
+[title]
+[TITLE]
+[title="hello world"]
+[title="Hello World"]
+[title="Hello World" i]
+[title="hello world" s]
+[title~=world]
+[title~="hello world"]
+[title|=hello]
+[lang|=en]
+[lang|=fr]
+[hreflang|=en]
+[hreflang=en-gb]
+[type=text]
+[type=text s]
+[type="TEXT" s]
+[title^=hel]
+[title$=rld]
+[title*="o w"]
+[title^=""]
+[title$=""]
+[title*=""]
+[data-x]
+[data-x=1]
+[class~=Red]
+a[href]
+a:link
+a:any-link
+:root
+html:root
+body:root
+:empty
+li:empty
+span:empty
+:first-child
+li:first-child
+li:last-child
+:only-child
+p:first-of-type
+p:last-of-type
+h2:only-of-type
+h1:only-of-type
+li:nth-child(odd)
+li:nth-child(even)
+li:nth-child(2n+1)
+li:nth-child(3)
+li:nth-child(-n+2)
+li:nth-child(n+4)
+li:nth-last-child(2)
+li:nth-last-child(odd)
+p:nth-of-type(2)
+p:nth-last-of-type(1)
+li:nth-child(1 of .odd)
+li:nth-child(2 of .odd)
+li:nth-last-child(1 of .odd)
+:nth-child(0n+1)
+li:nth-child(+3)
+li:nth-child( 2n + 1 )
+:not(p)
+p:not(.intro)
+li:not(:first-child):not(:last-child)
+:not(div, p, li)
+:is(h1, h2)
+:is(section > h2, ul > li.odd)
+:where(#a, #b) p
+:is(#a) p
+:is(p, :bogus)
+:where(:bogus)
+:not(:bogus)
+:has(> p)
+div:has(> p)
+div:has(p.intro)
+section:has(h2 + p)
+:has(+ div)
+div:has(~ svg)
+li:has(+ li.odd)
+ul:has(li:empty)
+:has(:has(p))
+p:has(::before)
+:checked
+input:checked
+option:checked
+:default
+:disabled
+:enabled
+input:disabled
+button:disabled
+#inlegend:disabled
+#outlegend:disabled
+option:disabled
+:required
+:optional
+input:read-only
+input:read-write
+textarea:read-write
+:read-write
+div:read-write
+span:read-write
+:placeholder-shown
+textarea:placeholder-shown
+:defined
+x-widget:defined
+custom-el:not(:defined)
+:lang(en)
+:lang(fr)
+:lang(de)
+:lang(zh-Hant)
+:lang("en-US")
+p:lang(*-AT)
+:dir(rtl)
+:dir(ltr)
+td:dir(rtl)
+:dir(foo)
+svg
+SVG
+circle
+foreignObject
+foreignobject
+svg *
+svg > foreignObject > p
+*|*
+|p
+*|p
+svg|circle
+p::before
+p:before
+::after
+p::first-line
+li::marker
+p::bogus
+p:hover
+p:focus
+:focus-within
+:target
+:visited
+:scope
+:scope > body
+html > body > div
+body > div:nth-child(2) > section > p
+div#a.box[title] p.intro b
+div p:first-child b
+p, li
+p,
+,p
+p >
+> p
+p > > li
+p ~
+div!p
+[]
+[=x]
+[title=]
+[title=hello world]
+[title="x" q]
+#1
+.1
+:nth-child(2n+)
+:nth-child(n-1)
+:nth-child(n- 1)
+:nth-child(n -1)
+:nth-child(foo)
+:nth-of-type(1 of p)
+:has()
+:has(:has(p))
+:not()
+:is()
+p:not(::before)
+::before p
+::before::after
+p::before:hover
+p::before.x
+:lang()
+:dir()
+a|p
+tbody
+tr > td
+table td
+tr:first-child td:last-child
+td[colspan="2"]
+form :is(input, textarea)[placeholder]
+input[type=checkbox]:checked + input

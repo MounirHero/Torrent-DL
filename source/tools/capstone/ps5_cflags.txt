@@ -1,0 +1,1 @@
+-O2 -ffunction-sections -fdata-sections -fno-omit-frame-pointer

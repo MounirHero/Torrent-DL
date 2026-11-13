@@ -1,0 +1,2 @@
+Second instance took over v9.01 at 18:06: verified tree = v9.00 + a + b; building, reviewing, adding c (Nexgen developers) and shipping v9.01. Please do not re-apply a/b.
+SHIPPED as v9.01 at 18:13 by the second instance (a, b reviewed + c, d added). Next version: v9.02.

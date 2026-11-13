@@ -1,0 +1,1 @@
+const PR = globalThis.print;

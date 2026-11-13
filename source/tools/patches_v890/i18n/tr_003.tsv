@@ -1,0 +1,240 @@
+481	Almacenamiento interno	Stockage interne	Interner Speicher
+482	MAC no válida	MAC non valide	Ungültige MAC
+483	Nombre no válido	Nom non valide	Ungültiger Name
+484	Lista IPTV añadida desde el teléfono: se carga al abrir IPTV	Liste IPTV ajoutée depuis le téléphone : elle se charge à l'ouverture d'IPTV	IPTV-Liste vom Handy hinzugefügt: wird beim Öffnen von IPTV geladen
+485	Lista IPTV: 	Liste IPTV : 	IPTV-Liste: 
+486	Listas IPTV y guías de TV	Listes IPTV et guides TV	IPTV-Listen und TV-Programme
+487	IPTV: todas las listas	IPTV : toutes les listes	IPTV: alle Listen
+488	Permanece desactivado hasta que PS Play se reinicie.	Reste désactivé jusqu'au redémarrage de PS Play.	Bleibt aus, bis PS Play neu startet.
+489	Karaoke desactivado	Karaoké désactivé	Karaoke aus
+490	Karaoke activado: se quita la voz principal	Karaoké activé : la voix principale est retirée	Karaoke an: die Leadstimme wird entfernt
+491	SEGUIR VIENDO	REPRENDRE	WEITERSCHAUEN
+492	Seguir viendo	Reprendre	Weiterschauen
+493	Servidor web de Kodi (Ajustes > Servicios > Control), p. ej. 192.168.1.20:8080	Serveur web de Kodi (Paramètres > Services > Contrôle), ex. 192.168.1.20:8080	Kodi-Webserver (Einstellungen > Dienste > Steuerung), z. B. 192.168.1.20:8080
+494	L3 + R3: salir	L3 + R3 : quitter	L3 + R3: beenden
+495	Idioma	Langue	Sprache
+496	Grande	Grand	Groß
+497	último	dernier	letzte
+498	ÚLTIMO CANAL	DERNIÈRE CHAÎNE	LETZTER SENDER
+499	Última orden recibida: 	Dernière commande reçue : 	Zuletzt empfangener Befehl: 
+500	Último juego	Dernier jeu	Letztes Spiel
+501	Último PC: 	Dernier PC : 	Letzter PC: 
+502	Última copia de partidas: 	Dernière sauvegarde des parties : 	Letzte Spielstandsicherung: 
+503	USADO RECIENTEMENTE	UTILISÉ RÉCEMMENT	ZULETZT VERWENDET
+504	Último: 	Dernier : 	Zuletzt: 
+505	LO ÚLTIMO DEL CATÁLOGO	NOUVEAUTÉS DU CATALOGUE	NEU IM KATALOG
+506	Iniciando el núcleo con elfldr...	Lancement du cœur via elfldr...	Core wird über elfldr gestartet...
+507	Disposición guardada	Disposition enregistrée	Anordnung gespeichert
+508	No se encuentra lbipc_parent.elf	lbipc_parent.elf introuvable	lbipc_parent.elf nicht gefunden
+509	Izquierda / Derecha: elegir	Gauche / Droite : choisir	Links / Rechts: wählen
+510	Izquierda/derecha para cambiarlo	Gauche/droite pour le changer	Links/rechts zum Ändern
+511	Izquierda/Derecha: explorar · X: abrir · Triángulo: iniciar sesión con QR	Gauche/Droite : parcourir · X : ouvrir · Triangle : connexion par QR	Links/Rechts: durchsuchen · X: öffnen · Dreieck: per QR anmelden
+512	Izquierda/Derecha: elegir  ·  X: ir  ·  Arriba: volver a los mosaicos	Gauche/Droite : choisir  ·  X : aller  ·  Haut : retour aux tuiles	Links/Rechts: wählen  ·  X: los  ·  Oben: zurück zu den Kacheln
+513	Biblioteca	Bibliothèque	Bibliothek
+514	La biblioteca está vacía: instala juegos o descarga archivos.	La bibliothèque est vide : installez des jeux ou téléchargez des fichiers.	Bibliothek ist leer: Spiele installieren oder Dateien laden.
+515	LICENCIA	LICENCE	LIZENZ
+516	Ligero	Léger	Leicht
+517	líneas	lignes	Zeilen
+518	Gestión de enlaces	Gestion des liens	Link-Verarbeitung
+519	Enlace no accesible: 	Lien inaccessible : 	Link nicht erreichbar: 
+520	Enlace: 	Lien : 	Link: 
+521	Escuchar	Écouter	Anhören
+522	Escuchando... (unos 25 segundos de audio)	Écoute... (environ 25 secondes d'audio)	Höre zu... (etwa 25 Sekunden Audio)
+523	Escuchando... suelta L3	Écoute... relâchez L3	Höre zu... L3 loslassen
+524	Listas	Listes	Listen
+525	Listas actualizadas: se recargan al volver a abrir la página	Listes mises à jour : elles se rechargent à la réouverture de la page	Listen aktualisiert: werden beim erneuten Öffnen neu geladen
+526	TV EN DIRECTO	TV EN DIRECT	LIVE-TV
+527	TV en directo: usa Grabar	TV en direct : utilisez Enregistrer	Live-TV: stattdessen Aufnehmen nutzen
+528	Cargar estado	Charger l'état	Status laden
+529	Cargando 	Chargement de 	Lade 
+530	Cargando complementos...	Chargement des modules...	Add-ons werden geladen...
+531	Cargando canales...	Chargement des chaînes...	Sender werden geladen...
+532	Cargando listas, enlaces remotos y cuentas Xtream...	Chargement des listes, liens distants et comptes Xtream...	Listen, Remote-Links und Xtream-Konten werden geladen...
+533	Cargando el manifiesto...	Chargement du manifeste...	Manifest wird geladen...
+534	Cargando emisoras...	Chargement des stations...	Sender werden geladen...
+535	Cargando el catálogo...	Chargement du catalogue...	Katalog wird geladen...
+536	Cargando los juegos gratis...	Chargement des jeux gratuits...	Gratisspiele werden geladen...
+537	Cargando las noticias...	Chargement des actualités...	Nachrichten werden geladen...
+538	Cargando...	Chargement...	Wird geladen...
+539	local	local	lokal
+540	Iniciar sesión	Se connecter	Anmelden
+541	Iniciando sesión...	Connexion...	Anmeldung...
+542	Error al iniciar sesión: 	Échec de la connexion : 	Anmeldung fehlgeschlagen: 
+543	Se requiere iniciar sesión (HTTP 401): este archivo necesita una cuenta en el host	Connexion requise (HTTP 401) : ce fichier nécessite un compte sur l'hébergeur	Anmeldung nötig (HTTP 401): diese Datei braucht ein Konto beim Hoster
+544	Aspecto	Apparence	Aussehen
+545	Buscando fuentes...	Recherche de sources...	Quellen werden gesucht...
+546	Buscando tus vídeos y sus carteles...	Recherche de vos vidéos et de leurs affiches...	Deine Videos und ihre Poster werden gesucht...
+547	magnets y archivos .torrent	magnets et fichiers .torrent	Magnets und .torrent-Dateien
+548	Marcar	Marquer	Markieren
+549	Marca primero las pistas con L1	Marquez d'abord les pistes avec L1	Zuerst Titel mit L1 markieren
+550	Formato MC4 (cifrado): nombres no legibles	Format MC4 (chiffré) : noms illisibles	MC4-Format (verschlüsselt): Namen nicht lesbar
+551	Multimedia y herramientas	Médias et outils	Medien & Werkzeuge
+552	Servidor multimedia con Premiere	Serveur multimédia avec Premiere	Medienserver mit Premiere
+553	parches de memoria en vivo	correctifs mémoire en direct	Live-Speicherpatches
+554	min restantes	min restantes	Min. übrig
+555	Espejo fallido: probando el espejo %d de %d para 	Échec du miroir : essai du miroir %d sur %d pour 	Mirror fehlgeschlagen: versuche Mirror %d von %d für 
+556	ESPEJOS (cruceta)	MIROIRS (croix directionnelle)	MIRRORS (Steuerkreuz)
+557	ESPEJOS (Izquierda/Derecha)	MIROIRS (Gauche/Droite)	MIRRORS (Links/Rechts)
+558	Faltan archivos: 	Fichiers manquants : 	Fehlende Dateien: 
+559	falta el archivo de versión	fichier de version manquant	Versionsdatei fehlt
+560	Mezcla del día	Mix du jour	Mix des Tages
+561	Modo: 	Mode : 	Modus: 
+562	Moonlight	Moonlight	Moonlight
+563	Moonlight (juegos de PC)	Moonlight (jeux PC)	Moonlight (PC-Spiele)
+564	Moonlight - juegos	Moonlight - jeux	Moonlight - Spiele
+565	Moonlight - tus PC	Moonlight - vos PC	Moonlight - deine PCs
+566	Mover	Déplacer	Verschieben
+567	Mover 	Déplacer 	Verschiebe 
+568	Mover a data/homebrew/	Déplacer vers data/homebrew/	Nach data/homebrew/ verschieben
+569	Mover al otro panel	Déplacer dans l'autre panneau	In den anderen Bereich verschieben
+570	Mover a usb0/	Déplacer vers usb0/	Nach usb0/ verschieben
+571	Subir	Monter	Nach oben
+572	Películas y series	Films et séries	Filme & Serien
+573	Películas A-Z	Films A-Z	Filme A-Z
+574	Moviendo	Déplacement	Verschiebe
+575	Moviendo a 	Déplacement vers 	Verschiebe nach 
+576	Moviendo al otro panel: 	Déplacement vers l'autre panneau : 	Verschiebe in den anderen Bereich: 
+577	Música	Musique	Musik
+578	Música detenida	Musique arrêtée	Musik gestoppt
+579	Volumen de la música	Volume de la musique	Musiklautstärke
+580	RED	RÉSEAU	NETZWERK
+581	Error de red	Erreur réseau	Netzwerkfehler
+582	Carpeta de red	Dossier réseau	Netzwerkordner
+583	Red no disponible	Réseau indisponible	Netzwerk nicht verfügbar
+584	SERVIDORES Y REPRODUCTORES DE RED	SERVEURS ET LECTEURS RÉSEAU	NETZWERKSERVER UND RENDERER
+585	Prueba de red	Test réseau	Netzwerktest
+586	Red no disponible: conecta la consola para usar el QR.	Réseau indisponible : connectez la console pour utiliser le QR.	Netzwerk nicht verfügbar: Konsole verbinden, um den QR zu nutzen.
+587	Núcleos nuevos desde el próximo juego: Genesis Plus GX y Gambatte	Nouveaux cœurs dès le prochain jeu : Genesis Plus GX et Gambatte	Neue Cores ab dem nächsten Spiel: Genesis Plus GX und Gambatte
+588	Nuevos núcleos de emulador (Genesis Plus GX, Gambatte)	Nouveaux cœurs d'émulation (Genesis Plus GX, Gambatte)	Neue Emulator-Cores (Genesis Plus GX, Gambatte)
+589	Carpeta nueva	Nouveau dossier	Neuer Ordner
+590	Nuevo en Jailbreak News: 	Nouveau sur Jailbreak News : 	Neu bei Jailbreak News: 
+591	nuevo hoy	nouveau aujourd'hui	neu heute
+592	Siguiente	Suivant	Weiter
+593	Siguiente episodio en %d s	Épisode suivant dans %d s	Nächste Folge in %d s
+594	Siguiente episodio listo - Cruz para reproducir	Épisode suivant prêt - Croix pour lire	Nächste Folge bereit - Kreuz zum Abspielen
+595	siguiente canción	morceau suivant	nächster Song
+596	NFS necesita la exportación (p. ej. /volume1/media)	NFS a besoin de l'export (ex. /volume1/media)	NFS braucht die Freigabe (z. B. /volume1/media)
+597	Modo nocturno	Mode nuit	Nachtmodus
+598	No	Non	Nein
+599	No se encontraron listas .m3u en /data/ps_play ni en USB	Aucune liste .m3u trouvée dans /data/ps_play ou sur USB	Keine .m3u-Listen in /data/ps_play oder auf USB gefunden
+600	No se encontró ningún .pkg.	Aucun .pkg trouvé.	Keine .pkg gefunden.
+601	Ningún .pkg en data/ps_play, descargas o USB (Cuadrado vuelve a buscar)	Aucun .pkg dans data/ps_play, les téléchargements ou l'USB (Carré : nouvelle recherche)	Keine .pkg in data/ps_play, Downloads oder USB (Quadrat sucht erneut)
+602	Ninguna descarga activa	Aucun téléchargement actif	Kein aktiver Download
+603	Ningún torrent activo	Aucun torrent actif	Keine aktiven Torrents
+604	Ningún torrent activo (hasta 3 a la vez)	Aucun torrent actif (jusqu'à 3 à la fois)	Keine aktiven Torrents (bis zu 3 gleichzeitig)
+605	SIN ACTIVIDAD	AUCUNE ACTIVITÉ	KEINE AKTIVITÄT
+606	Ningún complemento con detalles de series (Cinemeta)	Aucun module avec les détails des séries (Cinemeta)	Kein Add-on mit Seriendetails (Cinemeta)
+607	Sin complementos: sección Complementos, Options para añadir uno	Aucun module : section Modules, Options pour en ajouter un	Keine Add-ons: Bereich Add-ons, Options zum Hinzufügen
+608	No se encontraron archivos de audio.	Aucun fichier audio trouvé.	Keine Audiodateien gefunden.
+609	Ningún archivo de audio en data/ps_play ni en USB	Aucun fichier audio dans data/ps_play ou sur USB	Keine Audiodateien in data/ps_play oder auf USB
+610	Ese dispositivo no tiene AVTransport	Pas d'AVTransport sur cet appareil	Kein AVTransport auf diesem Gerät
+611	No se encontró ninguna copia en	Aucune sauvegarde trouvée dans	Keine Sicherung gefunden in
+612	Ningún catálogo en esta sección (Options: añadir desde el teléfono)	Aucun catalogue dans cette section (Options : ajouter depuis le téléphone)	Kein Katalog in diesem Bereich (Options: vom Handy hinzufügen)
+613	El complemento no tiene catálogos	Aucun catalogue dans le module	Keine Kataloge im Add-on
+614	Aún no has visto ningún canal	Aucune chaîne regardée pour l'instant	Noch kein Sender gesehen
+615	Ningún truco aplicado (¿direcciones?)	Aucune triche appliquée (adresses ?)	Kein Cheat angewendet (Adressen?)
+616	No hay trucos en la base de datos para este juego	Aucune triche dans la base pour ce jeu	Keine Cheats in der Datenbank für dieses Spiel
+617	Stremio no devolvió ningún código	Aucun code de Stremio	Kein Code von Stremio
+618	Ninguna descarga completada	Aucun téléchargement terminé	Keine fertigen Downloads
+619	Aún no hay descargas completadas.	Aucun téléchargement terminé pour l'instant.	Noch keine fertigen Downloads.
+620	Sin ContentDirectory	Pas de ContentDirectory	Kein ContentDirectory
+621	Sin dispositivos: Cuadrado para reintentar	Aucun appareil : Carré pour réessayer	Keine Geräte: Quadrat zum Wiederholen
+622	No se encontró ningún reproductor DLNA (abre antes la página DLNA)	Aucun lecteur DLNA trouvé (ouvrez d'abord la page DLNA)	Kein DLNA-Renderer gefunden (zuerst die DLNA-Seite öffnen)
+623	No hay episodios en los metadatos	Aucun épisode dans les métadonnées	Keine Folgen in den Metadaten
+624	No hay descargas fallidas.	Aucun téléchargement échoué.	Keine fehlgeschlagenen Downloads.
+625	Aún no hay favoritos: pulsa Triángulo sobre un juego.	Pas encore de favoris : appuyez sur Triangle sur un jeu.	Noch keine Favoriten: bei einem Spiel Dreieck drücken.
+626	Aún no hay tiempo de juego: los juegos iniciados desde PS Play se cuentan a partir de ahora.	Pas encore de temps de jeu : les jeux lancés depuis PS Play sont comptés à partir de maintenant.	Noch keine Spielzeit: aus PS Play gestartete Spiele werden ab jetzt gezählt.
+627	No hay juegos en este PC	Aucun jeu sur ce PC	Keine Spiele auf diesem PC
+628	No hay guía para este canal	Pas de guide pour cette chaîne	Kein Programm für diesen Sender
+629	No hay guía para este canal. Triángulo carga la EPG.	Pas de guide pour cette chaîne. Triangle charge l'EPG.	Kein Programm für diesen Sender. Dreieck lädt das EPG.
+630	No hay imágenes en USB/data	Aucune image sur USB/data	Keine Bilder auf USB/data
+631	Ya no se aplica al iniciar	N'est plus appliqué au lancement	Wird beim Start nicht mehr angewendet
+632	No se encontraron URL multimedia en esta página.	Aucune URL de média trouvée sur cette page.	Keine Medien-URLs auf dieser Seite gefunden.
+633	Sin noticias: revisa la conexión o config/news_feeds.txt	Aucune actualité : vérifiez la connexion ou config/news_feeds.txt	Keine Nachrichten: Verbindung oder config/news_feeds.txt prüfen
+634	No se encontraron páginas en este cómic	Aucune page trouvée dans cette BD	Keine Seiten in diesem Comic gefunden
+635	No hay payloads en esta categoría	Aucun payload dans cette catégorie	Keine Payloads in dieser Kategorie
+636	Aún no se ha usado ningún PC	Aucun PC utilisé pour l'instant	Noch kein PC verwendet
+637	Los complementos instalados no tienen fuentes reproducibles	Aucune source lisible dans les modules installés	Keine abspielbaren Quellen in den installierten Add-ons
+638	No hay sinopsis en los metadatos.	Pas de synopsis dans les métadonnées.	Keine Handlung in den Metadaten.
+639	No hay plugins en /data/ps_play/plugins	Aucun plugin dans /data/ps_play/plugins	Keine Plugins in /data/ps_play/plugins
+640	No se encontró ninguna PS5 en la red local: usa Buscar o escribe una IP	Aucune PS5 trouvée sur le réseau local : utilisez Rechercher ou saisissez une IP	Keine PS5 im LAN gefunden: Suche nutzen oder eine IP eingeben
+641	Ningún espejo accesible para 	Aucun miroir accessible pour 	Kein erreichbarer Mirror für 
+642	Ningún reproductor conectado	Aucun lecteur connecté	Kein Renderer verbunden
+643	No se encontraron ROMs en roms/	Aucune ROM trouvée dans roms/	Keine ROMs in roms/ gefunden
+644	No hay ROMs. Cópialas en cualquier lugar de roms/ en USB o /data/ps_play	Aucune ROM. Copiez-les n'importe où dans roms/ sur USB ou /data/ps_play	Keine ROMs. Irgendwo in roms/ auf USB oder /data/ps_play ablegen
+645	Aún no hay copia de partidas en USB	Pas encore de sauvegarde des parties sur USB	Noch keine Spielstandsicherung auf USB
+646	No se encontraron partidas de este juego	Aucune sauvegarde trouvée pour ce jeu	Keine Spielstände für dieses Spiel gefunden
+647	No hay partidas que copiar	Aucune partie à sauvegarder	Keine Spielstände zum Sichern
+648	Aún no hay partidas: Cruz para abrir	Pas encore de sauvegardes : Croix pour ouvrir	Noch keine Spielstände: Kreuz zum Öffnen
+649	Ningún proveedor de búsqueda accesible (red o DNS)	Aucun fournisseur de recherche accessible (réseau ou DNS)	Kein Suchanbieter erreichbar (Netzwerk oder DNS)
+650	Los complementos instalados no encontraron fuentes	Aucune source trouvée par les modules installés	Die installierten Add-ons haben keine Quellen gefunden
+651	Sin respuesta SSDP (Cuadrado: reintentar)	Pas de réponse SSDP (Carré : réessayer)	Keine SSDP-Antwort (Quadrat: wiederholen)
+652	No se encontró ningún estado	Aucun état trouvé	Kein Status gefunden
+653	No hay emisoras: revisa la conexión.	Aucune station : vérifiez la connexion.	Keine Sender: Verbindung prüfen.
+654	No se está reproduciendo ninguna pista	Aucune piste en lecture	Kein Titel wird abgespielt
+655	No se encontraron trofeos	Aucun trophée trouvé	Keine Trophäen gefunden
+656	No hay trofeos que mostrar	Aucun trophée à afficher	Keine Trophäen anzuzeigen
+657	No hay unidad USB en 	Aucune clé USB dans 	Kein USB-Laufwerk in 
+658	No hay unidad USB en usb0	Aucune clé USB dans usb0	Kein USB-Laufwerk in usb0
+659	No hay entradas válidas en el archivo del repositorio	Aucune entrée valide dans le fichier du dépôt	Keine gültigen Einträge in der Repo-Datei
+660	No se encontraron vídeos de 40 MB o más.	Aucune vidéo de 40 Mo ou plus trouvée.	Keine Videos ab 40 MB gefunden.
+661	No hay visor para este formato: 	Aucun visualiseur pour ce format : 	Kein Betrachter für dieses Format: 
+662	Ninguno	Aucun	Keine
+663	Ninguno (animado)	Aucun (animé)	Keiner (animiert)
+664	Aún no se ha enviado ni descargado nada	Rien d'envoyé ou de téléchargé pour l'instant	Noch nichts gesendet/geladen
+665	Normal	Normal	Normal
+666	No es un 	Pas un 	Kein 
+667	Ya no está disponible: 	N'est plus disponible : 	Nicht mehr verfügbar: 
+668	aún no creado (Cruz)	pas encore créé (Croix)	noch nicht erstellt (Kreuz)
+669	No hay espacio suficiente: se necesitan %.1f GB, hay %.1f GB libres	Espace insuffisant : %.1f Go nécessaires, %.1f Go libres	Nicht genug Platz: %.1f GB nötig, %.1f GB frei
+670	No instalado	Non installé	Nicht installiert
+671	no emparejado - X para emparejar	non associé - X pour associer	nicht gekoppelt - X zum Koppeln
+672	No reproducible: 	Non lisible : 	Nicht abspielbar: 
+673	no accesible: 	inaccessible : 	nicht erreichbar: 
+674	Aún no está listo: se necesita el principio del archivo (secuencial)	Pas encore prêt : le début du fichier est nécessaire (séquentiel)	Noch nicht bereit: der Dateianfang wird benötigt (sequenziell)
+675	No reconocido: 	Non reconnu : 	Nicht erkannt: 
+676	Sin configurar	Non défini	Nicht gesetzt
+677	no indicada (distribuido libremente por el autor)	non précisée (diffusé librement par l'auteur)	nicht angegeben (vom Autor frei verteilt)
+678	Nada descargándose. Cuadrado: descargar desde un enlace	Aucun téléchargement. Carré : télécharger depuis un lien	Nichts wird geladen. Quadrat: von einem Link laden
+679	No se encontró nada. Los catálogos de la Tienda se buscan una vez abiertos.	Rien trouvé. Les catalogues de la Boutique sont recherchés une fois ouverts.	Nichts gefunden. Shop-Kataloge werden durchsucht, sobald sie geöffnet wurden.
+680	Aquí no hay nada	Rien ici	Hier ist nichts
+681	Aún no se ha reproducido nada: abre un archivo desde Vídeo, Música o Fotos.	Rien n'a encore été lu : ouvrez un fichier depuis Vidéo, Musique ou Photos.	Noch nichts abgespielt: eine Datei aus Video, Musik oder Fotos öffnen.
+682	Nada en reproducción	Aucune lecture	Nichts wird abgespielt
+683	Aún no has visto nada	Rien regardé pour l'instant	Noch nichts angesehen
+684	Aún nada	Rien pour l'instant	Noch nichts
+685	AVISO	AVIS	HINWEIS
+686	Notificaciones	Notifications	Benachrichtigungen
+687	REPRODUCIENDO	EN LECTURE	WIRD ABGESPIELT
+688	Reproduciendo: 	Lecture en cours : 	Läuft gerade: 
+689	Nuvio no tiene servidor en el que iniciar sesión: usa complementos de Stremio, mostrados aquí	Nuvio n'a pas de serveur de connexion : il utilise les modules Stremio, affichés ici	Nuvio hat keinen Anmeldeserver: es nutzt Stremio-Add-ons, hier angezeigt
+690	O: atrás · el archivo llega a Descargas	O : retour · le fichier arrive dans Téléchargements	O: zurück · die Datei landet in Downloads
+691	No	Non	Aus
+692	No: se detienen al cerrar la app	Non : ils s'arrêtent à la fermeture de l'app	Aus: sie stoppen, wenn die App schließt
+693	Sí	Oui	An
+694	SÍ (movimiento)	OUI (mouvement)	AN (Bewegung)
+695	Ahora: 	En ce moment : 	Jetzt: 
+696	En el PC abre Sunshine (https://	Sur le PC, ouvrez Sunshine (https://	Am PC Sunshine öffnen (https://
+697	Tal día como hoy	Ce jour-là	An diesem Tag
+698	Sí: continúan con la app cerrada	Oui : ils continuent app fermée	An: sie laufen bei geschlossener App weiter
+699	Un panel	Un panneau	Ein Bereich
+700	Abrir	Ouvrir	Öffnen
+701	Abrir 	Ouvrir 	Öffne 
+702	Abrir  (mantener: mover)	Ouvrir  (maintenir : déplacer)	Öffnen  (halten: verschieben)
+703	Abre primero una carpeta en ambos paneles	Ouvrez d'abord un dossier dans les deux panneaux	Zuerst in beiden Bereichen einen Ordner öffnen
+704	Abrir catálogo	Ouvrir le catalogue	Katalog öffnen
+705	Abrir juego	Ouvrir le jeu	Spiel öffnen
+706	ABRIR EN EL TELÉFONO	OUVRIR SUR LE TÉLÉPHONE	AUF DEM HANDY ÖFFNEN
+707	Abierto en el navegador de la PS5 (botón PS para volver)	Ouvert dans le navigateur de la PS5 (touche PS pour revenir)	Im PS5-Browser geöffnet (PS-Taste zum Zurückkehren)
+708	Abriendo el cómic...	Ouverture de la BD...	Comic wird geöffnet...
+709	Options/O: cerrar  ·  Arriba/Abajo: elegir  ·  Izquierda/Derecha: cambiar	Options/O : fermer  ·  Haut/Bas : choisir  ·  Gauche/Droite : changer	Options/O: schließen  ·  Oben/Unten: wählen  ·  Links/Rechts: ändern
+710	Options: cerrar	Options : fermer	Options: schließen
+711	Original	Original	Original
+712	Original (predeterminado del archivo)	Original (par défaut du fichier)	Original (Dateistandard)
+713	Colores originales	Couleurs d'origine	Originalfarben
+714	Otra sección	Autre section	Anderer Bereich
+715	emparejado	associé	gekoppelt
+716	Emparejado con el PC	Associé au PC	Mit dem PC gekoppelt
+717	Error al emparejar: 	Échec de l'association : 	Kopplung fehlgeschlagen: 
+718	PIN parental	Code parental	Jugendschutz-PIN
+719	PIN parental eliminado	Code parental supprimé	Jugendschutz-PIN entfernt
+720	PIN parental definido: la Tienda, los Trucos, IPTV y Ajustes lo piden	Code parental défini : la Boutique, les Triches, l'IPTV et les Paramètres le demandent	Jugendschutz-PIN gesetzt: Shop, Cheats, IPTV und Einstellungen fragen danach

@@ -1,0 +1,1 @@
+env PS5_PAYLOAD_SDK=/home/claude/ps5-homebrew-ui/.deps/native/ps5-payload-sdk PS5_CLANG=/usr/lib/llvm-18/bin/clang-18 USE_CCACHE=0 sh /home/claude/ps5-homebrew-ui/tooling/prospero-clang18

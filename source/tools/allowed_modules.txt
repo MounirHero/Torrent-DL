@@ -1,0 +1,14 @@
+# system modules PS Play is allowed to need at start (v8.57). Adding one needs a console test.
+libSceAgc.prx
+libSceAgcDriver.prx
+libSceAudioOut.sprx
+libSceLibcInternal.sprx
+libScePad.sprx
+libScePosixForWebKit.sprx
+libSceSystemService.sprx
+libSceUserService.sprx
+libSceVideoOut.sprx
+libkernel.sprx
+# v9.82: the Windows host inside eboot.bin (prospero-win titles load both on the same consoles)
+libSceNet.sprx
+libSceSysmodule.sprx

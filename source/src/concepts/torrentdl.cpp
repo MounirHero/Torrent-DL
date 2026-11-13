@@ -1,0 +1,824 @@
+// Torrent & DL (PTDL00000) - downloads and torrents only, built on PS Play's UI kit.
+// The same eboot as PS Play: concept_registry() picks this concept when /app0/sce_sys/param.json says PTDL00000.
+// The work is done by ptdld, its own background ELF (downloads, torrents, the web panel on port 7777): the app is
+// its controller - control port 7778, one command per connection - and starts it through the ELF loader (9021)
+// when it does not answer. Files go to /data/download (links) and /data/torrent (torrents and magnets).
+#include "app/concept.hpp"
+#include "concepts/concepts.hpp"
+#include "psplay/qr.hpp"
+#include "psplay/webpanel.hpp"
+#include "ui/components/keyboard.hpp"
+#include "ui/fonts.hpp"
+#include "ui/glyphs.hpp"
+
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/statvfs.h>
+#include <sys/time.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
+extern "C" {
+extern const unsigned char g_ptdld_elf[];
+extern const unsigned long g_ptdld_elf_len;
+}
+
+namespace hui::concepts
+{
+namespace
+{
+using gfx::Color;
+using gfx::Rect;
+
+const Color kBg0 = Color::rgb(0x03120d), kBg1 = Color::rgb(0x0a2a20), kAcc = Color::rgb(0x34d399), kAccL = Color::rgb(0xa7f3d0),
+            kAccDk = Color::rgb(0x022c22), kLime = Color::rgb(0x86efac), kWhite = Color::rgb(0xffffff), kSub = Color::rgb(0xb8d2c7),
+            kDim = Color::rgb(0x7a9a8e), kRed = Color::rgb(0xfca5a5);
+
+// ------------------------------------------------------------------ talking to ptdld
+bool ctl(const std::string &cmd, std::string *out, int timeout_ms = 1500)
+{
+    const int s = ::socket(AF_INET, SOCK_STREAM, 0);
+    if (s < 0) return false;
+    timeval tv{timeout_ms / 1000, (timeout_ms % 1000) * 1000};
+    ::setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+    ::setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
+    sockaddr_in a{};
+    a.sin_family = AF_INET;
+    a.sin_port = htons(7778);
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (::connect(s, reinterpret_cast<sockaddr *>(&a), sizeof a) != 0) { ::close(s); return false; }
+    const std::string line = cmd + "\n";
+    if (::send(s, line.data(), line.size(), 0) != static_cast<ssize_t>(line.size())) { ::close(s); return false; }
+    char buf[4096];
+    for (;;)
+    {
+        const ssize_t r = ::recv(s, buf, sizeof buf, 0);
+        if (r <= 0) break;
+        if (out) out->append(buf, static_cast<std::size_t>(r));
+    }
+    ::close(s);
+    return true;
+}
+bool send_to_loader(const unsigned char *p, std::size_t n)
+{   // the ELF loader takes the whole payload on one connection
+    const int s = ::socket(AF_INET, SOCK_STREAM, 0);
+    if (s < 0) return false;
+    sockaddr_in a{};
+    a.sin_family = AF_INET;
+    a.sin_port = htons(9021);
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    bool ok = ::connect(s, reinterpret_cast<sockaddr *>(&a), sizeof a) == 0;
+    while (ok && n) { const ssize_t w = ::send(s, p, n, 0); if (w <= 0) ok = false; else { p += w; n -= static_cast<std::size_t>(w); } }
+    ::close(s);
+    return ok;
+}
+std::vector<std::string> split(const std::string &s, char sep)
+{
+    std::vector<std::string> v;
+    std::size_t a = 0;
+    for (;;) { const std::size_t b = s.find(sep, a); v.push_back(s.substr(a, b == std::string::npos ? std::string::npos : b - a)); if (b == std::string::npos) break; a = b + 1; }
+    return v;
+}
+std::string human(long long b)
+{
+    char t[32];
+    if (b < 0) return "?";
+    if (b >= 1073741824LL) std::snprintf(t, sizeof t, "%.1f GB", static_cast<double>(b) / 1073741824.0);
+    else if (b >= 1048576LL) std::snprintf(t, sizeof t, "%.0f MB", static_cast<double>(b) / 1048576.0);
+    else std::snprintf(t, sizeof t, "%lld KB", std::max(1LL, b / 1024));
+    return t;
+}
+std::string speed(float kbps)
+{
+    char t[32];
+    if (kbps >= 1024.0f) std::snprintf(t, sizeof t, "%.1f MB/s", static_cast<double>(kbps) / 1024.0);
+    else std::snprintf(t, sizeof t, "%.0f KB/s", static_cast<double>(kbps));
+    return t;
+}
+
+struct Item
+{
+    std::string id; // "12" for a link, "t1" for a torrent slot
+    bool bt = false;
+    std::string state; // queued active paused done error canceled seeding
+    long long have = 0, total = -1;
+    float kbps = 0.0f;
+    int progress = 0, peers = 0;
+    std::string label, dest, err, src;
+};
+struct Hit
+{
+    long long size = 0;
+    int seeds = 0, peers = 0;
+    std::string source, title, link;
+};
+
+class TorrentDl final : public app::Concept
+{
+  public:
+    explicit TorrentDl(app::Context &context) : context_(context)
+    {
+        // not ppapp_set_base(): the UI kit's unpacked assets stay where PS Play put them (same eboot, same files);
+        // Torrent & DL's own data is ptdld's (/data/ptdl/ptdld)
+        ::mkdir("/data/ptdl", 0777);
+        kbd_.on_text = [this](std::string_view t) { query_.append(t.data(), t.size()); };
+        kbd_.on_backspace = [this] { if (!query_.empty()) { do query_.pop_back(); while (!query_.empty() && (static_cast<unsigned char>(query_.back()) & 0xC0) == 0x80); } };
+        kbd_.on_done = [this] { kbd_open_ = false; start_search(); };
+        kbd_.set_bounds({300, 260, 1320, 700});
+        worker_ = std::thread([this] { loop(); });
+    }
+    ~TorrentDl() override
+    {
+        quit_ = true;
+        if (worker_.joinable()) worker_.join();
+    }
+    const app::ConceptInfo &info() const override
+    {
+        static const app::ConceptInfo kInfo{"torrentdl", "Torrent & DL", "Downloads and torrents in the background", "src/concepts/torrentdl.cpp",
+                                            audio::SoundSet::glass, Color::rgb(0x34d399), {}};
+        return kInfo;
+    }
+    void update(const InputFrame &in, float dt, app::Feedback &fb) override;
+    void draw(app::Frame &frame) const override;
+
+  private:
+    enum class Page { queue, details, search };
+    app::Context &context_;
+    std::thread worker_;
+    std::atomic<bool> quit_{false};
+    mutable std::mutex mx_;
+    // what the worker reads from ptdld (under mx_)
+    std::vector<Item> items_;
+    std::vector<Hit> hits_;
+    bool online_ = false, searching_ = false, search_ok_ = false;
+    std::string pin_, ip_, status_;
+    int max_dl_ = 3, max_tr_ = 3, cap_ = 0;
+    bool idx_set_ = false;
+    long long free_ = -1;
+    std::vector<std::string> pending_; // commands for the worker
+    std::string search_q_;             // a search for the worker
+    // the UI
+    Page page_ = Page::queue;
+    int tab_ = 0, sel_[4] = {0, 0, 0, 0}, opt_sel_ = 0, set_sel_ = 0, hit_sel_ = 0, filter_ = 0;
+    bool opt_open_ = false, qr_open_ = false, kbd_open_ = false;
+    std::string query_, note_;
+    float note_t_ = 0.0f, clock_ = 0.0f;
+    ui::Keyboard kbd_;
+
+    void push(const std::string &c) { std::lock_guard<std::mutex> lk(mx_); pending_.push_back(c); }
+    void notify(const std::string &s) { note_ = s; note_t_ = 3.0f; }
+    void loop();
+    void start_search() { std::lock_guard<std::mutex> lk(mx_); search_q_ = query_; searching_ = !query_.empty(); hits_.clear(); hit_sel_ = 0; }
+    std::vector<Item> tab_items(int tab) const;
+    void act_on(const Item &it, const char *verb);
+    void pause_all();
+    // drawing
+    void bg(gfx::DrawList &l) const;
+    void header(gfx::DrawList &l) const;
+    void hints(gfx::DrawList &l, const std::vector<std::pair<const char *, const char *>> &h) const;
+    void glyph(gfx::DrawList &l, const Item &it, float cx, float cy, Color c) const;
+    void draw_queue(gfx::DrawList &l) const;
+    void draw_settings(gfx::DrawList &l) const;
+    void draw_details(gfx::DrawList &l) const;
+    void draw_search(gfx::DrawList &l) const;
+    void draw_options(gfx::DrawList &l) const;
+    void draw_qr(gfx::DrawList &l, float x, float y, float size) const;
+    void draw_qr_overlay(gfx::DrawList &l) const;
+};
+
+void TorrentDl::loop()
+{
+    int tick = 0;
+    bool tried_start = false;
+    while (!quit_)
+    {
+        std::string pong;
+        bool up = ctl("PING", &pong) && pong.find("ptdld") != std::string::npos;
+        if (!up && !tried_start)
+        {   // start ptdld: send it to the ELF loader, then wait for it
+            tried_start = true;
+            { std::lock_guard<std::mutex> lk(mx_); status_ = "Starting the download service..."; }
+            send_to_loader(g_ptdld_elf, g_ptdld_elf_len);
+            for (int i = 0; i < 40 && !quit_ && !up; ++i) { ::usleep(250000); pong.clear(); up = ctl("PING", &pong) && pong.find("ptdld") != std::string::npos; }
+        }
+        // commands from the UI
+        std::vector<std::string> cmds;
+        std::string q;
+        { std::lock_guard<std::mutex> lk(mx_); cmds.swap(pending_); q.swap(search_q_); }
+        for (const auto &c : cmds) ctl(c, nullptr);
+        if (!q.empty())
+        {
+            std::string out;
+            const bool ok = ctl("SEARCH\t" + q, &out, 40000);
+            std::vector<Hit> hits;
+            for (const auto &ln : split(out, '\n'))
+            {
+                const auto f = split(ln, '\t');
+                if (f.size() < 6) continue;
+                Hit h;
+                h.size = std::atoll(f[0].c_str()); h.seeds = std::atoi(f[1].c_str()); h.peers = std::atoi(f[2].c_str());
+                h.source = f[3]; h.title = f[4]; h.link = f[5];
+                hits.push_back(std::move(h));
+            }
+            std::lock_guard<std::mutex> lk(mx_);
+            hits_ = std::move(hits); searching_ = false; search_ok_ = ok;
+        }
+        // the queue
+        std::vector<Item> items;
+        std::string out;
+        if (up && ctl("LIST", &out))
+        {   // id state have total kbps dest label err source
+            static const char *kSt[] = {"queued", "active", "paused", "done", "error", "canceled"};
+            for (const auto &ln : split(out, '\n'))
+            {
+                const auto f = split(ln, '\t');
+                if (f.size() < 7 || ln == ".") continue;
+                Item it;
+                it.id = f[0];
+                const int st = std::atoi(f[1].c_str());
+                it.state = st >= 0 && st < 6 ? kSt[st] : "queued";
+                it.have = std::atoll(f[2].c_str()); it.total = std::atoll(f[3].c_str()); it.kbps = static_cast<float>(std::atof(f[4].c_str()));
+                it.dest = f[5]; it.label = f[6].empty() ? f[5].substr(f[5].rfind('/') + 1) : f[6];
+                if (f.size() > 7) it.err = f[7];
+                if (f.size() > 8) it.src = f[8];
+                it.progress = it.total > 0 ? static_cast<int>(100 * it.have / it.total) : 0;
+                items.push_back(std::move(it));
+            }
+        }
+        out.clear();
+        if (up && ctl("TLIST", &out))
+        {   // slot status progress peers ready kbps paused name path error
+            for (const auto &ln : split(out, '\n'))
+            {
+                const auto f = split(ln, '\t');
+                if (f.size() < 8 || ln == ".") continue;
+                const int st = std::atoi(f[1].c_str());
+                if (st == 0) continue;
+                Item it;
+                it.bt = true; it.id = "t" + f[0];
+                const bool paused = std::atoi(f[6].c_str()) != 0;
+                it.state = paused ? "paused" : st == 5 ? "error" : st == 4 ? "seeding" : "active";
+                it.progress = std::atoi(f[2].c_str()); it.peers = std::atoi(f[3].c_str()); it.kbps = static_cast<float>(std::atof(f[5].c_str()));
+                it.label = f[7].empty() ? "Torrent" : f[7]; it.dest = "/data/torrent";
+                if (f.size() > 9) it.err = f[9];
+                items.push_back(std::move(it));
+            }
+        }
+        std::string pin, sets;
+        if (up && (tick % 5 == 0 || pin_.empty())) { ctl("PIN", &pin); ctl("SETTINGS", &sets); }
+        std::string ip = (tick % 10 == 0 || ip_.empty()) ? psplay::WebPanel::local_ip() : std::string();
+        struct statvfs vs;
+        const long long fr = ::statvfs("/data", &vs) == 0 ? static_cast<long long>(vs.f_bavail) * static_cast<long long>(vs.f_bsize) : -1;
+        {
+            std::lock_guard<std::mutex> lk(mx_);
+            online_ = up;
+            items_ = std::move(items);
+            free_ = fr;
+            if (!pin.empty()) pin_ = pin.substr(0, pin.find('\n'));
+            if (!ip.empty()) ip_ = ip;
+            if (!sets.empty())
+            {
+                const auto f = split(sets.substr(0, sets.find('\n')), '\t');
+                if (f.size() >= 3) { max_dl_ = std::atoi(f[0].c_str()); max_tr_ = std::atoi(f[1].c_str()); cap_ = std::atoi(f[2].c_str()); idx_set_ = f.size() >= 5 && (!f[3].empty() || !f[4].empty()); }
+            }
+            status_ = up ? "" : "The download service is not running: is the ELF loader (port 9021) on?";
+        }
+        ++tick;
+        for (int i = 0; i < 10 && !quit_; ++i) ::usleep(100000);
+    }
+}
+
+std::vector<Item> TorrentDl::tab_items(int tab) const
+{
+    std::vector<Item> v;
+    std::lock_guard<std::mutex> lk(mx_);
+    for (const auto &it : items_)
+    {
+        const bool done = it.state == "done" || (it.bt && it.state == "seeding");
+        if ((tab == 0 && !it.bt && !done && it.state != "canceled") || (tab == 1 && it.bt && !done) || (tab == 2 && done)) v.push_back(it);
+    }
+    return v;
+}
+void TorrentDl::act_on(const Item &it, const char *verb)
+{
+    const std::string v = verb;
+    if (it.bt)
+    {
+        const std::string slot = it.id.substr(1);
+        if (v == "pause") push("TPAUSE " + slot + " 1");
+        else if (v == "resume") push("TPAUSE " + slot + " 0");
+        else if (v == "remove" || v == "cancel") push("TSTOP " + slot);
+    }
+    else if (v == "pause") push("PAUSE " + it.id);
+    else if (v == "resume") push("RESUME " + it.id);
+    else if (v == "cancel") push("CANCEL " + it.id);
+    else if (v == "remove") push("REMOVE " + it.id);
+}
+void TorrentDl::pause_all()
+{   // R2 and the menu: pause everything running, or resume everything when nothing runs
+    bool any_active = false;
+    for (const auto &it : tab_items(0)) any_active |= it.state == "active" || it.state == "queued";
+    for (const auto &it : tab_items(1)) any_active |= it.state == "active";
+    for (int t = 0; t < 2; ++t)
+        for (const auto &it : tab_items(t)) act_on(it, any_active ? "pause" : "resume");
+    notify(any_active ? "Everything paused" : "Everything resumed");
+}
+
+void TorrentDl::update(const InputFrame &in, float dt, app::Feedback &fb)
+{
+    clock_ += dt;
+    if (note_t_ > 0.0f) note_t_ -= dt;
+    kbd_.update(dt);
+    // the full-screen QR (touchpad)
+    if (qr_open_)
+    {
+        if (in.is_pressed(Action::back) || in.is_pressed(Action::touch)) { qr_open_ = false; fb.play(audio::Cue::modal_close, 0.8f); }
+        else if (in.is_pressed(Action::north)) { push("NEWPIN"); { std::lock_guard<std::mutex> lk(mx_); pin_.clear(); } notify("New PIN: devices must type it again"); fb.play(audio::Cue::select, 0.9f); }
+        return;
+    }
+    if (kbd_open_)
+    {
+        if (in.is_pressed(Action::back) && query_.empty()) { kbd_open_ = false; return; }
+        kbd_.handle(in, fb);
+        return;
+    }
+    if (in.is_pressed(Action::touch)) { qr_open_ = true; fb.play(audio::Cue::modal_open, 0.8f); return; }
+    std::vector<Item> list = tab_items(tab_);
+    int &sel = sel_[tab_];
+    sel = list.empty() ? 0 : std::clamp(sel, 0, static_cast<int>(list.size()) - 1);
+    const Item *cur = list.empty() ? nullptr : &list[static_cast<std::size_t>(sel)];
+    // the OPTIONS menu
+    if (opt_open_)
+    {
+        const int n = 8;
+        if (in.is_pressed(Action::back) || in.is_pressed(Action::menu)) { opt_open_ = false; fb.play(audio::Cue::modal_close, 0.8f); return; }
+        if (in.is_pressed(Action::down)) opt_sel_ = (opt_sel_ + 1) % n;
+        if (in.is_pressed(Action::up)) opt_sel_ = (opt_sel_ + n - 1) % n;
+        const int d = in.is_pressed(Action::right) ? 1 : in.is_pressed(Action::left) ? -1 : 0;
+        static const int kCaps[] = {0, 512, 1024, 2048, 5120, 10240};
+        if (d)
+        {
+            std::lock_guard<std::mutex> lk(mx_);
+            if (opt_sel_ == 4) { max_dl_ = std::clamp(max_dl_ + d, 1, 5); pending_.push_back("SET\tmax_dl\t" + std::to_string(max_dl_)); }
+            if (opt_sel_ == 5) { max_tr_ = std::clamp(max_tr_ + d, 1, 3); pending_.push_back("SET\tmax_tr\t" + std::to_string(max_tr_)); }
+            if (opt_sel_ == 6) { int k = 0; while (k < 5 && kCaps[k] != cap_) ++k; k = std::clamp(k + d, 0, 5); cap_ = kCaps[k]; pending_.push_back("SET\tcap\t" + std::to_string(cap_)); }
+        }
+        if (in.is_pressed(Action::confirm))
+        {
+            fb.play(audio::Cue::select, 0.9f);
+            if (opt_sel_ == 0 && cur) { act_on(*cur, cur->state == "paused" || cur->state == "error" ? "resume" : "pause"); opt_open_ = false; }
+            else if (opt_sel_ == 1 && cur) { act_on(*cur, "resume"); opt_open_ = false; notify("Trying again"); }
+            else if (opt_sel_ == 2 && cur) { act_on(*cur, cur->bt ? "remove" : (cur->state == "done" ? "remove" : "cancel")); opt_open_ = false; notify("Removed from the list: the file stays"); }
+            else if (opt_sel_ == 3 && cur)
+            {   // delete with the file
+                act_on(*cur, cur->bt ? "remove" : (cur->state == "done" ? "remove" : "cancel"));
+                if (!cur->bt && !cur->dest.empty()) ::unlink(cur->dest.c_str());
+                opt_open_ = false; notify("Deleted with the file");
+            }
+            else if (opt_sel_ == 7) { pause_all(); opt_open_ = false; }
+        }
+        return;
+    }
+    // the search page
+    if (page_ == Page::search)
+    {
+        std::vector<Hit> hits;
+        { std::lock_guard<std::mutex> lk(mx_); hits = hits_; }
+        std::vector<Hit> shown;
+        for (const auto &h : hits)
+        {
+            const bool mag = h.link.rfind("magnet:", 0) == 0;
+            if (filter_ == 0 || (filter_ == 1 && mag) || (filter_ == 2 && !mag)) shown.push_back(h);
+        }
+        hit_sel_ = shown.empty() ? 0 : std::clamp(hit_sel_, 0, static_cast<int>(shown.size()) - 1);
+        if (in.is_pressed(Action::back)) { page_ = Page::queue; fb.play(audio::Cue::modal_close, 0.8f); return; }
+        if (in.is_pressed(Action::west)) { query_.clear(); kbd_open_ = true; kbd_.enter(); return; }
+        if (in.is_pressed(Action::page_next)) filter_ = (filter_ + 1) % 3;
+        if (in.is_pressed(Action::page_prev)) filter_ = (filter_ + 2) % 3;
+        if (in.is_pressed(Action::down) && !shown.empty()) hit_sel_ = std::min(hit_sel_ + 1, static_cast<int>(shown.size()) - 1);
+        if (in.is_pressed(Action::up)) hit_sel_ = std::max(hit_sel_ - 1, 0);
+        if (!shown.empty() && (in.is_pressed(Action::confirm) || in.is_pressed(Action::north)))
+        {
+            const Hit &h = shown[static_cast<std::size_t>(hit_sel_)];
+            const bool later = in.is_pressed(Action::north);
+            push((later ? "ADD2P\t" : "ADD2\t") + h.link); // ADD2P: added paused (ptdld)
+            notify(later ? "Added to the queue, paused: Triangle starts it" : "Downloading: " + h.title);
+            fb.play(audio::Cue::select, 0.9f);
+        }
+        return;
+    }
+    if (page_ == Page::details)
+    {
+        if (in.is_pressed(Action::back)) { page_ = Page::queue; fb.play(audio::Cue::modal_close, 0.8f); return; }
+        if (cur && in.is_pressed(Action::north)) { act_on(*cur, cur->state == "paused" ? "resume" : "pause"); fb.play(audio::Cue::select, 0.9f); }
+        return;
+    }
+    // the queue and the settings tab
+    if (in.is_pressed(Action::page_next)) { tab_ = (tab_ + 1) % 4; fb.play(audio::Cue::select, 0.5f); }
+    if (in.is_pressed(Action::page_prev)) { tab_ = (tab_ + 3) % 4; fb.play(audio::Cue::select, 0.5f); }
+    if (in.is_pressed(Action::west)) { page_ = Page::search; if (query_.empty()) { kbd_open_ = true; kbd_.enter(); } fb.play(audio::Cue::modal_open, 0.8f); return; }
+    if (in.is_pressed(Action::jump_next)) { pause_all(); fb.play(audio::Cue::select, 0.9f); return; }
+    if (tab_ == 3)
+    {   // settings: up/down, left/right
+        if (in.is_pressed(Action::down)) set_sel_ = std::min(set_sel_ + 1, 2);
+        if (in.is_pressed(Action::up)) set_sel_ = std::max(set_sel_ - 1, 0);
+        const int d = in.is_pressed(Action::right) ? 1 : in.is_pressed(Action::left) ? -1 : 0;
+        if (d)
+        {
+            static const int kCaps[] = {0, 512, 1024, 2048, 5120, 10240};
+            std::lock_guard<std::mutex> lk(mx_);
+            if (set_sel_ == 0) { max_dl_ = std::clamp(max_dl_ + d, 1, 5); pending_.push_back("SET\tmax_dl\t" + std::to_string(max_dl_)); }
+            if (set_sel_ == 1) { max_tr_ = std::clamp(max_tr_ + d, 1, 3); pending_.push_back("SET\tmax_tr\t" + std::to_string(max_tr_)); }
+            if (set_sel_ == 2) { int k = 0; while (k < 5 && kCaps[k] != cap_) ++k; k = std::clamp(k + d, 0, 5); cap_ = kCaps[k]; pending_.push_back("SET\tcap\t" + std::to_string(cap_)); }
+            fb.play(audio::Cue::select, 0.6f);
+        }
+        return;
+    }
+    if (in.is_pressed(Action::down) && !list.empty()) sel = std::min(sel + 1, static_cast<int>(list.size()) - 1);
+    if (in.is_pressed(Action::up)) sel = std::max(sel - 1, 0);
+    if (in.is_pressed(Action::menu)) { opt_open_ = true; opt_sel_ = 0; fb.play(audio::Cue::modal_open, 0.8f); return; }
+    if (!cur) return;
+    if (in.is_pressed(Action::confirm)) { page_ = Page::details; fb.play(audio::Cue::modal_open, 0.8f); }
+    if (in.is_pressed(Action::north)) { act_on(*cur, cur->state == "paused" || cur->state == "error" ? "resume" : "pause"); fb.play(audio::Cue::select, 0.9f); }
+}
+
+// ------------------------------------------------------------------ drawing
+void TorrentDl::bg(gfx::DrawList &l) const
+{
+    l.gradient_rect({0, 0, 1920, 1080}, 0, kBg0, kBg1);
+    l.circle(1700, 100, 440, kAcc.with_alpha(0.05f));
+    l.circle(180, 1020, 400, Color::rgb(0x0e7a55, 0.06f));
+}
+void TorrentDl::glyph(gfx::DrawList &l, const Item &it, float cx, float cy, Color c) const
+{
+    if (it.state == "paused")
+    {
+        l.line(cx - 7, cy - 12, cx - 7, cy + 12, 5, c); l.line(cx + 7, cy - 12, cx + 7, cy + 12, 5, c);
+    }
+    else if (it.bt)
+    {   // the magnet
+        l.arc(cx, cy + 2, 14, 7, 0.0f, 3.14159f, c, false);
+        l.line(cx - 14, cy + 2, cx - 14, cy - 14, 7, c); l.line(cx + 14, cy + 2, cx + 14, cy - 14, 7, c);
+        l.rounded_rect({cx - 18, cy - 20, 8, 7}, 1, kWhite); l.rounded_rect({cx + 10, cy - 20, 8, 7}, 1, kWhite);
+    }
+    else
+    {   // the download arrow
+        l.line(cx, cy - 15, cx, cy + 7, 4, c); l.line(cx - 9, cy - 2, cx, cy + 8, 4, c); l.line(cx + 9, cy - 2, cx, cy + 8, 4, c);
+        l.line(cx - 13, cy + 15, cx + 13, cy + 15, 4, c);
+    }
+}
+void TorrentDl::header(gfx::DrawList &l) const
+{
+    const ui::Fonts &f = context_.fonts;
+    Item mag; mag.bt = true;
+    l.rounded_rect({80, 56, 58, 58}, 16, kAcc.with_alpha(0.18f));
+    glyph(l, mag, 109, 88, kAcc);
+    ui::text(l, f.title.font ? f.title : f.semibold, "TORRENT & DL", 160, 102, 52, kWhite);
+    l.bordered_rect({640, 58, 460, 52}, 26, kWhite.with_alpha(0.07f), 2, kAcc.with_alpha(0.45f));
+    ui::text(l, f.regular, "Search links and torrents", 680, 92, 21, kSub);
+    ui::draw_button(l, f, ui::GlyphStyle::dark(), ui::Button::square, 1066, 84, 20);
+    float total = 0.0f; long long fr;
+    {
+        std::lock_guard<std::mutex> lk(mx_);
+        for (const auto &it : items_) if (it.state == "active") total += it.kbps;
+        fr = free_;
+    }
+    l.rounded_rect({1330, 58, 292, 52}, 26, kWhite.with_alpha(0.07f));
+    ui::text(l, f.semibold, "\xE2\x86\x93 " + speed(total), 1476, 92, 23, kWhite, gfx::Align::center);
+    time_t t = ::time(nullptr); struct tm lt; localtime_r(&t, &lt); char hm[8]; std::snprintf(hm, sizeof hm, "%02d:%02d", lt.tm_hour, lt.tm_min);
+    l.rounded_rect({1640, 58, 200, 52}, 26, kWhite.with_alpha(0.07f));
+    ui::text(l, f.semibold, hm, 1740, 93, 26, kWhite, gfx::Align::center);
+    static const char *kTabs[] = {"Downloads", "Torrents", "Completed", "Settings"};
+    float x = 80;
+    for (int i = 0; i < 4; ++i)
+    {
+        const std::size_t n = i < 3 ? tab_items(i).size() : 0;
+        const std::string lab = kTabs[i] + (i < 3 ? "  " + std::to_string(n) : std::string());
+        const float w = 60.0f + static_cast<float>(lab.size()) * 11.5f;
+        const bool on = tab_ == i && page_ == Page::queue;
+        l.rounded_rect({x, 136, w, 48}, 24, on ? kAcc : kWhite.with_alpha(0.07f));
+        ui::text(l, f.semibold, lab, x + w / 2, 168, 22, on ? kAccDk : kSub, gfx::Align::center);
+        x += w + 14;
+    }
+    char fs[64]; std::snprintf(fs, sizeof fs, "/data  \xC2\xB7  %s free", fr >= 0 ? human(fr).c_str() : "?");
+    ui::text(l, f.regular, fs, 1840, 168, 20, kSub, gfx::Align::right);
+}
+void TorrentDl::hints(gfx::DrawList &l, const std::vector<std::pair<const char *, const char *>> &h) const
+{
+    const ui::Fonts &f = context_.fonts;
+    l.rounded_rect({0, 990, 1920, 90}, 0, Color::rgb(0x000000, 0.35f));
+    float x = 80;
+    for (const auto &p : h)
+    {
+        const std::string k = p.first;
+        ui::Button b = ui::Button::cross; bool glyphb = true;
+        if (k == "x") b = ui::Button::cross; else if (k == "o") b = ui::Button::circle; else if (k == "sq") b = ui::Button::square; else if (k == "tri") b = ui::Button::triangle; else glyphb = false;
+        if (glyphb) { ui::draw_button(l, f, ui::GlyphStyle::dark(), b, x + 15, 1035, 24); x += 38; }
+        else { const float w = 18.0f + static_cast<float>(k.size()) * 10.0f; l.rounded_rect({x, 1020, w, 30}, 8, kWhite.with_alpha(0.16f)); ui::text(l, f.semibold, k, x + w / 2, 1041, 15, kWhite, gfx::Align::center); x += w + 10; }
+        x += ui::text(l, f.regular, p.second, x, 1043, 20, kSub) + 40;
+    }
+}
+void TorrentDl::draw_qr(gfx::DrawList &l, float x, float y, float size) const
+{
+    std::string pin, ip;
+    { std::lock_guard<std::mutex> lk(mx_); pin = pin_; ip = ip_; }
+    const std::string url = "http://" + (ip.empty() ? std::string("0.0.0.0") : ip) + ":7777/?pin=" + pin;
+    std::vector<std::uint8_t> m;
+    const int n = psplay::qr_encode(url.c_str(), m);
+    l.rounded_rect({x, y, size, size}, size * 0.06f, Color::rgb(0xecfdf5));
+    if (n <= 0) return;
+    const float pad = size * 0.07f, cell = (size - 2 * pad) / static_cast<float>(n);
+    for (int r = 0; r < n; ++r)
+        for (int c = 0; c < n; ++c)
+            if (m[static_cast<std::size_t>(r * n + c)]) l.rounded_rect({x + pad + c * cell, y + pad + r * cell, cell + 0.4f, cell + 0.4f}, cell * 0.25f, kAccDk);
+}
+void TorrentDl::draw_queue(gfx::DrawList &l) const
+{
+    const ui::Fonts &f = context_.fonts;
+    const std::vector<Item> list = tab_items(tab_);
+    const int sel = list.empty() ? 0 : std::clamp(sel_[tab_], 0, static_cast<int>(list.size()) - 1);
+    const int first = std::max(0, sel - 4);
+    std::string status;
+    { std::lock_guard<std::mutex> lk(mx_); status = status_; }
+    if (list.empty())
+    {
+        l.rounded_rect({80, 214, 1140, 300}, 22, kWhite.with_alpha(0.04f));
+        ui::text(l, f.semibold, status.empty() ? (tab_ == 2 ? "Nothing finished yet" : "Nothing here yet") : status, 650, 340, 28, kWhite, gfx::Align::center);
+        ui::text(l, f.regular, "Add links, magnets and .torrent files from your phone or PC: scan the QR code", 650, 386, 20, kSub, gfx::Align::center);
+    }
+    for (int k = first; k < static_cast<int>(list.size()) && k < first + 5; ++k)
+    {
+        const Item &it = list[static_cast<std::size_t>(k)];
+        const float y = 214 + static_cast<float>(k - first) * 144;
+        const bool focus = k == sel;
+        if (focus) l.shadow({80, y, 1140, 128}, 22, 18, Color::rgb(0x000000, 0.45f));
+        l.bordered_rect({80, y, 1140, 128}, 22, kWhite.with_alpha(focus ? 0.12f : 0.06f), focus ? 3.0f : 0.0f, focus ? Color::rgb(0xecfdf5) : kWhite.with_alpha(0.0f));
+        const Color col = it.state == "active" ? kAcc : it.state == "seeding" || it.state == "done" ? kLime : it.state == "error" ? kRed : kDim;
+        l.rounded_rect({106, y + 26, 76, 76}, 18, col.with_alpha(0.17f));
+        glyph(l, it, 144, y + 64, col);
+        std::string name = it.label;
+        if (name.size() > 52) name = name.substr(0, 50) + "...";
+        ui::text(l, f.semibold, name, 210, y + 50, 27, kWhite);
+        std::string sub = (it.bt ? "Torrent" : "Direct link") + std::string("  \xC2\xB7  ");
+        if (!it.err.empty() && it.state == "error") sub += it.err;
+        else if (it.bt) sub += std::to_string(it.peers) + " peers  \xE2\x86\x92  /data/torrent";
+        else sub += (it.src.empty() ? std::string() : it.src + "  \xE2\x86\x92  ") + "/data/download";
+        ui::text(l, f.regular, sub, 210, y + 84, 19, it.state == "error" ? kRed : kSub);
+        if (it.state != "done")
+        {
+            l.rounded_rect({210, y + 100, 760, 9}, 4.5f, kWhite.with_alpha(0.11f));
+            const float fr = std::clamp(static_cast<float>(it.progress) / 100.0f, 0.0f, 1.0f);
+            if (fr > 0) l.gradient_rect_h({210, y + 100, std::max(9.0f, 760 * fr), 9}, 4.5f, it.state == "paused" ? kDim : kAcc, it.state == "paused" ? kDim : kAccL);
+        }
+        const std::string pct = it.state == "done" ? "Done" : it.state == "seeding" ? "Seeding" : it.state == "paused" ? "Paused" : it.state == "queued" ? "Queued" : it.state == "error" ? "Error" : std::to_string(it.progress) + "%";
+        ui::text(l, f.semibold, pct, 1190, y + 52, 27, col, gfx::Align::right);
+        std::string right;
+        if (it.state == "active" && it.kbps > 0) right = speed(it.kbps);
+        if (!it.bt && it.total > 0) right += (right.empty() ? "" : "  \xC2\xB7  ") + human(it.have) + " / " + human(it.total);
+        ui::text(l, f.regular, right, 1190, y + 88, 19, kSub, gfx::Align::right);
+    }
+    // the details of the selected item
+    l.shadow({1260, 214, 580, 382}, 28, 20, Color::rgb(0x000000, 0.35f));
+    l.rounded_rect({1260, 214, 580, 382}, 28, kWhite.with_alpha(0.07f));
+    ui::text(l, f.title.font ? f.title : f.semibold, "DETAILS", 1296, 262, 32, kAccL);
+    if (!list.empty())
+    {
+        const Item &it = list[static_cast<std::size_t>(sel)];
+        std::string name = it.label; if (name.size() > 38) name = name.substr(0, 36) + "...";
+        ui::text(l, f.semibold, name, 1296, 300, 22, kWhite);
+        l.ring(1386, 410, 72, 13, kWhite.with_alpha(0.11f));
+        l.arc(1386, 410, 72, 13, -1.5708f, 6.2832f * std::clamp(static_cast<float>(it.progress) / 100.0f, 0.0f, 1.0f), kAcc);
+        ui::text(l, f.semibold, std::to_string(it.progress) + "%", 1386, 420, 32, kWhite, gfx::Align::center);
+        const std::string a = it.state == "active" ? speed(it.kbps) : it.state;
+        ui::text(l, f.regular, "Speed / state", 1490, 360, 16, kDim); ui::text(l, f.semibold, a, 1490, 388, 22, kWhite);
+        ui::text(l, f.regular, it.bt ? "Peers" : "Downloaded", 1490, 424, 16, kDim);
+        ui::text(l, f.semibold, it.bt ? std::to_string(it.peers) : (it.total > 0 ? human(it.have) + " / " + human(it.total) : human(it.have)), 1490, 452, 22, kWhite);
+        std::string dest = it.dest; if (dest.size() > 52) dest = "..." + dest.substr(dest.size() - 50);
+        ui::text(l, f.regular, dest, 1296, 560, 15, kSub);
+    }
+    // the QR card
+    l.bordered_rect({1260, 616, 580, 308}, 28, kAcc.with_alpha(0.10f), 2, kAcc.with_alpha(0.55f));
+    draw_qr(l, 1286, 642, 256);
+    ui::text(l, f.title.font ? f.title : f.semibold, "ADD FROM YOUR", 1566, 682, 28, kAccL);
+    ui::text(l, f.title.font ? f.title : f.semibold, "PHONE OR PC", 1566, 714, 28, kAccL);
+    ui::text(l, f.regular, "Scan, then paste a link,", 1566, 752, 17, kSub);
+    ui::text(l, f.regular, "a magnet, or search.", 1566, 776, 17, kSub);
+    std::string pin, ip;
+    { std::lock_guard<std::mutex> lk(mx_); pin = pin_; ip = ip_; }
+    l.rounded_rect({1566, 790, 250, 36}, 18, Color::rgb(0x000000, 0.28f));
+    ui::text(l, f.semibold, (ip.empty() ? std::string("...") : ip) + ":7777", 1691, 815, 17, kWhite, gfx::Align::center);
+    ui::text(l, f.regular, "PIN", 1566, 864, 16, kDim);
+    std::string sp; for (char c : pin) { sp += c; sp += ' '; }
+    ui::text(l, f.semibold, sp.empty() ? "..." : sp, 1610, 868, 26, kWhite);
+    ui::text(l, f.regular, "Keeps going with the app closed", 1566, 900, 14, kDim);
+}
+void TorrentDl::draw_settings(gfx::DrawList &l) const
+{
+    const ui::Fonts &f = context_.fonts;
+    int md, mt, cp; bool idx; std::string ip, pin;
+    { std::lock_guard<std::mutex> lk(mx_); md = max_dl_; mt = max_tr_; cp = cap_; idx = idx_set_; ip = ip_; pin = pin_; }
+    const std::string capt = cp <= 0 ? std::string("No limit") : cp >= 1024 ? std::to_string(cp / 1024) + " MB/s" : std::to_string(cp) + " KB/s";
+    const std::pair<std::string, std::string> rows[] = {{"Simultaneous downloads", std::to_string(md)}, {"Active torrents at once", std::to_string(mt)}, {"Total speed limit", capt}};
+    for (int i = 0; i < 3; ++i)
+    {
+        const float y = 214 + i * 104; const bool on = i == set_sel_;
+        l.bordered_rect({80, y, 1140, 88}, 20, kWhite.with_alpha(on ? 0.12f : 0.06f), on ? 3.0f : 0.0f, on ? Color::rgb(0xecfdf5) : kWhite.with_alpha(0.0f));
+        ui::text(l, f.semibold, rows[i].first, 112, y + 54, 25, kWhite);
+        ui::text(l, f.semibold, "<  " + rows[i].second + "  >", 1190, y + 54, 25, on ? kAcc : kSub, gfx::Align::right);
+    }
+    l.rounded_rect({80, 540, 1140, 384}, 20, kWhite.with_alpha(0.04f));
+    ui::text(l, f.semibold, "Search: your Prowlarr and Jackett", 112, 590, 24, kWhite);
+    ui::text(l, f.regular, idx ? "Configured. Change them from the web panel (Settings)." : "Not set yet: open the web panel on your phone or PC, then Settings.", 112, 628, 20, kSub);
+    ui::text(l, f.semibold, "Web panel", 112, 700, 24, kWhite);
+    ui::text(l, f.regular, "http://" + (ip.empty() ? std::string("...") : ip) + ":7777    PIN " + pin, 112, 738, 20, kSub);
+    ui::text(l, f.regular, "Files: /data/download (links)  \xC2\xB7  /data/torrent (torrents and magnets)", 112, 810, 20, kSub);
+    ui::text(l, f.regular, "Downloads keep going with the app closed (the ptdld service).", 112, 846, 20, kSub);
+    draw_qr(l, 1286, 214, 300);
+}
+void TorrentDl::draw_details(gfx::DrawList &l) const
+{
+    const ui::Fonts &f = context_.fonts;
+    const std::vector<Item> list = tab_items(tab_);
+    if (list.empty()) return;
+    const Item &it = list[static_cast<std::size_t>(std::clamp(sel_[tab_], 0, static_cast<int>(list.size()) - 1))];
+    l.rounded_rect({80, 150, 1760, 820}, 30, kWhite.with_alpha(0.06f));
+    ui::text(l, f.title.font ? f.title : f.semibold, it.bt ? "TORRENT" : "DIRECT LINK", 130, 220, 40, kAccL);
+    ui::text(l, f.semibold, it.label, 130, 280, 32, kWhite);
+    l.ring(330, 520, 150, 22, kWhite.with_alpha(0.11f));
+    l.arc(330, 520, 150, 22, -1.5708f, 6.2832f * std::clamp(static_cast<float>(it.progress) / 100.0f, 0.0f, 1.0f), kAcc);
+    ui::text(l, f.semibold, std::to_string(it.progress) + "%", 330, 540, 56, kWhite, gfx::Align::center);
+    const std::pair<std::string, std::string> rows[] = {
+        {"State", it.state},
+        {"Speed", it.state == "active" ? speed(it.kbps) : std::string("-")},
+        {it.bt ? "Peers" : "Downloaded", it.bt ? std::to_string(it.peers) : human(it.have) + (it.total > 0 ? " of " + human(it.total) : std::string())},
+        {"Saved to", it.dest},
+        {"Source", it.src.empty() ? std::string(it.bt ? "torrent" : "link") : it.src},
+        {"Error", it.err.empty() ? std::string("none") : it.err}};
+    for (int i = 0; i < 6; ++i)
+    {
+        ui::text(l, f.regular, rows[i].first, 600, 380 + i * 80, 20, kDim);
+        std::string v = rows[i].second; if (v.size() > 80) v = "..." + v.substr(v.size() - 78);
+        ui::text(l, f.semibold, v, 600, 412 + i * 80, 26, i == 5 && !it.err.empty() ? kRed : kWhite);
+    }
+}
+void TorrentDl::draw_search(gfx::DrawList &l) const
+{
+    const ui::Fonts &f = context_.fonts;
+    std::vector<Hit> hits; bool busy, ok, idx;
+    { std::lock_guard<std::mutex> lk(mx_); hits = hits_; busy = searching_; ok = search_ok_; idx = idx_set_; }
+    l.bordered_rect({420, 52, 940, 64}, 32, kWhite.with_alpha(0.10f), 3, Color::rgb(0xecfdf5));
+    ui::text(l, f.semibold, query_.empty() ? std::string("Type what you are looking for") : query_, 470, 96, 28, query_.empty() ? kDim : kWhite);
+    static const char *kF[] = {"All", "Torrents", "Direct links"};
+    float x = 1390;
+    for (int i = 0; i < 3; ++i)
+    {
+        const float w = 40.0f + static_cast<float>(std::strlen(kF[i])) * 11.0f;
+        l.rounded_rect({x, 60, w, 48}, 24, filter_ == i ? kAcc : kWhite.with_alpha(0.07f));
+        ui::text(l, f.semibold, kF[i], x + w / 2, 92, 20, filter_ == i ? kAccDk : kSub, gfx::Align::center);
+        x += w + 10;
+    }
+    std::vector<Hit> shown;
+    for (const auto &h : hits)
+    {
+        const bool mag = h.link.rfind("magnet:", 0) == 0;
+        if (filter_ == 0 || (filter_ == 1 && mag) || (filter_ == 2 && !mag)) shown.push_back(h);
+    }
+    if (busy) ui::text(l, f.semibold, "Searching...", 650, 360, 28, kWhite, gfx::Align::center);
+    else if (shown.empty())
+    {
+        ui::text(l, f.semibold, !idx ? "Set Prowlarr or Jackett first" : query_.empty() ? "Press Square to search" : ok ? "No results" : "The search did not answer", 650, 340, 28, kWhite, gfx::Align::center);
+        if (!idx) ui::text(l, f.regular, "Open the web panel on your phone or PC (scan the QR with the touchpad), then Settings", 650, 384, 20, kSub, gfx::Align::center);
+    }
+    const int first = std::max(0, hit_sel_ - 7);
+    for (int k = first; k < static_cast<int>(shown.size()) && k < first + 8; ++k)
+    {
+        const Hit &h = shown[static_cast<std::size_t>(k)];
+        const float y = 150 + static_cast<float>(k - first) * 88; const bool focus = k == hit_sel_;
+        l.bordered_rect({80, y, 1140, 80}, 18, kWhite.with_alpha(focus ? 0.12f : 0.05f), focus ? 3.0f : 0.0f, focus ? Color::rgb(0xecfdf5) : kWhite.with_alpha(0.0f));
+        Item fake; fake.bt = h.link.rfind("magnet:", 0) == 0;
+        glyph(l, fake, 120, y + 40, kAcc);
+        std::string t = h.title; if (t.size() > 60) t = t.substr(0, 58) + "...";
+        ui::text(l, f.semibold, t, 150, y + 34, 21, kWhite);
+        ui::text(l, f.regular, std::string(fake.bt ? "Torrent" : "Direct link") + "  \xC2\xB7  " + h.source, 150, y + 62, 15, kAccL);
+        ui::text(l, f.regular, human(h.size), 880, y + 46, 19, kSub);
+        ui::text(l, f.semibold, std::to_string(h.seeds) + " / " + std::to_string(h.peers), 1190, y + 46, 19, kLime, gfx::Align::right);
+    }
+    if (!shown.empty())
+    {
+        const Hit &h = shown[static_cast<std::size_t>(std::clamp(hit_sel_, 0, static_cast<int>(shown.size()) - 1))];
+        l.rounded_rect({1260, 150, 580, 774}, 28, kWhite.with_alpha(0.07f));
+        Item fake; fake.bt = h.link.rfind("magnet:", 0) == 0;
+        l.rounded_rect({1290, 180, 520, 170}, 22, kAcc.with_alpha(0.12f));
+        glyph(l, fake, 1550, 265, kAcc);
+        std::string t = h.title; if (t.size() > 36) t = t.substr(0, 34) + "...";
+        ui::text(l, f.semibold, t, 1296, 400, 22, kWhite);
+        ui::text(l, f.regular, std::string(fake.bt ? "Torrent" : "Direct link") + "  \xC2\xB7  " + h.source, 1296, 432, 17, kSub);
+        ui::text(l, f.regular, "Size", 1296, 490, 16, kDim); ui::text(l, f.semibold, human(h.size), 1296, 518, 24, kWhite);
+        ui::text(l, f.regular, "Seeds / peers", 1556, 490, 16, kDim); ui::text(l, f.semibold, std::to_string(h.seeds) + " / " + std::to_string(h.peers), 1556, 518, 24, kLime);
+        ui::text(l, f.regular, std::string("Saved to ") + (fake.bt ? "/data/torrent" : "/data/download"), 1296, 600, 17, kSub);
+        l.rounded_rect({1296, 760, 508, 60}, 30, kAcc);
+        ui::draw_button(l, f, ui::GlyphStyle::dark(), ui::Button::cross, 1334, 790, 24);
+        ui::text(l, f.semibold, "Download now", 1362, 798, 22, kAccDk);
+        l.rounded_rect({1296, 834, 508, 60}, 30, kWhite.with_alpha(0.08f));
+        ui::draw_button(l, f, ui::GlyphStyle::dark(), ui::Button::triangle, 1334, 864, 24);
+        ui::text(l, f.semibold, "Later (add to the queue)", 1362, 872, 21, kWhite);
+    }
+}
+void TorrentDl::draw_options(gfx::DrawList &l) const
+{
+    const ui::Fonts &f = context_.fonts;
+    l.rounded_rect({0, 0, 1920, 1080}, 0, Color::rgb(0x000000, 0.55f));
+    const float x0 = 1180;
+    l.bordered_rect({x0, 60, 660, 930}, 30, Color::rgb(0x08221a, 0.97f), 2, kAcc.with_alpha(0.6f));
+    ui::text(l, f.title.font ? f.title : f.semibold, "OPTIONS", x0 + 36, 124, 40, kAccL);
+    int md, mt, cp; { std::lock_guard<std::mutex> lk(mx_); md = max_dl_; mt = max_tr_; cp = cap_; }
+    const std::string capt = cp <= 0 ? std::string("no limit") : cp >= 1024 ? std::to_string(cp / 1024) + " MB/s" : std::to_string(cp) + " KB/s";
+    const std::pair<std::string, std::string> rows[] = {{"Pause / resume", "Triangle does it too"}, {"Retry", "after an error"},
+        {"Remove from the list", "the file stays"}, {"Delete with the file", ""}, {"Simultaneous downloads", std::to_string(md) + " of 5"},
+        {"Active torrents at once", std::to_string(mt) + " of 3"}, {"Total speed limit", capt}, {"Pause / resume all", "R2"}};
+    ui::text(l, f.semibold, "THIS DOWNLOAD", x0 + 36, 176, 15, kDim);
+    ui::text(l, f.semibold, "ALL DOWNLOADS", x0 + 36, 486, 15, kDim);
+    for (int i = 0; i < 8; ++i)
+    {
+        const float y = (i < 4 ? 190 : 500) + (i % 4) * 70; const bool on = i == opt_sel_;
+        l.bordered_rect({x0 + 24, y, 612, 60}, 16, kWhite.with_alpha(on ? 0.12f : 0.05f), on ? 3.0f : 0.0f, on ? Color::rgb(0xecfdf5) : kWhite.with_alpha(0.0f));
+        ui::text(l, f.semibold, rows[i].first, x0 + 48, y + 38, 20, i == 3 ? kRed : kWhite);
+        const bool steps = i >= 4 && i <= 6;
+        ui::text(l, f.regular, steps && on ? "<  " + rows[i].second + "  >" : rows[i].second, x0 + 612, y + 38, 17, steps ? kAcc : kDim, gfx::Align::right);
+    }
+    ui::text(l, f.regular, "1 = one at a time  \xC2\xB7  the default is 3", x0 + 36, 958, 15, kDim);
+}
+void TorrentDl::draw_qr_overlay(gfx::DrawList &l) const
+{
+    const ui::Fonts &f = context_.fonts;
+    l.rounded_rect({0, 0, 1920, 1080}, 0, Color::rgb(0x03120d, 0.94f));
+    draw_qr(l, 660, 140, 600);
+    std::string pin, ip; { std::lock_guard<std::mutex> lk(mx_); pin = pin_; ip = ip_; }
+    ui::text(l, f.title.font ? f.title : f.semibold, "SCAN TO ADD DOWNLOADS", 960, 100, 44, kAccL, gfx::Align::center);
+    ui::text(l, f.semibold, "http://" + (ip.empty() ? std::string("...") : ip) + ":7777", 960, 810, 32, kWhite, gfx::Align::center);
+    std::string sp; for (char c : pin) { sp += c; sp += "  "; }
+    ui::text(l, f.semibold, "PIN   " + sp, 960, 880, 44, kWhite, gfx::Align::center);
+    ui::text(l, f.regular, "Triangle: new PIN (other devices must type it again)    Circle: close", 960, 950, 21, kSub, gfx::Align::center);
+}
+
+void TorrentDl::draw(app::Frame &frame) const
+{
+    gfx::DrawList &l = frame.scene;
+    bg(l);
+    if (page_ == Page::search)
+    {
+        Item mag; mag.bt = true;
+        l.rounded_rect({80, 56, 58, 58}, 16, kAcc.with_alpha(0.18f));
+        glyph(l, mag, 109, 88, kAcc);
+        ui::text(l, context_.fonts.title.font ? context_.fonts.title : context_.fonts.semibold, "SEARCH", 160, 102, 52, kWhite);
+        draw_search(l);
+        hints(l, {{"x", "Download"}, {"tri", "Later"}, {"sq", "New search"}, {"L1 / R1", "Filter"}, {"o", "Back"}});
+    }
+    else if (page_ == Page::details)
+    {
+        header(l);
+        draw_details(l);
+        hints(l, {{"tri", "Pause / resume"}, {"o", "Back"}});
+    }
+    else
+    {
+        header(l);
+        if (tab_ == 3) draw_settings(l); else draw_queue(l);
+        if (tab_ == 3) hints(l, {{"\xE2\x86\x90 \xE2\x86\x92", "Change"}, {"L1 / R1", "Tabs"}, {"sq", "Search"}, {"o", "Back"}});
+        else hints(l, {{"x", "Details"}, {"tri", "Pause / resume"}, {"sq", "Search"}, {"OPTIONS", "Options"}, {"L1 / R1", "Tabs"}, {"o", "Back"}});
+    }
+    if (opt_open_) draw_options(l);
+    if (kbd_open_)
+    {
+        l.rounded_rect({0, 0, 1920, 1080}, 0, Color::rgb(0x000000, 0.45f));
+        gfx::DrawList &ov = frame.overlay;
+        ov.bordered_rect({300, 120, 1320, 90}, 45, Color::rgb(0x08221a, 0.98f), 3, Color::rgb(0xecfdf5));
+        ui::text(ov, context_.fonts.semibold, query_.empty() ? std::string("Search links and torrents") : query_ + "|", 350, 178, 32, query_.empty() ? kDim : kWhite);
+        ui::Canvas c{ov, context_.fonts, frame.glass_texture, clock_};
+        kbd_.draw(c);
+    }
+    if (qr_open_) draw_qr_overlay(l);
+    if (note_t_ > 0.0f)
+    {
+        gfx::DrawList &ov = frame.overlay;
+        ov.rounded_rect({660, 920, 600, 56}, 28, kAcc);
+        ui::text(ov, context_.fonts.semibold, note_, 960, 956, 21, kAccDk, gfx::Align::center);
+    }
+}
+} // namespace
+
+std::unique_ptr<app::Concept> make_torrentdl(app::Context &context) { return std::make_unique<TorrentDl>(context); }
+} // namespace hui::concepts

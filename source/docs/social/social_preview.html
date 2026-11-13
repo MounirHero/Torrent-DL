@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PS Play Social — anteprima</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Montserrat:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* the page around the "TV" follows the device theme; the TV is PS Play's dark theme, always */
+:root{
+  --chrome-bg:#eceef4; --chrome-text:#1b1f33; --chrome-muted:#5b6078; --chrome-btn:#ffffff; --chrome-line:#d4d8e4;
+  color-scheme: light;
+  /* PS Play tokens (src/ui/components/component.cpp, dark glass theme) */
+  --page:#14182e; --surface:rgba(28,33,64,.55); --surface-solid:#1c2140; --text:#ffffff; --muted:rgba(255,255,255,.7);
+  --ice:#76d6ff; --accent:#e84393; --danger:#ff5c6c; --ok:#3ddc97;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --chrome-bg:#0c0e1a; --chrome-text:#e9ebf5; --chrome-muted:#9aa0bd; --chrome-btn:#1a1e35; --chrome-line:#2a2f4d; color-scheme: dark; }
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--chrome-bg);color:var(--chrome-text);font-family:Inter,system-ui,sans-serif}
+.chrome{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;padding:10px 14px}
+.chrome p{margin:0;color:var(--chrome-muted);font-size:14px;max-width:62ch}
+.chrome button{font:600 14px Inter,sans-serif;padding:9px 14px;border-radius:12px;border:1px solid var(--chrome-line);background:var(--chrome-btn);color:var(--chrome-text);cursor:pointer}
+.chrome button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.wrap{display:grid;place-items:center;padding:0 10px 10px}
+/* the console screen: 1920x1080, scaled to the window */
+.tv{width:min(100%, calc((100vh - 150px) * 16 / 9));aspect-ratio:16/9;position:relative;border-radius:18px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.45);background:#000}
+.stage{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;color:var(--text);font-family:Inter,sans-serif;overflow:hidden;
+  background:radial-gradient(1200px 700px at 78% 8%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%),
+             radial-gradient(900px 600px at 10% 100%, rgba(118,214,255,.10), transparent 70%), var(--page)}
+.topbar{position:absolute;left:96px;right:96px;top:52px;height:80px;display:flex;align-items:center;gap:22px}
+.topbar h1{margin:0;font:700 54px Montserrat,sans-serif;letter-spacing:.3px}
+.topbar .sub{font-size:28px;color:var(--muted);margin-left:6px;align-self:flex-end;padding-bottom:10px}
+.topbar .right{margin-left:auto;display:flex;align-items:center;gap:30px;font-size:30px;color:var(--muted)}
+.glyph{width:40px;height:40px;border:2.5px solid currentColor;border-radius:12px;display:inline-grid;place-items:center;font-size:20px;opacity:.85}
+.note{position:absolute;left:96px;top:146px;font-size:28px;color:var(--muted);min-height:36px}
+.note.err{color:var(--danger)} .note.ok{color:var(--ok)}
+.list{position:absolute;left:96px;top:200px;width:1240px;bottom:150px;overflow:hidden}
+.rows{position:absolute;left:0;right:0;top:0;transition:transform .18s ease}
+.row{position:relative;height:104px;margin-bottom:14px;border-radius:22px;background:var(--surface);border:1.5px solid rgba(255,255,255,.07);
+  padding:16px 30px;display:flex;flex-direction:column;justify-content:center;cursor:pointer;transition:transform .12s ease, background .12s ease, box-shadow .12s ease}
+.row .t{font-size:32px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .s{font-size:24px;color:var(--muted);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row.info{background:transparent;border-color:transparent;cursor:default;height:auto;min-height:64px;padding:8px 30px}
+.row.info .t{font-weight:400;white-space:normal;font-size:28px;line-height:1.4}
+.row.folder::after{content:"›";position:absolute;right:30px;top:50%;transform:translateY(-52%);font-size:46px;color:var(--muted)}
+.row.focus{background:linear-gradient(90deg, color-mix(in srgb, var(--accent) 92%, #fff 0%), color-mix(in srgb, var(--accent) 70%, var(--surface-solid)));
+  border-color:color-mix(in srgb, var(--accent) 60%, #fff);transform:scale(1.015);box-shadow:0 0 0 4px color-mix(in srgb, var(--accent) 35%, transparent), 0 14px 40px color-mix(in srgb, var(--accent) 35%, transparent)}
+.row.focus .s{color:rgba(255,255,255,.85)} .row.focus.folder::after{color:#fff}
+.row.danger.focus{background:linear-gradient(90deg,var(--danger),color-mix(in srgb,var(--danger) 60%,var(--surface-solid)))}
+.side{position:absolute;left:1400px;right:96px;top:200px;bottom:150px;border-radius:28px;background:var(--surface);border:1.5px solid rgba(255,255,255,.07);padding:34px;display:flex;flex-direction:column;gap:18px}
+.side h2{margin:0;font:700 34px Montserrat,sans-serif}
+.side p{margin:0;font-size:24px;line-height:1.45;color:var(--muted)}
+.badge{display:inline-block;padding:6px 14px;border-radius:999px;background:rgba(255,255,255,.1);font-size:22px;margin-right:8px}
+.hints{position:absolute;left:96px;right:96px;bottom:48px;display:flex;gap:40px;font-size:26px;color:var(--muted);align-items:center}
+.btnglyph{display:inline-grid;place-items:center;width:44px;height:44px;border-radius:50%;border:2.5px solid var(--muted);margin-right:12px;font-size:22px;color:#fff}
+.hints .tag{margin-left:auto;font-size:22px;opacity:.6}
+/* home (mock) */
+.home{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;padding:0 96px;gap:40px}
+.tiles{display:flex;gap:28px}
+.tile{width:250px;height:250px;border-radius:30px;background:var(--surface);border:1.5px solid rgba(255,255,255,.07);display:flex;align-items:flex-end;padding:24px;font:600 30px Inter;cursor:pointer}
+.tile.focus{outline:5px solid #fff;outline-offset:6px}
+.tile.social{background:linear-gradient(160deg,#e84393,#7b2b62)}
+/* sign-in page (full screen, fields one under the other) */
+.form{position:absolute;left:50%;top:170px;transform:translateX(-50%);width:1100px;display:flex;flex-direction:column;gap:22px}
+.form h2{margin:0 0 6px;font:700 46px Montserrat,sans-serif;text-align:center}
+.form .lead{margin:0 0 18px;font-size:26px;color:var(--muted);text-align:center}
+.field{border-radius:22px;background:var(--surface);border:1.5px solid rgba(255,255,255,.08);padding:18px 30px;cursor:pointer}
+.field label{display:block;font-size:22px;color:var(--muted);margin-bottom:6px}
+.field .v{font-size:34px;min-height:42px;letter-spacing:.5px}
+.field .v.empty{color:rgba(255,255,255,.35)}
+.field.focus{border-color:color-mix(in srgb,var(--accent) 70%,#fff);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 40%,transparent)}
+.submit{margin-top:10px;height:96px;border-radius:24px;display:grid;place-items:center;font:700 34px Montserrat,sans-serif;background:var(--surface);border:1.5px solid rgba(255,255,255,.08);cursor:pointer}
+.submit.skip{height:76px;margin-top:0;font-size:28px;background:transparent;border-color:rgba(255,255,255,.25)}
+.submit.skip.focus{background:rgba(255,255,255,.92);color:#05070c;box-shadow:none}
+.submit.focus{background:linear-gradient(90deg,var(--accent),color-mix(in srgb,var(--accent) 60%,var(--surface-solid)));box-shadow:0 14px 40px color-mix(in srgb,var(--accent) 35%,transparent)}
+/* keyboard (stand-in for the PS5 system keyboard) */
+.kbd{position:absolute;inset:0;background:rgba(6,8,18,.72);display:none;align-items:flex-end;justify-content:center}
+.kbd.on{display:flex}
+.kbd .box{width:1500px;margin-bottom:70px;border-radius:30px;background:#20253f;border:1.5px solid rgba(255,255,255,.1);padding:34px}
+.kbd .lbl{font-size:24px;color:var(--muted);margin-bottom:12px}
+.kbd input{width:100%;font:500 38px Inter,sans-serif;padding:18px 24px;border-radius:18px;border:2px solid color-mix(in srgb,var(--accent) 60%,#fff);background:#12162b;color:#fff;outline:none}
+.kbd .keys{display:flex;gap:16px;margin-top:20px}
+.kbd .keys button{font:600 28px Inter;padding:16px 28px;border-radius:16px;border:1.5px solid rgba(255,255,255,.12);background:#2b3154;color:#fff;cursor:pointer}
+.kbd .keys button.go{background:var(--accent);border-color:transparent}
+/* notification (like PS Play's notification toast) */
+.toast{position:absolute;right:96px;top:150px;width:620px;border-radius:24px;background:#20253f;border:1.5px solid rgba(255,255,255,.1);padding:22px 28px;font-size:26px;
+  box-shadow:0 20px 50px rgba(0,0,0,.45);transform:translateY(-20px);opacity:0;transition:.25s ease;pointer-events:none;border-left:8px solid var(--accent)}
+.toast.on{transform:none;opacity:1}
+.pad{position:absolute;right:26px;bottom:26px;display:none;gap:16px}
+.pad button{width:92px;height:92px;border-radius:50%;border:2px solid rgba(255,255,255,.25);background:rgba(20,24,46,.8);color:#fff;font-size:40px;cursor:pointer}
+@media (pointer:coarse){ .pad{display:flex} }
+@media (prefers-reduced-motion: reduce){ .rows,.row,.toast{transition:none} }
+</style>
+</head>
+<body>
+<div class="chrome" role="toolbar" aria-label="Controlli dell'anteprima">
+  <button type="button" id="cRestart">Ricomincia la demo</button>
+  <button type="button" id="cLang">English</button>
+  <button type="button" id="cSkip">Vai al Social</button>
+  <p id="cHelp">Frecce = croce direzionale · Invio = ✕ · Esc = ◯ · oppure tocca le voci. Dati finti: niente viene inviato.</p>
+</div>
+<div class="wrap"><div class="tv" id="tv"><div class="stage" id="stage"></div></div></div>
+<script>
+/* ======================================================================= text (IT/EN, the app's own wording) */
+let LANG = "it";
+const TX = {
+ it:{social:"PS Play Social", home:"Home", loading:"Caricamento...", sel:"Seleziona", back:"Indietro", err:"Errore: ",
+  create:"Crea il tuo account PS Play Social", createS:"Un nome utente e una password - niente e-mail", signin:"Accedi", signinS:"Hai gia' un account",
+  notnow:"Non ora", notnowS:"Usa PS Play senza account - potrai registrarti dal riquadro Social", rules:"Regole della community e privacy", rulesS:"Da leggere prima di registrarti",
+  gchat:"Chat globale", gchatS:"Tutti gli utenti di PS Play Social", mygroups:"I miei gruppi", pubgroups:"Gruppi pubblici", pubgroupsS:"Gruppi aperti a tutti",
+  mkgroup:"Crea un gruppo", mkgroupS:"Privato: gli amici entrano con il suo codice d'invito", join:"Entra in un gruppo con un codice", cloud:"Backup nel cloud",
+  cloudS:"Le tue impostazioni e i trucchi applicati - solo per te", signout:"Esci", del:"Cancella il mio account", delS:"Rimuove il tuo account e tutto cio' che hai salvato o condiviso",
+  write:"Scrivi un messaggio", toAll:"A tutti", toGroup:"A questo gruppo", refresh:"Aggiorna", nomsg:"Ancora nessun messaggio - scrivi il primo",
+  rep:"Segnala questo messaggio", repS:"Un moderatore lo controllera'", blk:"Blocca questo utente", blkS:"Non vedrai piu' i suoi messaggi", reported:"Segnalato - grazie", blocked:"Bloccato - i suoi messaggi sono nascosti",
+  nogroups:"Non sei ancora in nessun gruppo", priv:"Privato - codice d'invito: ", pub:"Pubblico", backup:"Fai il backup ora", backupS:"Impostazioni e trucchi applicati",
+  saved:" file salvati nel tuo spazio cloud", skipped:" saltati (password e chiavi restano su questa console)", restore:"Ripristina: ", restored:"Ripristinato: ", restart:"Riavvia PS Play per applicare le impostazioni",
+  delyes:"Si', cancella il mio account e tutto il suo contenuto", delyesS:"Non si puo' annullare", ok_skip:"OK - PS Play Social e' nel riquadro Social della home quando vuoi",
+  fUser:"Scegli un nome utente (3-20: lettere, numeri, _)", fPass:"Scegli una password (almeno 8 caratteri)", fAge:"La tua eta' in anni (registrandoti accetti le regole della community)",
+  lUser:"Nome utente PS Play Social", lPass:"Password", signupTitle:"Crea il tuo account", signupLead:"Tutto su una pagina: nome utente, password ed eta'.", signinTitle:"Accedi a PS Play Social",
+  doSignup:"Crea l'account", doSignin:"Accedi", eUser:"Nome utente: 3-20 lettere, numeri o _", ePass:"Password: almeno 8 caratteri", eAge:"Eta': scrivi la tua eta' in anni",
+  e13:"PS Play Social richiede almeno 13 anni", eTaken:"Nome utente gia' preso, scegline un altro", skipBtn:"Salta - non ora", eWrong:"nome utente o password errati", eSlow:"rallenta: troppi messaggi",
+  welcome:"Benvenuto, ", under16:"Account solo backup (meno di 16 anni): chat e gruppi non disponibili", groupMade:"Gruppo creato - codice d'invito: ", joined:"Sei entrato nel gruppo",
+  badCode:"Codice non valido", kbdOk:"Fatto", kbdCancel:"Annulla", ready:"Account creato e accesso salvato", minors:"Chat e gruppi sono per chi ha almeno 16 anni",
+  rulesL:["Rispetta tutti: niente insulti, minacce, molestie o odio.","Niente pirateria: condividi solo salvataggi, trucchi, temi e impostazioni - mai giochi o file protetti.",
+   "Niente dati personali: non pubblicare indirizzi, numeri di telefono o foto private - tue o di altri.","Chat, gruppi e condivisione sono per chi ha almeno 16 anni. Sotto i 16: solo backup nel cloud.",
+   "Segnala cio' che non va: i moderatori controllano le segnalazioni e possono rimuovere contenuti o sospendere account.",
+   "Privacy: PS Play Social conserva il tuo nome utente, i tuoi messaggi e cio' che salvi o condividi, su server nell'UE.",
+   "Puoi cancellare il tuo account in qualsiasi momento: tutto viene rimosso dal server.","I messaggi vengono cancellati dopo 30 giorni."],
+  homeTiles:["Giochi","Musica","Galleria","Cloud gaming","Social"], firstNote:"Configurazione completata: PS Play Social compare una sola volta", groupName:"Nome del gruppo", groupCode:"Codice d'invito", msgPh:"Il tuo messaggio (max 500)"},
+ en:{social:"PS Play Social", home:"Home", loading:"Loading...", sel:"Select", back:"Back", err:"Error: ",
+  create:"Create your PS Play Social account", createS:"A username and a password - no e-mail needed", signin:"Sign in", signinS:"You already have an account",
+  notnow:"Not now", notnowS:"Use PS Play without an account - sign up later from the Social tile", rules:"Community rules and privacy", rulesS:"Read before signing up",
+  gchat:"Global chat", gchatS:"Everyone on PS Play Social", mygroups:"My groups", pubgroups:"Public groups", pubgroupsS:"Groups anyone can join",
+  mkgroup:"Create a group", mkgroupS:"Private: friends join with its invite code", join:"Join a group with a code", cloud:"Cloud backup",
+  cloudS:"Your settings and applied cheats - private to you", signout:"Sign out", del:"Delete my account", delS:"Removes your account and everything you saved or shared",
+  write:"Write a message", toAll:"To everyone", toGroup:"To this group", refresh:"Refresh", nomsg:"No messages yet - write the first one",
+  rep:"Report this message", repS:"A moderator will review it", blk:"Block this user", blkS:"You will not see their messages any more", reported:"Reported - thank you", blocked:"Blocked - their messages are hidden",
+  nogroups:"You are not in any group yet", priv:"Private - invite code: ", pub:"Public", backup:"Back up now", backupS:"Settings and applied cheats",
+  saved:" files saved in your cloud space", skipped:" skipped (passwords and keys stay on this console)", restore:"Restore: ", restored:"Restored: ", restart:"Restart PS Play to apply settings",
+  delyes:"Yes, delete my account and everything in it", delyesS:"This cannot be undone", ok_skip:"OK - PS Play Social is in the Social tile on the Home whenever you want it",
+  fUser:"Choose a username (3-20: letters, numbers, _)", fPass:"Choose a password (at least 8 characters)", fAge:"Your age in years (signing up accepts the community rules)",
+  lUser:"PS Play Social username", lPass:"Password", signupTitle:"Create your account", signupLead:"One page: username, password and age.", signinTitle:"Sign in to PS Play Social",
+  doSignup:"Create the account", doSignin:"Sign in", eUser:"Username: 3-20 letters, numbers or _", ePass:"Password: at least 8 characters", eAge:"Age: write your age in years",
+  e13:"PS Play Social needs you to be at least 13", eTaken:"Username already taken, choose another", skipBtn:"Skip - not now", eWrong:"wrong username or password", eSlow:"slow down: too many messages",
+  welcome:"Welcome, ", under16:"Backup-only account (under 16): chat and groups are not available", groupMade:"Group created - invite code: ", joined:"You joined the group",
+  badCode:"Invalid code", kbdOk:"Done", kbdCancel:"Cancel", ready:"Account created and sign-in saved", minors:"Chat and groups are for users aged 16 or over",
+  rulesL:["Respect everyone: no insults, threats, harassment or hate.","No piracy: share saves, cheats, themes and settings only - never games or copyrighted files.",
+   "No personal data: do not post addresses, phone numbers or private photos - yours or others'.","Chat, groups and sharing are for users aged 16 or over. Under 16: cloud backup only.",
+   "Report anything wrong: moderators review reports and can remove content or suspend accounts.",
+   "Privacy: PS Play Social stores your username, your messages and what you save or share, on servers in the EU.",
+   "You can delete your account at any time: everything is removed from the server.","Messages are deleted after 30 days."],
+  homeTiles:["Games","Music","Gallery","Cloud gaming","Social"], firstNote:"Setup complete: PS Play Social appears only once", groupName:"Group name", groupCode:"Invite code", msgPh:"Your message (max 500)"}
+};
+const T = k => TX[LANG][k];
+
+/* ======================================================================= demo "server" (in memory, like Supabase) */
+let DB;
+function freshDb(){
+  const now = Date.now();
+  return {
+    users:{marco:{pass:"password1", age:24}, admin:{pass:"administrator", age:30}},
+    me:null, blocked:new Set(), offered:false, skipped:false, sent:[],
+    groups:[{id:"g1", name:"Speedrunner italiani", pub:true, members:["marco"], code:"SPEED42"}, {id:"g2", name:"Retro emulation", pub:true, members:[], code:"RETRO99"},
+            {id:"g3", name:"Amici di Luca", pub:false, members:["luca_ps"], code:"PSPLAY22"}],
+    msgs:{"":[{id:1,u:"marco",uid:"marco",b:"Qualcuno ha provato GeForce NOW sulla PS5?",at:now-600000},{id:2,u:"giulia_88",uid:"giulia_88",b:"Il nuovo pannello web e' comodissimo",at:now-420000},
+              {id:3,u:"luca_ps",uid:"luca_ps",b:"Backup fatto, ripristino in un attimo",at:now-120000}],
+          g1:[{id:4,u:"marco",uid:"marco",b:"Nuovo record su Sonic 2!",at:now-300000}], g2:[], g3:[{id:5,u:"luca_ps",uid:"luca_ps",b:"Benvenuti nel gruppo",at:now-900000}]},
+    cloud:[], nextId:6
+  };
+}
+const BOTS = [["giulia_88","Qualcuno per una partita a Rocket League stasera?"],["luca_ps","Ho caricato il mio tema nel cloud"],["marco","PS Play Social funziona bene"],
+              ["sara.dev","Che bello ritrovarvi qui"],["giulia_88","Il backup ha salvato tutto"],["marco","Provate la chat dei gruppi"]];
+
+/* ======================================================================= the generic service grid (PS Play's list page) */
+const stage = document.getElementById("stage");
+let S;   // screen state
+function reset(){
+  DB = freshDb();
+  S = {page:"home", homeFocus:4, stack:[], items:[], focus:0, note:"", noteKind:"", form:null, kbd:null, lastSend:[], toastT:0, firstTimer:null};
+  render();
+  clearTimeout(S.firstTimer);
+  S.firstTimer = setTimeout(() => { if (S.page === "home" && !DB.offered && !DB.me){ DB.offered = true; toast(T("firstNote")); openSocial(); } }, 2500);
+}
+function openSocial(){ S.page = "grid"; S.stack = [{node:"", title:T("social")}]; load(""); }
+function act(id, t, s, opt){ return Object.assign({id, t, s:s||"", folder:!!id}, opt||{}); }
+function info(t){ return {id:"", t, s:"", info:true}; }
+function fmtTime(ms){ const d = new Date(ms); return d.toTimeString().slice(0,5) + "  " + String(d.getDate()).padStart(2,"0") + "/" + String(d.getMonth()+1).padStart(2,"0"); }
+function visibleMsgs(gid){ return (DB.msgs[gid] || []).filter(m => !DB.blocked.has(m.uid)).slice().sort((a,b) => b.id - a.id); }
+
+/* the social module, node by node (same nodes and texts as src/psplay/social_ms.hpp) */
+function list(node){
+  const me = DB.me;
+  if (node === ""){
+    if (!me) return [act("socsignup:search", T("create"), T("createS")), act("soclogin:search", T("signin"), T("signinS")), act("soc:skip", T("notnow"), T("notnowS")), act("soc:rules", T("rules"), T("rulesS"))];
+    const r = [];
+    if (me.age >= 16){ r.push(act("soc:chat:", T("gchat"), T("gchatS")), act("soc:groups", T("mygroups"), ""), act("soc:pubgroups", T("pubgroups"), T("pubgroupsS")),
+                              act("socgroup:search", T("mkgroup"), T("mkgroupS")), act("soccode:search", T("join"), "")); }
+    else r.push(info(T("minors")));
+    r.push(act("soc:cloud", T("cloud"), T("cloudS")), act("soc:rules", T("rules"), ""), act("soc:signout", T("signout"), me.name), act("soc:delete", T("del"), T("delS"), {danger:true}));
+    return r;
+  }
+  if (node === "soc:rules") return T("rulesL").map(info);
+  if (node === "soc:skip"){ DB.skipped = true; return [info(T("ok_skip"))]; }
+  if (node === "soc:signout"){ DB.me = null; return list(""); }
+  if (node === "soc:delete") return [act("soc:delete:yes", T("delyes"), T("delyesS"), {danger:true})];
+  if (node === "soc:delete:yes"){ delete DB.users[DB.me.name]; DB.me = null; DB.cloud = []; return list(""); }
+  if (!me) throw new Error(T("signin"));
+  if (node.startsWith("soc:chat:")){
+    const gid = node.slice(9), r = [act("socmsg:" + gid + ":search", T("write"), gid ? T("toGroup") : T("toAll")), act(node, T("refresh"), "", {refresh:true})];
+    const ms = visibleMsgs(gid);
+    if (!ms.length) r.push(info(T("nomsg")));
+    ms.forEach(m => r.push(act("socm:" + m.id + ":" + m.uid, m.u + ":  " + m.b, fmtTime(m.at), {msg:true})));
+    return r;
+  }
+  if (node.startsWith("socm:")){ const [, id, uid] = node.split(":"); return [act("soc:rep:" + id, T("rep"), T("repS")), act("soc:blk:" + uid, T("blk"), T("blkS"))]; }
+  if (node.startsWith("soc:rep:")) return [info(T("reported"))];
+  if (node.startsWith("soc:blk:")){ DB.blocked.add(node.slice(8)); return [info(T("blocked"))]; }
+  if (node === "soc:groups"){
+    const g = DB.groups.filter(x => x.members.includes(me.name));
+    return g.length ? g.map(x => act("soc:chat:" + x.id, x.name, x.pub ? T("pub") : T("priv") + x.code)) : [info(T("nogroups"))];
+  }
+  if (node === "soc:pubgroups") return DB.groups.filter(x => x.pub).map(x => act("soc:pj:" + x.id, x.name, x.members.length + (LANG === "it" ? " membri" : " members")));
+  if (node.startsWith("soc:pj:")){ const g = DB.groups.find(x => x.id === node.slice(7)); if (!g.members.includes(me.name)) g.members.push(me.name); return list("soc:chat:" + g.id); }
+  if (node === "soc:cloud"){
+    const r = [act("soc:cloud:up", T("backup"), T("backupS"))];
+    DB.cloud.forEach(f => r.push(act("soc:cget:" + f.name, T("restore") + f.name, f.kind + "  ·  " + f.kb + " KB  ·  " + f.day)));
+    return r;
+  }
+  if (node === "soc:cloud:up"){
+    const day = new Date().toISOString().slice(0,10);
+    DB.cloud = [["settings","settings.txt",4],["settings","theme.json",2],["settings","home_layout.txt",1],["settings","yt_autonext.txt",1],["settings","catalogs.json",9],
+                ["cheats","sonic2.pct",3],["cheats","gta5.json",6]].map(([kind,name,kb]) => ({kind,name,kb,day}));
+    return [act("soc:cloud", DB.cloud.length + T("saved"), "3" + T("skipped"))];
+  }
+  if (node.startsWith("soc:cget:")) return [act("soc:cloud", T("restored") + node.slice(9), T("restart"))];
+  throw new Error("unknown node");
+}
+function load(node, keepFocus){
+  S.note = T("loading"); S.noteKind = ""; render();
+  setTimeout(() => {
+    try{ S.items = list(node); S.note = ""; if (!keepFocus) S.focus = firstFocusable(); else S.focus = Math.min(S.focus, S.items.length - 1); }
+    catch(e){ S.note = T("err") + e.message; S.noteKind = "err"; if (S.stack.length > 1) S.stack.pop(); }
+    render();
+  }, keepFocus ? 0 : 260);
+}
+function firstFocusable(){ const i = S.items.findIndex(x => !x.info); return i < 0 ? 0 : i; }
+function cur(){ return S.stack[S.stack.length - 1]; }
+
+/* ======================================================================= forms, keyboard, toasts */
+function openForm(kind){
+  S.page = "form";
+  S.form = kind === "signup" ? {kind, title:T("signupTitle"), lead:T("signupLead"), fields:[{l:T("fUser"),v:""},{l:T("fPass"),v:"",secret:true},{l:T("fAge"),v:"",num:true}], btn:T("doSignup"), focus:0}
+                             : {kind, title:T("signinTitle"), lead:"", fields:[{l:T("lUser"),v:""},{l:T("lPass"),v:"",secret:true}], btn:T("doSignin"), focus:0};
+  S.note = ""; render();
+}
+function keyboard(label, value, secret, num, done){
+  S.kbd = {label, done}; render();
+  const inp = stage.querySelector("#kin"); inp.type = secret ? "password" : "text"; inp.inputMode = num ? "numeric" : "text"; inp.value = value || ""; setTimeout(() => inp.focus(), 30);
+}
+function kbdClose(ok){
+  const k = S.kbd; if (!k) return; const v = stage.querySelector("#kin").value; S.kbd = null;
+  if (ok) k.done(v); render();
+}
+function toast(text){
+  const el = stage.querySelector(".toast"); if (!el) return; el.textContent = text; el.classList.add("on");
+  clearTimeout(S.toastT); S.toastT = setTimeout(() => el.classList.remove("on"), 2600);
+}
+function submitForm(){
+  const f = S.form, v = f.fields.map(x => x.v.trim());
+  const fail = m => { S.note = T("err") + m; S.noteKind = "err"; render(); };
+  if (f.kind === "signup"){
+    if (!/^[A-Za-z0-9_]{3,20}$/.test(v[0])) return fail(T("eUser"));
+    if (f.fields[1].v.length < 8) return fail(T("ePass"));
+    if (!/^\d{1,3}$/.test(v[2]) || +v[2] < 1 || +v[2] > 120) return fail(T("eAge"));
+    if (+v[2] < 13) return fail(T("e13"));
+    if (DB.users[v[0].toLowerCase()]){ f.focus = 0; return fail(T("eTaken")); }   // unique, whatever the case: the other fields stay
+    DB.users[v[0].toLowerCase()] = {pass:f.fields[1].v, age:+v[2]};
+    DB.me = {name:v[0], age:+v[2]};
+    toast(T("ready")); if (+v[2] < 16) setTimeout(() => toast(T("under16")), 2800);
+  } else {
+    const u = DB.users[v[0].toLowerCase()];
+    if (!u || u.pass !== f.fields[1].v) return fail(T("eWrong"));
+    DB.me = {name:v[0], age:u.age}; toast(T("welcome") + v[0]);
+  }
+  S.form = null; S.page = "grid"; S.stack = [{node:"", title:T("social")}]; load("");
+}
+
+/* ======================================================================= Cross / Circle / D-pad */
+function cross(){
+  if (S.kbd){ kbdClose(true); return; }
+  if (S.page === "home"){ if (S.homeFocus === 4) openSocial(); else toast(TX[LANG].homeTiles[S.homeFocus]); return; }
+  if (S.page === "form"){
+    const f = S.form;
+    if (f.focus < f.fields.length){ const fl = f.fields[f.focus];
+      keyboard(fl.l, fl.secret ? "" : fl.v, fl.secret, fl.num, val => { fl.v = val; S.note = ""; f.focus = Math.min(f.focus + 1, f.fields.length); render(); }); }
+    else if (f.focus === f.fields.length) submitForm();
+    else { DB.skipped = true; S.form = null; S.page = "home"; S.note = ""; render(); toast(T("ok_skip")); }   // Skip - not now
+    return;
+  }
+  const it = S.items[S.focus]; if (!it || it.info) return;
+  if (it.id.endsWith(":search")){
+    const p = it.id.slice(0, -7);
+    if (p === "socsignup") return openForm("signup");
+    if (p === "soclogin") return openForm("signin");
+    if (p === "socgroup") return keyboard(T("groupName"), "", false, false, name => { if (!name.trim()) return;
+      const code = Math.random().toString(36).slice(2, 9).toUpperCase(); const id = "g" + (DB.nextId++);
+      DB.groups.push({id, name:name.trim(), pub:false, members:[DB.me.name], code}); DB.msgs[id] = []; toast(T("groupMade") + code);
+      S.stack.push({node:"soc:groups", title:T("mygroups")}); load("soc:groups"); });
+    if (p === "soccode") return keyboard(T("groupCode"), "", false, false, code => { const g = DB.groups.find(x => x.code === code.trim().toUpperCase());
+      if (!g){ S.note = T("err") + T("badCode"); S.noteKind = "err"; render(); return; }
+      if (!g.members.includes(DB.me.name)) g.members.push(DB.me.name); toast(T("joined")); S.stack.push({node:"soc:groups", title:T("mygroups")}); load("soc:groups"); });
+    if (p.startsWith("socmsg:")) return keyboard(T("msgPh"), "", false, false, text => { text = text.trim().slice(0, 500); if (!text) return;
+      const now = Date.now(); S.lastSend = S.lastSend.filter(t => now - t < 10000);
+      if (S.lastSend.length >= 5){ S.note = T("err") + T("eSlow"); S.noteKind = "err"; render(); return; }
+      S.lastSend.push(now); const gid = p.slice(7); (DB.msgs[gid] = DB.msgs[gid] || []).push({id:DB.nextId++, u:DB.me.name, uid:"me", b:text, at:now}); load(cur().node, true); });
+  }
+  if (it.refresh){ load(it.id, true); return; }
+  if (it.id === "soc:signout" || it.id === "soc:delete:yes" || it.id === "soc:cloud:up" || it.id.startsWith("soc:pj:") || it.id.startsWith("soc:cget:")){
+    // nodes that end in another screen: same level replaced, like the app's root()/social_list(...) returns
+    S.stack.push({node:it.id, title:it.t}); load(it.id);
+    if (it.id === "soc:signout" || it.id === "soc:delete:yes") S.stack = [{node:"", title:T("social")}];
+    return;
+  }
+  S.stack.push({node:it.id, title:it.t}); load(it.id);
+}
+function circle(){
+  if (S.kbd){ kbdClose(false); return; }
+  if (S.page === "form"){ S.form = null; S.page = "grid"; S.note = ""; render(); return; }
+  if (S.page === "grid"){
+    if (S.stack.length > 1){ S.stack.pop(); load(cur().node); }
+    else { S.page = "home"; render(); }
+  }
+}
+function move(d){
+  if (S.kbd) return;
+  if (S.page === "home"){ S.homeFocus = Math.max(0, Math.min(4, S.homeFocus + d)); render(); return; }
+  if (S.page === "form"){ S.form.focus = Math.max(0, Math.min(S.form.fields.length + 1, S.form.focus + d)); render(); return; }
+  let i = S.focus;
+  do { i += d; } while (i >= 0 && i < S.items.length && S.items[i].info);
+  if (i >= 0 && i < S.items.length) S.focus = i;
+  render();
+}
+
+/* ======================================================================= the chat refreshes itself every 5 s, like the app */
+setInterval(() => {
+  if (!DB || !DB.me || S.page !== "grid" || S.kbd) return;
+  const n = cur() && cur().node; if (!n || !n.startsWith("soc:chat:")) return;
+  if (Math.random() < 0.55){ const [u, b] = BOTS[Math.floor(Math.random() * BOTS.length)]; const gid = n.slice(9);
+    (DB.msgs[gid] = DB.msgs[gid] || []).push({id:DB.nextId++, u, uid:u, b, at:Date.now()}); }
+  const keep = S.focus; S.items = list(n); S.focus = Math.min(keep, S.items.length - 1); render();
+}, 5000);
+
+/* ======================================================================= drawing */
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function clock(){ const d = new Date(); return d.toTimeString().slice(0,5); }
+function sidePanel(){
+  const me = DB.me, n = cur() ? cur().node : "";
+  if (!me) return `<div class="side"><h2>${esc(T("social"))}</h2><p>${LANG==="it"?"Chat globale e di gruppo, gruppi privati con codice d'invito, backup nel cloud di impostazioni e trucchi.":"Global and group chat, private groups with an invite code, cloud backup of settings and cheats."}</p>
+    <p><span class="badge">16+</span>${LANG==="it"?"chat, gruppi e backup":"chat, groups and backup"}</p><p><span class="badge">13-15</span>${LANG==="it"?"solo backup nel cloud":"cloud backup only"}</p></div>`;
+  const g = n.startsWith("soc:chat:") && n.length > 9 ? DB.groups.find(x => x.id === n.slice(9)) : null;
+  return `<div class="side"><h2>${esc(me.name)}</h2><p>${me.age >= 16 ? (LANG==="it"?"Account completo":"Full account") : (LANG==="it"?"Account solo backup":"Backup-only account")}</p>
+    ${g ? `<p><span class="badge">${esc(g.pub ? T("pub") : T("priv") + g.code)}</span></p><p>${g.members.length} ${LANG==="it"?"membri":"members"}</p>` : ""}
+    ${n.startsWith("soc:chat:") ? `<p>${LANG==="it"?"Si aggiorna da sola ogni 5 secondi. Su un messaggio: segnala o blocca.":"Refreshes itself every 5 seconds. On a message: report or block."}</p>` : ""}
+    ${n === "soc:cloud" || n === "soc:cloud:up" ? `<p>${LANG==="it"?"Password e chiavi non vengono mai caricate: sono cifrate con la chiave di questa console.":"Passwords and keys are never uploaded: they are sealed with this console's key."}</p>` : ""}</div>`;
+}
+function render(){
+  if (!S) return;
+  let h = `<div class="topbar"><h1>${esc(S.page === "home" ? "PS Play" : T("social"))}</h1>${S.page === "grid" && cur() && cur().title && S.stack.length > 1 ? `<span class="sub">${esc(cur().title)}</span>` : ""}
+    <div class="right"><span class="glyph">▭</span><span class="glyph">⌕</span><span class="glyph">⚙</span><span>${clock()}</span></div></div>`;
+  if (S.page === "home"){
+    h += `<div class="home"><div style="font:700 64px Montserrat">${esc(T("home"))}</div><div class="tiles">` +
+      TX[LANG].homeTiles.map((t, i) => `<div class="tile ${i===4?"social":""} ${i===S.homeFocus?"focus":""}" data-tile="${i}">${esc(t)}</div>`).join("") + `</div></div>`;
+  } else if (S.page === "form"){
+    const f = S.form;
+    h += `<div class="note ${S.noteKind}">${esc(S.note)}</div><div class="form"><h2>${esc(f.title)}</h2>${f.lead ? `<p class="lead">${esc(f.lead)}</p>` : ""}` +
+      f.fields.map((fl, i) => `<div class="field ${i===f.focus?"focus":""}" data-field="${i}"><label>${esc(fl.l)}</label><div class="v ${fl.v?"":"empty"}">${fl.v ? esc(fl.secret ? "•".repeat(fl.v.length) : fl.v) : "—"}</div></div>`).join("") +
+      `<div class="submit ${f.focus===f.fields.length?"focus":""}" data-field="${f.fields.length}">${esc(f.btn)}</div>` +
+      `<div class="submit skip ${f.focus===f.fields.length+1?"focus":""}" data-field="${f.fields.length+1}">${esc(T("skipBtn"))}</div></div>`;
+  } else {
+    h += `<div class="note ${S.noteKind}">${esc(S.note)}</div><div class="list"><div class="rows" id="rows">` +
+      S.items.map((it, i) => `<div class="row ${it.info?"info":""} ${it.folder&&!it.info&&!it.id.endsWith(":search")&&!it.refresh?"folder":""} ${it.danger?"danger":""} ${i===S.focus&&!it.info?"focus":""}" data-row="${i}">
+        <div class="t">${esc(it.t)}</div>${it.s ? `<div class="s">${esc(it.s)}</div>` : ""}</div>`).join("") + `</div></div>` + sidePanel();
+  }
+  h += `<div class="hints"><span><span class="btnglyph">✕</span>${esc(T("sel"))}</span><span><span class="btnglyph">◯</span>${esc(T("back"))}</span><span class="tag">PS Play v1.005 · demo</span></div>`;
+  h += `<div class="toast"></div>`;
+  h += `<div class="kbd ${S.kbd?"on":""}"><div class="box"><div class="lbl">${esc(S.kbd ? S.kbd.label : "")}</div><input id="kin" autocomplete="off">
+        <div class="keys"><button type="button" class="go" data-k="ok">${esc(T("kbdOk"))}</button><button type="button" data-k="cancel">${esc(T("kbdCancel"))}</button></div></div></div>`;
+  h += `<div class="pad"><button type="button" data-p="up" aria-label="su">▲</button><button type="button" data-p="down" aria-label="giu">▼</button><button type="button" data-p="x" aria-label="croce">✕</button><button type="button" data-p="o" aria-label="cerchio">◯</button></div>`;
+  const hadToast = stage.querySelector(".toast.on"), toastText = hadToast ? hadToast.textContent : "";
+  stage.innerHTML = h;
+  if (toastText){ const el = stage.querySelector(".toast"); el.textContent = toastText; el.classList.add("on"); }
+  const rows = stage.querySelector("#rows");
+  if (rows){ const el = rows.children[S.focus]; if (el){ const top = el.offsetTop, view = 730; rows.style.transform = `translateY(${Math.min(0, view / 2 - top - 52)}px)`; } }
+  if (S.kbd){ const inp = stage.querySelector("#kin"); inp.addEventListener("keydown", e => { if (e.key === "Enter"){ e.preventDefault(); kbdClose(true); } if (e.key === "Escape"){ e.preventDefault(); kbdClose(false); } e.stopPropagation(); }); }
+}
+
+/* ======================================================================= input */
+document.addEventListener("keydown", e => {
+  if (S.kbd) return;
+  const k = e.key;
+  if (k === "ArrowDown" || k === "ArrowRight"){ e.preventDefault(); move(1); }
+  else if (k === "ArrowUp" || k === "ArrowLeft"){ e.preventDefault(); move(-1); }
+  else if (k === "Enter" || k === " "){ e.preventDefault(); cross(); }
+  else if (k === "Escape" || k === "Backspace"){ e.preventDefault(); circle(); }
+});
+stage.addEventListener("click", e => {
+  const r = e.target.closest("[data-row]"); if (r){ const i = +r.dataset.row; if (S.items[i] && !S.items[i].info){ S.focus = i; render(); cross(); } return; }
+  const f = e.target.closest("[data-field]"); if (f){ S.form.focus = +f.dataset.field; render(); cross(); return; }
+  const t = e.target.closest("[data-tile]"); if (t){ S.homeFocus = +t.dataset.tile; render(); cross(); return; }
+  const kb = e.target.closest("[data-k]"); if (kb){ kbdClose(kb.dataset.k === "ok"); return; }
+  const p = e.target.closest("[data-p]"); if (p){ ({up:() => move(-1), down:() => move(1), x:cross, o:circle})[p.dataset.p](); }
+});
+function fit(){ const tv = document.getElementById("tv"); stage.style.transform = `scale(${tv.clientWidth / 1920})`; }
+window.addEventListener("resize", fit);
+document.getElementById("cRestart").addEventListener("click", () => { reset(); fit(); });
+document.getElementById("cSkip").addEventListener("click", () => { DB.offered = true; openSocial(); });
+document.getElementById("cLang").addEventListener("click", e => { LANG = LANG === "it" ? "en" : "it"; e.target.textContent = LANG === "it" ? "English" : "Italiano";
+  document.getElementById("cHelp").textContent = LANG === "it" ? "Frecce = croce direzionale · Invio = ✕ · Esc = ◯ · oppure tocca le voci. Dati finti: niente viene inviato." : "Arrows = D-pad · Enter = ✕ · Esc = ◯ · or tap the rows. Fake data: nothing is sent.";
+  if (S.page === "grid") load(cur().node, true); else render(); });
+setInterval(() => { const c = stage.querySelector(".right span:last-child"); if (c) c.textContent = clock(); }, 15000);
+reset(); fit();
+</script>
+</body>
+</html>

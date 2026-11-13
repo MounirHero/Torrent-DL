@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html><head><style>
+body { font: 16px 'DejaVu Serif'; margin: 8px; }
+.f { display: flex; border: 1px solid; margin-bottom: 6px; }
+.g { gap: 10px; padding: 10px; }
+.h { height: 50px; } .w { width: 600px; }
+.a { width: 100px; height: 20px; } .b { width: 50px; } .c { height: 40px; }
+.g1 { flex: 1; } .g2 { flex: 2; } .gb { flex: 1 1 200px; } .nb { flex: none; }
+.sh { flex-shrink: 3; } .min { min-width: 150px; } .max { max-width: 80px; }
+.jc-end { justify-content: flex-end; } .jc-c { justify-content: center; } .jc-sb { justify-content: space-between; } .jc-sa { justify-content: space-around; } .jc-se { justify-content: space-evenly; }
+.ai-c { align-items: center; } .ai-e { align-items: flex-end; } .ai-s { align-items: flex-start; } .ai-b { align-items: baseline; }
+.self-e { align-self: flex-end; } .self-c { align-self: center; }
+.ma { margin-left: auto; } .mca { margin: auto; }
+.wrap { flex-wrap: wrap; width: 300px; } .ac-c { align-content: center; height: 200px; } .ac-sb { align-content: space-between; height: 200px; }
+.col { flex-direction: column; } .colh { flex-direction: column; height: 200px; }
+.rr { flex-direction: row-reverse; }
+.o1 { order: 1; } .o2 { order: -1; }
+.big { font-size: 30px; }
+.inl { display: inline-flex; border: 1px solid; }
+.p50 { flex-basis: 50%; }
+</style></head><body>
+<div id="t1" class="f g"><div id="t1a" style="flex:1;height:50px"></div><div id="t1b" style="width:200px;height:80px"></div><div id="t1c" style="flex:2;height:30px"></div></div>
+<div id="t2" class="f w"><div id="t2a" class="g1">one</div><div id="t2b" class="g2">two</div><div id="t2c" class="nb">fixed width text</div></div>
+<div id="t3" class="f w"><div id="t3a" class="gb">a</div><div id="t3b" class="gb sh">b</div><div id="t3c" class="gb">c</div><div id="t3d" class="gb">d</div></div>
+<div id="t4" class="f w"><div id="t4a" class="g1 min">min</div><div id="t4b" class="g1 max">max</div><div id="t4c" class="g1">free</div></div>
+<div id="t5" class="f w jc-end"><div id="t5a" class="a"></div><div id="t5b" class="a"></div></div>
+<div id="t6" class="f w jc-c"><div id="t6a" class="a"></div><div id="t6b" class="a"></div></div>
+<div id="t7" class="f w jc-sb"><div id="t7a" class="a"></div><div id="t7b" class="a"></div><div id="t7c" class="a"></div></div>
+<div id="t8" class="f w jc-sa"><div id="t8a" class="a"></div><div id="t8b" class="a"></div></div>
+<div id="t9" class="f w jc-se"><div id="t9a" class="a"></div><div id="t9b" class="a"></div></div>
+<div id="t10" class="f w"><div id="t10a" class="a"></div><div id="t10b" class="a ma"></div></div>
+<div id="t11" class="f w h"><div id="t11a" class="a mca"></div></div>
+<div id="t12" class="f w h ai-c"><div id="t12a" class="b">c</div><div id="t12b" class="b c">c</div><div id="t12c" class="b self-e">e</div></div>
+<div id="t13" class="f w h"><div id="t13a" class="b">stretched</div><div id="t13b" class="b c">fixed</div><div id="t13c" class="b self-c">ctr</div></div>
+<div id="t14" class="f w ai-b"><div id="t14a">base</div><div id="t14b" class="big">Big</div><div id="t14c" style="padding-top:20px">pad</div></div>
+<div id="t15" class="f wrap"><div id="t15a" class="a"></div><div id="t15b" class="a"></div><div id="t15c" class="a"></div><div id="t15d" class="a"></div></div>
+<div id="t16" class="f wrap ac-c"><div id="t16a" class="a"></div><div id="t16b" class="a"></div><div id="t16c" class="a"></div><div id="t16d" class="a"></div></div>
+<div id="t17" class="f wrap ac-sb"><div id="t17a" class="a"></div><div id="t17b" class="a"></div><div id="t17c" class="a"></div><div id="t17d" class="a"></div></div>
+<div id="t18" class="f col w"><div id="t18a">first</div><div id="t18b" class="b">second</div><div id="t18c" class="self-e">third</div></div>
+<div id="t19" class="f colh w"><div id="t19a" class="g1">grow</div><div id="t19b" class="c">fixed</div><div id="t19c" class="g2">grow 2</div></div>
+<div id="t20" class="f rr w"><div id="t20a" class="a"></div><div id="t20b" class="b">b</div></div>
+<div id="t21" class="f w"><div id="t21a" class="o1">first in source</div><div id="t21b">second</div><div id="t21c" class="o2">third</div></div>
+<div id="t22" class="f w">direct text in the container <span id="t22s">a span</span> and more</div>
+<div id="t23">before <span id="t23f" class="inl"><span id="t23a">x</span><span id="t23b" class="big">Y</span></span> after</div>
+<div id="t24" class="f w"><div id="t24a" class="p50">half</div><div id="t24b" class="f g1"><div id="t24c" class="g1">nested</div><div id="t24d">n2</div></div></div>
+<div id="t25" class="f" style="width:300px"><div id="t25a">a long piece of text that must shrink and wrap inside the flex item</div><div id="t25b">another long piece of text</div></div>
+</body></html>

@@ -1,0 +1,217 @@
+/* ppdl - servizio di download in background di PS Play.
+ *
+ * Gira come payload separato (avviato da PS Play tramite elfldr) e quindi continua anche
+ * quando l'app viene chiusa. Usa lo stesso motore dell'app (pp_dl_engine.c) con una coda
+ * sua (/data/ps_play/ppdl/queue.db): app e servizio non lavorano mai sugli stessi file.
+ *
+ * Controllo: TCP su 127.0.0.1:2126, un comando per connessione, risposta a righe.
+ *   PING                                   -> PONG ppdl <versione>
+ *   ADD\t<url>\t<cartella>\t<nome>\t<etichetta>  -> OK <id> | ERR <motivo>
+ *   LIST                                   -> una riga per download, poi "."
+ *       id \t stato \t scaricati \t totale \t kB/s \t destinazione \t etichetta \t errore
+ *   PAUSE|RESUME|CANCEL|REMOVE <id>        -> OK
+ *   CLEAR                                  -> OK (toglie i finiti)
+ *   QUIT                                   -> OK, poi il servizio si chiude
+ * Una sola istanza: se la porta e' occupata, il servizio e' gia' attivo e questo esce. */
+#include "pp_dl_engine.h"
+#include <arpa/inet.h>
+#include <errno.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#define PPDL_VERSION "3" /* v8.07: + motore torrent nel servizio */
+#include "pp_bt_download.h"
+#ifndef PPDL_PORT
+#define PPDL_PORT 2126
+#endif
+#ifndef PPDL_DIR
+#define PPDL_DIR "/data/ps_play/ppdl"
+#endif
+
+void ppdl_log(const char *fmt, ...);
+int pp_mkdir_p(const char *path);
+
+static void reply(int fd, const char *s)
+{
+    size_t n = strlen(s), off = 0;
+    while (off < n)
+    {
+        const ssize_t w = send(fd, s + off, n - off, MSG_NOSIGNAL);
+        if (w <= 0)
+            return;
+        off += (size_t)w;
+    }
+}
+
+/* legge una riga di comando (al massimo 4 KB) */
+static int read_line(int fd, char *buf, size_t cap)
+{
+    size_t n = 0;
+    while (n + 1 < cap)
+    {
+        struct pollfd p = {fd, POLLIN, 0};
+        if (poll(&p, 1, 3000) <= 0)
+            break;
+        const ssize_t r = recv(fd, buf + n, 1, 0);
+        if (r <= 0)
+            break;
+        if (buf[n] == '\n')
+            break;
+        ++n;
+    }
+    buf[n] = 0;
+    if (n > 0 && buf[n - 1] == '\r')
+        buf[n - 1] = 0;
+    return (int)n;
+}
+
+static int handle(int fd)
+{
+    char line[4096];
+    if (read_line(fd, line, sizeof(line)) <= 0)
+        return 0;
+    char out[512];
+    if (strcmp(line, "PING") == 0)
+        reply(fd, "PONG ppdl " PPDL_VERSION "\n");
+    else if (strncmp(line, "ADD\t", 4) == 0)
+    {
+        /* v8.02: split che conserva i campi vuoti (strtok li comprimeva) */
+        char *f[5] = {0};
+        int k = 0;
+        for (char *p = line + 4; k < 5 && p; ++k)
+        {
+            f[k] = p;
+            char *t = strchr(p, '\t');
+            if (t) { *t = 0; p = t + 1; } else p = NULL;
+        }
+        const int resolve = (k >= 5 && f[4] && f[4][0] == '1') ? 1 : 0;
+        if (k < 2 || !f[0] || !f[1] || !*f[0] || !*f[1])
+            reply(fd, "ERR argomenti\n");
+        else
+        {
+            pp_mkdir_p(f[1]);
+            const int id = pp_dl_add_ex(f[0], f[1], f[2] && *f[2] ? f[2] : NULL, f[3] ? f[3] : "", "PSPLAY", resolve);
+            if (id < 0)
+                reply(fd, "ERR coda piena o link non valido\n");
+            else
+            {
+                snprintf(out, sizeof(out), "OK %d\n", id);
+                reply(fd, out);
+                ppdl_log("aggiunto %d: %s -> %s", id, f[0], f[1]);
+            }
+        }
+    }
+    else if (strcmp(line, "LIST") == 0)
+    {
+        static pp_dl_info items[PP_DL_MAX_ITEMS];
+        const int n = pp_dl_list(items, PP_DL_MAX_ITEMS);
+        for (int i = 0; i < n; ++i)
+        {
+            char row[1024];
+            snprintf(row, sizeof(row), "%d\t%d\t%ld\t%ld\t%.0f\t%s\t%s\t%s\n", items[i].id, items[i].state,
+                     items[i].have, items[i].total, (double)items[i].kbps, items[i].dest, items[i].label,
+                     items[i].err);
+            reply(fd, row);
+        }
+        reply(fd, ".\n");
+    }
+    else if (strncmp(line, "PAUSE ", 6) == 0) { pp_dl_pause(atoi(line + 6)); reply(fd, "OK\n"); }
+    else if (strncmp(line, "RESUME ", 7) == 0) { pp_dl_resume(atoi(line + 7)); reply(fd, "OK\n"); }
+    else if (strncmp(line, "CANCEL ", 7) == 0) { pp_dl_cancel(atoi(line + 7)); reply(fd, "OK\n"); }
+    else if (strncmp(line, "REMOVE ", 7) == 0) { pp_dl_remove(atoi(line + 7)); reply(fd, "OK\n"); }
+    else if (strcmp(line, "CLEAR") == 0) { pp_dl_clear_finished(); reply(fd, "OK\n"); }
+    /* ---- v8.07: torrent ---- */
+    else if (strncmp(line, "TADD\t", 5) == 0 || strncmp(line, "TFILE\t", 6) == 0)
+    {
+        const int is_file = line[1] == 'F';
+        char *arg = line + (is_file ? 6 : 5);
+        char *tab = strchr(arg, '\t');
+        const char *dir = "/data/ps_play/torrents";
+        if (tab) { *tab = 0; if (tab[1]) dir = tab + 1; }
+        pp_mkdir_p(dir);
+        const int sl = is_file ? pp_bt_dl_start_torrent_file(arg, dir)
+                               : pp_bt_dl_start_magnet(arg, dir);
+        snprintf(out, sizeof(out), sl >= 0 ? "OK %d\n" : "ERR %d\n", sl);
+        reply(fd, out);
+        ppdl_log("torrent %s -> slot %d", is_file ? "file" : "magnet", sl);
+    }
+    else if (strcmp(line, "TLIST") == 0)
+    {
+        for (int sl = 0; sl < 3; ++sl)
+        {
+            pp_bt_dl_status st;
+            memset(&st, 0, sizeof(st));
+            if (pp_bt_dl_slot_status(sl, &st) != 0) continue;
+            const char *sp = pp_bt_dl_slot_stream_path(sl);
+            char row[1200];
+            snprintf(row, sizeof(row), "%d\t%d\t%d\t%d\t%d\t%.0f\t%d\t%s\t%s\t%s\n",
+                     sl, st.status, st.progress, st.peers_connected, st.ready_percent,
+                     (double)st.down_speed_kbps, st.paused, st.name, sp ? sp : "", st.error_msg);
+            reply(fd, row);
+        }
+        reply(fd, ".\n");
+    }
+    else if (strncmp(line, "TPAUSE ", 7) == 0)
+    { int a = 0, b = 0; sscanf(line + 7, "%d %d", &a, &b); pp_bt_dl_slot_pause(a, b); reply(fd, "OK\n"); }
+    else if (strncmp(line, "TSTOP ", 6) == 0)
+    { pp_bt_dl_slot_stop(atoi(line + 6)); reply(fd, "OK\n"); }
+    else if (strncmp(line, "TPOS ", 5) == 0)
+    { int a = 0; long long b = 0; sscanf(line + 5, "%d %lld", &a, &b); pp_bt_dl_set_stream_pos(a, b * 1048576LL); reply(fd, "OK\n"); }
+    else if (strncmp(line, "TSEED ", 6) == 0)
+    { pp_bt_dl_seed_pause(atoi(line + 6)); reply(fd, "OK\n"); }
+    else if (strcmp(line, "QUIT") == 0) { reply(fd, "OK\n"); return 1; }
+    else
+        reply(fd, "ERR comando sconosciuto\n");
+    return 0;
+}
+
+int main(void)
+{
+    pp_mkdir_p(PPDL_DIR);
+    pp_mkdir_p("/data/ps_play/logs");
+    const int ls = socket(AF_INET, SOCK_STREAM, 0);
+    /* dopo una chiusura la porta resta qualche secondo in TIME_WAIT: senza questo il servizio
+     * riavviato si credeva gia' attivo. Non permette comunque due servizi in ascolto insieme. */
+    int one = 1;
+    if (ls >= 0)
+        setsockopt(ls, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+    struct sockaddr_in a;
+    memset(&a, 0, sizeof(a));
+    a.sin_family = AF_INET;
+    a.sin_port = htons(PPDL_PORT);
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK); /* solo dalla console stessa */
+    if (ls < 0 || bind(ls, (struct sockaddr *)&a, sizeof(a)) != 0 || listen(ls, 8) != 0)
+    {
+        ppdl_log("porta %d occupata (errno %d): servizio gia' attivo, esco", PPDL_PORT, errno);
+        return 0;
+    }
+    pp_dl_engine_init(); /* ricarica la coda e riprende i download interrotti */
+#ifdef PPDL_TEST_CAP
+    pp_dl_set_speed_cap(PPDL_TEST_CAP); /* solo per le prove sul PC: download lenti */
+#endif
+    ppdl_log("servizio avviato (versione %s, porta %d)", PPDL_VERSION, PPDL_PORT);
+    for (;;)
+    {
+        const int c = accept(ls, NULL, NULL);
+        if (c < 0)
+        {
+            if (errno == EINTR)
+                continue;
+            break;
+        }
+        const int quit = handle(c);
+        close(c);
+        if (quit)
+            break;
+    }
+    close(ls); /* prima la porta: un servizio riavviato non deve credere che questo sia ancora attivo */
+    pp_dl_engine_shutdown(); /* puo' attendere la fine del thread di download */
+    ppdl_log("servizio chiuso");
+    return 0;
+}

@@ -1,0 +1,49 @@
+{
+  "name": "PS5 Kstuff",
+  "payloads": [
+    {
+      "name": "Kstuff Echostretch V1.6.7",
+      "filename": "kstuff_EchoStretch_v1.6.7.elf",
+      "url": "https://nexgen999.github.io/evoX-CoreOS/payloads/ps5_kstuff/kstuff_EchoStretch/v1.6.7/kstuff_EchoStretch_v1.6.7.elf",
+      "local_path": "payloads/ps5_kstuff/kstuff_EchoStretch/v1.6.7/kstuff_EchoStretch_v1.6.7.elf",
+      "description": "Fnd Kstuff payload for PS5.",
+      "version": "v1.6.7",
+      "category": "PS5 Kstuff",
+      "checksum": "f1c1f4b2b6395644af04cbe9828aba58586acf7aacb9e01113cac92ce16e3569",
+      "source": "https://github.com/EchoStretch/kstuff/releases"
+    },
+    {
+      "name": "Kstuff-Lite Echostretch V1.11",
+      "filename": "kstuff-lite_EchoStretch_v1.11.elf",
+      "url": "https://nexgen999.github.io/evoX-CoreOS/payloads/ps5_kstuff/kstuff-lite_EchoStretch/v1.11/kstuff-lite_EchoStretch_v1.11.elf",
+      "local_path": "payloads/ps5_kstuff/kstuff-lite_EchoStretch/v1.11/kstuff-lite_EchoStretch_v1.11.elf",
+      "description": "Lightweight version of kstuff.",
+      "version": "v1.11",
+      "category": "PS5 Kstuff",
+      "checksum": "ab9a6cb4d3b1daf139d4d646e402b1cf569071acd64599c936d7a3a6164dc779",
+      "source": "https://github.com/EchoStretch/kstuff-lite/releases"
+    },
+    {
+      "name": "Kstuff-Lite Drakmor V1.2-Dr-Test1",
+      "filename": "kstuff-lite_drakmor_v1.2-dr-test1.elf",
+      "url": "https://nexgen999.github.io/evoX-CoreOS/payloads/ps5_kstuff/kstuff-lite_drakmor/1.2-dr-test1/kstuff-lite_drakmor_v1.2-dr-test1.elf",
+      "local_path": "payloads/ps5_kstuff/kstuff-lite_drakmor/1.2-dr-test1/kstuff-lite_drakmor_v1.2-dr-test1.elf",
+      "description": "Drakmor",
+      "version": "1.2-dr-test1",
+      "category": "PS5 Kstuff",
+      "checksum": "9c1b242eaed3704ef18be45d001a2c4ebf2d9222cfe3cbb0f0c3db33309abac9",
+      "source": "https://github.com/drakmor/kstuff-lite/releases"
+    },
+    {
+      "name": "Kstuff-A53 Sonic V1.4",
+      "filename": "kstuff-a53_SoNic_v1.4.elf",
+      "url": "https://nexgen999.github.io/evoX-CoreOS/payloads/ps5_kstuff/kstuff-a53_SoNic/1.4/kstuff-a53_SoNic_v1.4.elf",
+      "local_path": "payloads/ps5_kstuff/kstuff-a53_SoNic/1.4/kstuff-a53_SoNic_v1.4.elf",
+      "description": "SoNic variant of kstuff-a53.",
+      "version": "1.4",
+      "category": "PS5 Kstuff",
+      "checksum": "675bef691b1bd1ee14956409aa3947ef9fd52dc36034dbd18d7c55d469e08d23",
+      "source": "https://github.com/Soonniicc/kstuff-a53/releases"
+    }
+  ]
+}

@@ -1,0 +1,355 @@
+{
+  "name": "AIO Store Apps",
+  "apps": [
+    {
+      "name": "Ppsa99004",
+      "filename": "PPSA99004.zip",
+      "url": "https://github.com/blackbearreloaded/ProsperoAI/releases/download/01.006.000/PPSA99004.zip",
+      "local_path": "apps/ProsperoAI/01.006.000/PPSA99004.zip",
+      "description": "Private, local generative AI for PlayStation 5 homebrew",
+      "version": "01.006.000",
+      "checksum": "8b2241e003a22bffccee23e9424991533047e633e5ce337af60281b96868439e",
+      "category": "Applications"
+    },
+    {
+      "name": "Castation-0.4.0",
+      "filename": "castation-0.4.0.zip",
+      "url": "https://github.com/BrinooTk/castation/releases/download/v0.4.0/castation-0.4.0.zip",
+      "local_path": "apps/castation/v0.4.0/castation-0.4.0.zip",
+      "description": "Dreamcast emulator based on Flycast PlayStation 5 homebrew",
+      "version": "v0.4.0",
+      "checksum": "6b17a8feaf3a51c82c5bf572ebd54346457057d78bb25e274e97692f04bfdf6d",
+      "category": "Applications"
+    },
+    {
+      "name": "Dump Installer",
+      "filename": "dump_installer.zip",
+      "url": "https://github.com/EchoStretch/dump_installer/releases/download/1.07/dump_installer.zip",
+      "local_path": "apps/dump_installer/1.07/dump_installer.zip",
+      "description": "Dump installer howmebrew",
+      "version": "1.07",
+      "checksum": "5096f5775236758803d2a4fc3c257973d27e0fb1429ecd5f75b0c74382c1403c",
+      "category": "Applications"
+    },
+    {
+      "name": "Dump Runner",
+      "filename": "dump_runner.zip",
+      "url": "https://github.com/EchoStretch/dump_runner/releases/download/v1.02/dump_runner.zip",
+      "local_path": "apps/dump_runner/v1.02/dump_runner.zip",
+      "description": "Dump runner howmebrew",
+      "version": "v1.02",
+      "checksum": "0ffc4af70b23f7a3c6e943732fab76a7b353f03048958df7699b40e2ec539b1d",
+      "category": "Applications"
+    },
+    {
+      "name": "Ps5Mc-1.2-Kodi21-Ppsa99421",
+      "filename": "PS5MC-1.2-kodi21-PPSA99421.zip",
+      "url": "https://github.com/VivaLaVent/PS5MC/releases/download/1.2/PS5MC-1.2-kodi21-PPSA99421.zip",
+      "local_path": "apps/kodi-ps5/1.2/PS5MC-1.2-kodi21-PPSA99421.zip",
+      "description": "kodi-ps5",
+      "version": "1.2",
+      "checksum": "a62af4451c0877b967acceb74889f8d0c8d268e5764ba4f299fe723f41df7ef0",
+      "category": "Applications"
+    },
+    {
+      "name": "Ps5Mc-1.2-Kodi22-Ppsa99420",
+      "filename": "PS5MC-1.2-kodi22-PPSA99420.zip",
+      "url": "https://github.com/VivaLaVent/PS5MC/releases/download/1.2/PS5MC-1.2-kodi22-PPSA99420.zip",
+      "local_path": "apps/kodi-ps5/1.2/PS5MC-1.2-kodi22-PPSA99420.zip",
+      "description": "kodi-ps5",
+      "version": "1.2",
+      "checksum": "5a9eeff4a0024a341a4924b8d283fe65b4ff94d7f5dbea446c8a677c4db157b6",
+      "category": "Applications"
+    },
+    {
+      "name": "Emulatorpack",
+      "filename": "EmulatorPack.zip",
+      "url": "https://github.com/SvenGDK/Prospero-Multi-Tools/releases/download/v1/EmulatorPack.zip",
+      "local_path": "apps/Prospero_Multi_Tools/v1/EmulatorPack.zip",
+      "description": "Backup manager for PS5",
+      "version": "v1",
+      "checksum": "1107bc5a546a332b921f532c8cdde977c3598714b075286d3911cd0c717b6b02",
+      "category": "Applications"
+    },
+    {
+      "name": "Prosperomultitools",
+      "filename": "ProsperoMultiTools.zip",
+      "url": "https://github.com/SvenGDK/Prospero-Multi-Tools/releases/download/v1/ProsperoMultiTools.zip",
+      "local_path": "apps/Prospero_Multi_Tools/v1/ProsperoMultiTools.zip",
+      "description": "Backup manager for PS5",
+      "version": "v1",
+      "checksum": "0e7c60d0e860cd0cafb939f668ccae57f53503f2c2371b4193a81ab306346d6b",
+      "category": "Applications"
+    },
+    {
+      "name": "Prosperoexplorer-V1",
+      "filename": "ProsperoExplorer-v1.zip",
+      "url": "https://github.com/SvenGDK/Prospero-Explorer/releases/download/v1.0/ProsperoExplorer-v1.zip",
+      "local_path": "apps/Prospero_Explorer/v1.0/ProsperoExplorer-v1.zip",
+      "description": "File explorer for PS5 that manages files and archives, plays media, edits text, installs packages and serves files over the network",
+      "version": "v1.0",
+      "checksum": "3eaee706e8aca772fce734b494e56729ddedec218597ab9baf940094a0cdfc7e",
+      "category": "Applications"
+    },
+    {
+      "name": "Ppsa99000",
+      "filename": "PPSA99000.zip",
+      "url": "https://github.com/blackbearreloaded/ProsperoStore/releases/download/v1.000.070/PPSA99000.zip",
+      "local_path": "apps/ProsperoStore/v1.000.070/PPSA99000.zip",
+      "description": "homebrew store",
+      "version": "v1.000.070",
+      "checksum": "0bb41b6f0e084b56a194827161770db153d95698afe5e5fc54a566a2e0cb14b3",
+      "category": "Applications"
+    },
+    {
+      "name": "Emustore-Ps5-V0.4.0",
+      "filename": "EmuStore-PS5-v0.4.0.zip",
+      "url": "https://github.com/romanocry/EmuStore-PS5/releases/download/v0.4.0/EmuStore-PS5-v0.4.0.zip",
+      "local_path": "apps/EmuStore-PS5/v0.4.0/EmuStore-PS5-v0.4.0.zip",
+      "description": "hEmuStore-PS5",
+      "version": "v0.4.0",
+      "checksum": "bae913c18212e5ab9a178f2e5f71b3c883b2cacbdd3fffba49882d40bc60117f",
+      "category": "Applications"
+    },
+    {
+      "name": "Spectrumlibrary 1.0.4",
+      "filename": "SpectrumLibrary_1.0.4.zip",
+      "url": "https://github.com/Phoenixx1202/Spectrum-Library-PC/releases/download/1.0.4/SpectrumLibrary_1.0.4.zip",
+      "local_path": "apps/Spectrum-Library-PC/1.0.4/SpectrumLibrary_1.0.4.zip",
+      "description": "Spectrum-Library-PC",
+      "version": "1.0.4",
+      "checksum": "ac2bf12d56a3892ecaef4e00e8c002cfeffa7cae53aea985e3be6152dbde40c0",
+      "category": "Applications"
+    },
+    {
+      "name": "Flycast-Ps5-2026.10.06",
+      "filename": "flycast-ps5-2026.10.06.zip",
+      "url": "https://github.com/rpf16rj/flycast-ps5-libretro-core/releases/download/v2026.10.06-run14/flycast-ps5-2026.10.06.zip",
+      "local_path": "apps/flycast-ps5-libretro-core/v2026.10.06-run14/flycast-ps5-2026.10.06.zip",
+      "description": "flycast-ps5-libretro-core",
+      "version": "v2026.10.06-run14",
+      "checksum": "c53a603af9161db36c97859e08efb0cb136aad5da50d96c788446f4b6950a8fd",
+      "category": "Applications"
+    },
+    {
+      "name": "Ppsa50011",
+      "filename": "PPSA50011.zip",
+      "url": "https://github.com/BrinooTk/PS5X360/releases/download/v0.6.0/PPSA50011.zip",
+      "local_path": "apps/PS5X360/v0.6.0/PPSA50011.zip",
+      "description": "x360 emu for ps5, you need xpsemu_tools.elf",
+      "version": "v0.6.0",
+      "checksum": "b2bf7a7d242428cfa002ec557210dc885403580b58bda8d67a436a2550b67dd2",
+      "category": "Applications"
+    },
+    {
+      "name": "Ps5X360-Autolog-V1.0.9-Preview",
+      "filename": "PS5X360-AutoLog-v1.0.9-preview.elf",
+      "url": "https://github.com/BrinooTk/PS5X360/releases/download/v0.6.0/PS5X360-AutoLog-v1.0.9-preview.elf",
+      "local_path": "apps/PS5X360/v0.6.0/PS5X360-AutoLog-v1.0.9-preview.elf",
+      "description": "x360 emu for ps5, you need xpsemu_tools.elf",
+      "version": "v0.6.0",
+      "checksum": "5da64c23263e6868696aa0f8b1bfd0eb97581bae73124d08066b507652adfbfb",
+      "category": "Applications"
+    },
+    {
+      "name": "Ps5X360-Source-0.6.0-Changes",
+      "filename": "PS5X360-source-0.6.0-changes.zip",
+      "url": "https://github.com/BrinooTk/PS5X360/releases/download/v0.6.0/PS5X360-source-0.6.0-changes.zip",
+      "local_path": "apps/PS5X360/v0.6.0/PS5X360-source-0.6.0-changes.zip",
+      "description": "x360 emu for ps5, you need xpsemu_tools.elf",
+      "version": "v0.6.0",
+      "checksum": "315a9df892995511403d2198e95058b850e470d6879d6c31d9e3397746412a93",
+      "category": "Applications"
+    },
+    {
+      "name": "Helper",
+      "filename": "helper.elf",
+      "url": "https://github.com/ZiZc3/XPSemu/releases/download/Alpha-2.1/helper.elf",
+      "local_path": "apps/XPSemu/Alpha-2.1/helper.elf",
+      "description": "Xbox emulator (Xemu) port for the PS5",
+      "version": "Alpha-2.1",
+      "checksum": "31c8a3479937e310f758d36d87c937c91ae942921fa4645473b3d228a7d88959",
+      "category": "Applications"
+    },
+    {
+      "name": "Ppsa97358",
+      "filename": "PPSA97358.zip",
+      "url": "https://github.com/ZiZc3/XPSemu/releases/download/Alpha-2.1/PPSA97358.zip",
+      "local_path": "apps/XPSemu/Alpha-2.1/PPSA97358.zip",
+      "description": "Xbox emulator (Xemu) port for the PS5",
+      "version": "Alpha-2.1",
+      "checksum": "494682ff5073985422fd8961cc617b8e3bdbdb2dedd85b69dadbd06f709953e9",
+      "category": "Applications"
+    },
+    {
+      "name": "Porpoise-3.0",
+      "filename": "Porpoise-3.0.zip",
+      "url": "https://github.com/elripalda/Porpoise-Dolphin-Emulator-for-PS5/releases/download/v3.0/Porpoise-3.0.zip",
+      "local_path": "apps/Porpoise/v3.0/Porpoise-3.0.zip",
+      "description": "GameCube and Wii Dolphin emu for ps5",
+      "version": "v3.0",
+      "checksum": "889bc738624c1c1abe5be304e3e78604f5cd66068473b5eeaef6c77e7677513e",
+      "category": "Applications"
+    },
+    {
+      "name": "Ppsa19111",
+      "filename": "PPSA19111.zip",
+      "url": "https://github.com/GordonProsperoMan/xash3d-ps5/releases/download/v1.3/PPSA19111.zip",
+      "local_path": "apps/xash3d-ps5/v1.3/PPSA19111.zip",
+      "description": "Half-Life (Xash3D FWGS) native homebrew port for PS5",
+      "version": "v1.3",
+      "checksum": "1bb8f143016c51d0fac8e1621e95c65aa6cf143ee7eeb03b4ab3febe5c294670",
+      "category": "Applications"
+    },
+    {
+      "name": "Ppsa99666",
+      "filename": "PPSA99666.zip",
+      "url": "https://github.com/lowbit/ps5-doom/releases/download/v1.1.1/PPSA99666.zip",
+      "local_path": "apps/ps5-doom/v1.1.1/PPSA99666.zip",
+      "description": "Native DOOM for PS5",
+      "version": "v1.1.1",
+      "checksum": "4d8e5b785b61696fbf1988c2d0d87c5c977734ff60b1ce11cc49134b0e711b5f",
+      "category": "Applications"
+    },
+    {
+      "name": "Ppsa99808",
+      "filename": "PPSA99808.zip",
+      "url": "https://github.com/RafaelNGP/pico8-ps5/releases/download/v0.1.2/PPSA99808.zip",
+      "local_path": "apps/pico8-ps5/v0.1.2/PPSA99808.zip",
+      "description": "PICO-8 for PS5",
+      "version": "v0.1.2",
+      "checksum": "d76e2bd55ea3cb465da4943938bbeb575abde54fdd3ecefa09fb251f58e1382d",
+      "category": "Applications"
+    },
+    {
+      "name": "Prospero-Win-V0.2.0",
+      "filename": "prospero-win-v0.2.0.zip",
+      "url": "https://github.com/mpereiraesaa/prospero-win/releases/download/v0.2.0/prospero-win-v0.2.0.zip",
+      "local_path": "apps/prospero-win/v0.2.0/prospero-win-v0.2.0.zip",
+      "description": "Wine for PS5",
+      "version": "v0.2.0",
+      "checksum": "7585efc624c2f8077c0d579a045ef808129a7b0bc525a9dd9c5c6db0c51626ca",
+      "category": "Applications"
+    },
+    {
+      "name": "Ppsa99300",
+      "filename": "PPSA99300.zip",
+      "url": "https://github.com/tsuramatsu1/Vita3K-PS5/releases/download/alpha/PPSA99300.zip",
+      "local_path": "apps/Vita3K-PS5/alpha/PPSA99300.zip",
+      "description": "Vita3K for PS5",
+      "version": "alpha",
+      "checksum": "bee5db90dd10a7b4c7555772edff96125fc91752eb9d1b0ce4c6fb02eaee8195",
+      "category": "Applications"
+    },
+    {
+      "name": "Markus Phu-Emupack Ps1-Tool.Ps5",
+      "filename": "Markus_PHU-EmuPack_PS1-Tool.PS5.rar",
+      "url": "https://github.com/nexgen999/Evox_PS5PKG_Private/releases/download/v3.0/Markus_PHU-EmuPack_PS1-Tool.PS5.rar",
+      "local_path": "apps/EmuPack_PS1-Tool.PS5/Source-Fixe/Markus_PHU-EmuPack_PS1-Tool.PS5.rar",
+      "description": "EmuPack_PS1-Tool.PS5",
+      "version": "Source-Fixe",
+      "checksum": "f2abb56e05c0cd8077c5cf47ec8b1526ef5783798ae9629ee24e10b734f4c830",
+      "category": "Applications"
+    },
+    {
+      "name": "Markus Phu-Emupack-Nes.Ps5",
+      "filename": "Markus_PHU-EmuPack-Nes.PS5.rar",
+      "url": "https://github.com/nexgen999/Evox_PS5PKG_Private/releases/download/v3.0/Markus_PHU-EmuPack-Nes.PS5.rar",
+      "local_path": "apps/EmuPack-Nes.PS5/Source-Fixe/Markus_PHU-EmuPack-Nes.PS5.rar",
+      "description": "EmuPack-Nes.PS5",
+      "version": "Source-Fixe",
+      "checksum": "f953c80adf595b1aaefac6e12ba7a8c45596cd97be7fd1c0ea3b9ca9750ebd18",
+      "category": "Applications"
+    },
+    {
+      "name": "Markus Phu-Emupack-Snes.Ps5",
+      "filename": "Markus_PHU-EmuPack-Snes.PS5.rar",
+      "url": "https://github.com/nexgen999/Evox_PS5PKG_Private/releases/download/v3.0/Markus_PHU-EmuPack-Snes.PS5.rar",
+      "local_path": "apps/EmuPack-Snes.PS5/Source-Fixe/Markus_PHU-EmuPack-Snes.PS5.rar",
+      "description": "EmuPack-Snes.PS5",
+      "version": "Source-Fixe",
+      "checksum": "cddce7fe9ef195e65472162c055b8ac2e0a9aa202568b485738f2f5fc34a8176",
+      "category": "Applications"
+    },
+    {
+      "name": "Markus Phu-Emupack-Ultra64.Ps5",
+      "filename": "Markus_PHU-EmuPack-Ultra64.PS5.rar",
+      "url": "https://github.com/nexgen999/Evox_PS5PKG_Private/releases/download/v3.0/Markus_PHU-EmuPack-Ultra64.PS5.rar",
+      "local_path": "apps/EmuPack-Ultra64.PS5/Source-Fixe/Markus_PHU-EmuPack-Ultra64.PS5.rar",
+      "description": "EmuPack-Ultra64.PS5",
+      "version": "Source-Fixe",
+      "checksum": "0d259ccbe37fbc7faa22f9500a64852ff743c91002d1fc0c71487b21b42979ee",
+      "category": "Applications"
+    },
+    {
+      "name": "Markus Phu-Emupack-Sms.Md.Megacd.32X.Ps5",
+      "filename": "Markus_PHU-EmuPack-SMS.MD.MegaCD.32x.PS5.rar",
+      "url": "https://github.com/nexgen999/Evox_PS5PKG_Private/releases/download/v3.0/Markus_PHU-EmuPack-SMS.MD.MegaCD.32x.PS5.rar",
+      "local_path": "apps/EmuPack-SMS.MD.MegaCD.32x.PS5/Source-Fixe/Markus_PHU-EmuPack-SMS.MD.MegaCD.32x.PS5.rar",
+      "description": "EmuPack-SMS.MD.MegaCD.32x.PS5",
+      "version": "Source-Fixe",
+      "checksum": "d3652cf2854fd3a545f555d8069110d165ba1d263efb4a5ea21a39c3f0216eca",
+      "category": "Applications"
+    },
+    {
+      "name": "Markus Phu-Emupack Dreamcast.Ps5",
+      "filename": "Markus_PHU-EmuPack_Dreamcast.PS5.rar",
+      "url": "https://github.com/nexgen999/Evox_PS5PKG_Private/releases/download/v3.0/Markus_PHU-EmuPack_Dreamcast.PS5.rar",
+      "local_path": "apps/Markus_PHU-EmuPack_Dreamcast.PS5/Source-Fixe/Markus_PHU-EmuPack_Dreamcast.PS5.rar",
+      "description": "Markus_PHU-EmuPack_Dreamcast.PS5",
+      "version": "Source-Fixe",
+      "checksum": "65e1ab652c462b22b6f38bf488ab95402d50b45765190f324003d815a113212d",
+      "category": "Applications"
+    },
+    {
+      "name": "Markus Phu-Emupack-Pc.Engine.Ps5",
+      "filename": "Markus_PHU-EmuPack-PC.Engine.PS5.rar",
+      "url": "https://github.com/nexgen999/Evox_PS5PKG_Private/releases/download/v3.0/Markus_PHU-EmuPack-PC.Engine.PS5.rar",
+      "local_path": "apps/EmuPack-PC.Engine.PS5/Source-Fixe/Markus_PHU-EmuPack-PC.Engine.PS5.rar",
+      "description": "EmuPack-PC.Engine.PS5",
+      "version": "Source-Fixe",
+      "checksum": "1133ce26108ebc2ee72c91d8df8f652cf7ce8a6a623b123d7fd68e910067d9ac",
+      "category": "Applications"
+    },
+    {
+      "name": "Phu-Sandbox.Exit V1.0",
+      "filename": "PHU-Sandbox.Exit_v1.0.elf",
+      "url": "https://github.com/nexgen999/Evox_PS5PKG_Private/releases/download/v3.0/PHU-Sandbox.Exit_v1.0.elf",
+      "local_path": "apps/EmuPack_Mame.PS5/v3.0/PHU-Sandbox.Exit_v1.0.elf",
+      "description": "EmuPack_Mame.PS5",
+      "version": "v3.0",
+      "checksum": "228462a0f7fc9f40f9ae7460feaf5516ab5a36f1fb6d912664e7d1f289ad204e",
+      "category": "Applications"
+    },
+    {
+      "name": "Markus Phu-Emupack-Neogeo.Ps5",
+      "filename": "Markus_PHU-EmuPack-NeoGeo.PS5.rar",
+      "url": "https://github.com/nexgen999/Evox_PS5PKG_Private/releases/download/v3.0/Markus_PHU-EmuPack-NeoGeo.PS5.rar",
+      "local_path": "apps/EmuPack-NeoGeo.PS5/Source-Fixe/Markus_PHU-EmuPack-NeoGeo.PS5.rar",
+      "description": "EmuPack-NeoGeo.PS5",
+      "version": "Source-Fixe",
+      "checksum": "dff3c2733ff02e4c1c30d024d904ada0e9dcdc724e76842c34284a7c3174871b",
+      "category": "Applications"
+    },
+    {
+      "name": "Ppsa42674",
+      "filename": "PPSA42674.zip",
+      "url": "https://github.com/dmzebro/PS5_RPCS3/releases/download/release/PPSA42674.zip",
+      "local_path": "apps/RPCS3/release/PPSA42674.zip",
+      "description": "RPCS3 for PS5",
+      "version": "release",
+      "checksum": "f83275f924c42a1fd0f18c3aa09dc3af04e6c703916fcd1fe9321e8e9d88d705",
+      "category": "Applications"
+    },
+    {
+      "name": "Ppsa99131",
+      "filename": "PPSA99131.zip",
+      "url": "https://github.com/tsuramatsu1/psp5/releases/download/v1.000.100/PPSA99131.zip",
+      "local_path": "apps/psp5/v1.000.100/PPSA99131.zip",
+      "description": "ppsspp for PS5",
+      "version": "v1.000.100",
+      "checksum": "7944efe11211fe0299d4c68234fe3739e0f43f5ef076ee02c55c314828762c97",
+      "category": "Applications"
+    }
+  ]
+}

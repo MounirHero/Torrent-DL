@@ -124,13 +124,30 @@ None of them clash with PS Play (2124 web panel, 2126 download service).
 - Prowlarr and Jackett can be set only from the web panel.
 - The app shares its executable with PS Play, so it is larger than it needs to be (about 230 MB installed).
 
-## Building
+## Source code and building
 
-Torrent & DL is built from the PS Play source tree: the same executable picks Torrent & DL when its `param.json` says `PTDL00000`.
+The full source is in [`source/`](source) and is released under the **GPL-3.0-or-later** ([`LICENSE`](LICENSE)). It is the PS Play source tree: PS Play, Torrent & DL and PYMS are built as **one executable**, and the title in each app's `param.json` decides which app starts.
 
-1. `make app` builds the executable.
-2. `tools/ptdld/build.sh` builds the background service. It is needed only when the service changes, and `make app` must run again afterwards.
-3. `tools/package_ptdl.sh` produces the `PTDL00000` folder, the zip and the `.ffpkg` image.
+| Path | What it is |
+|---|---|
+| `source/src/concepts/torrentdl.cpp` | Torrent & DL itself |
+| `source/src/concepts/registry.cpp` | Which app starts, from the title ID |
+| `source/src/psplay/` | The modules shared with PS Play: network, YouTube, player, covers |
+| `source/apps/ptdl/sce_sys/` | Torrent & DL's `param.json`, icon and Home backgrounds |
+| `source/tools/package_ptdl.sh` | Packaging: the app folder, the zip and the `.ffpkg` image |
+| `source/tools/ptdld/` | Torrent & DL's background service (`ptdld`) and its web panel |
+
+**What you need:** Linux with clang 18, Python 3 with Pillow, and the toolchain the PS Play tree sets up in `.deps/`: the PS5 payload SDK, ps5-opengl and the PacBrew packages. The PS Play README and `source/docs/` describe it.
+
+**To build:**
+
+```
+cd source
+make app PS5_OPENGL_PREFIX=$PWD/.deps/ps5-opengl/current HOST_CXX=clang++
+bash tools/package_ptdl.sh
+```
+
+The result is in `source/dist/`.
 
 ## Credits and licences
 

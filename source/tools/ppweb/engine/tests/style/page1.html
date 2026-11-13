@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html><head><style>
+:root { --gap: 12px; --c: rebeccapurple; --cycle-a: var(--cycle-b); --cycle-b: var(--cycle-a); --em: 2em; }
+#__t { font-size: 20px; color: rgb(10, 20, 30); }
+.box { margin: 10px 2em; padding: 5% 1px 2px; border: 2px solid red; width: 50%; height: calc(100% - 20px); }
+.box.wide { width: calc(50% + 10px) !important; }
+#one { width: 300px; color: hsl(120 100% 25%); }
+p { margin-block: 1.5em; line-height: 1.4; }
+p.tight { line-height: 18px; }
+p.pct { line-height: 150%; font-size: larger; }
+span.k { font-size: small; font-weight: bolder; }
+span.k b { font-weight: lighter; }
+.vars { padding: var(--gap); color: var(--c); margin: var(--missing, 7px) var(--gap); border-color: var(--cycle-a, blue); width: var(--em); }
+.logical { margin-inline-start: 11px; padding-inline: 3px 9px; inset-inline-start: 4px; border-block-width: 4px; border-block-style: dashed; }
+.rtl { direction: rtl; }
+.thin { border: 0.5px solid; border-left-width: 2.7px; border-right: thick double green; border-bottom-style: none; border-bottom-width: 9px; }
+.flt { float: left; display: inline; }
+.abs { position: absolute; float: right; display: inline-flex; }
+.flex { display: flex; gap: 5px 1em; flex: 2 3 40%; }
+.flex > span { display: inline-table; flex: 1; }
+.fonts { font: italic bold 14px/2 serif; }
+.fonts2 { font: 12px sans-serif; font-weight: 600; }
+.ws { white-space: pre-wrap; text-decoration: underline dotted red; }
+.ov { overflow: hidden auto; opacity: 50%; z-index: 3; }
+.inh { color: inherit; margin: inherit; padding: unset; }
+.mq { color: red; }
+@media (min-width: 1000px) { .mq { color: green; } }
+@media (max-width: 999px) { .mq { color: blue; } }
+@media screen and (orientation: landscape) { .mq { padding-top: 3px; } }
+@media (400px <= width <= 2000px) { .mq { padding-bottom: 4px; } }
+@media not all and (monochrome) { .mq { padding-left: 5px; } }
+@supports (display: grid) and (not (display: foo)) { .sup { color: lime; } }
+@supports (display: foo) { .sup { color: red; } }
+@layer base, top;
+@layer top { .lay { color: blue; margin-top: 1px; } }
+@layer base { .lay { color: red; margin-top: 2px !important; } }
+.lay { margin-bottom: 6px; }
+.nest { color: navy; & > .child { color: teal; } .grand & { padding: 8px; } &:hover { color: red; } }
+.spec#s1 { color: green; } #s1 { color: red; } .spec { color: blue; }
+div.imp { color: red !important; } .imp { color: blue; }
+.short { margin: 1px 2px 3px; padding: 4px 5px; border-width: 1px 2px; border-style: solid dotted; inset: 1px 2px 3px 4px; }
+.calc { margin-left: calc(2 * 3px + 1em); padding-left: max(5px, 1em); width: clamp(10px, 50%, 100px); height: min(10vw, 200px); }
+.colors { color: oklch(0.6 0.15 30); background-color: #0f08; border-top-color: currentcolor; outline: 3px solid; }
+.ins { inset: auto; top: 5%; }
+.disp1 { display: inline flow-root; } .disp2 { display: block flex; } .disp3 { display: list-item; } .disp4 { display: inline list-item; }
+</style></head><body>
+<div id="__t">
+  <div class="box">box</div>
+  <div class="box wide" id="one" style="padding-left: 3px; color: blue">wide</div>
+  <p>para</p><p class="tight">tight</p><p class="pct">pct</p>
+  <span class="k">small <b>bold</b></span>
+  <div class="vars">vars</div>
+  <div class="logical">ltr</div><div class="logical rtl">rtl</div>
+  <div class="thin">thin</div>
+  <span class="flt">float</span><span class="abs">abs</span>
+  <div class="flex"><span>a</span><span>b</span></div>
+  <div class="fonts">f</div><div class="fonts2">f2</div>
+  <div class="ws">ws</div><div class="ov">ov</div>
+  <div class="inh">inh</div>
+  <div class="mq">mq</div><div class="sup">sup</div><div class="lay">lay</div>
+  <div class="grand"><div class="nest"><div class="child">child</div></div></div>
+  <div class="spec" id="s1">spec</div><div class="imp" style="color: purple">imp</div>
+  <div class="short">short</div><div class="calc">calc</div><div class="colors">colors</div><div class="ins">ins</div>
+  <div class="disp1">d1</div><div class="disp2">d2</div><div class="disp3">d3</div><div class="disp4">d4</div>
+  <ul><li>li</li></ul><table><tr><td>td</td></tr></table><h1>h1</h1><h2>h2</h2><blockquote>bq</blockquote>
+  <a href="#">link</a><b>b</b><i>i</i><code>code</code><pre>pre</pre><small>small</small><strong>st</strong><em>em</em>
+  <input type="text"><button>btn</button><hr><center>c</center><address>a</address><mark>m</mark><sub>sub</sub><sup>sup</sup>
+</div>
+</body></html>

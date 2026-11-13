@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html><head><style>
+body { font: 16px 'DejaVu Serif'; margin: 8px; }
+.g { display: grid; border: 1px solid; margin-bottom: 6px; width: 600px; }
+.c3 { grid-template-columns: 100px 1fr 2fr; gap: 8px; padding: 8px; }
+.fr { grid-template-columns: 1fr 1fr 1fr; }
+.mm { grid-template-columns: minmax(150px, 1fr) 200px minmax(0, 2fr); column-gap: 10px; }
+.ac { grid-template-columns: auto auto 1fr; }
+.mc { grid-template-columns: min-content max-content auto; }
+.fc { grid-template-columns: fit-content(120px) fit-content(120px) 1fr; }
+.rep { grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.fill { grid-template-columns: repeat(auto-fill, 110px); gap: 10px; }
+.fit { grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 10px; }
+.rows { grid-template-rows: 40px auto 60px; grid-template-columns: 1fr 1fr; height: 300px; }
+.areas { grid-template-areas: "head head" "side main" "foot foot"; grid-template-columns: 150px 1fr; grid-template-rows: auto 100px auto; gap: 4px; }
+.hd { grid-area: head; } .sd { grid-area: side; } .mn { grid-area: main; } .ft { grid-area: foot; }
+.place { grid-template-columns: repeat(3, 100px); grid-auto-rows: 30px; }
+.p1 { grid-column: 2 / 4; } .p2 { grid-row: 2 / span 2; grid-column: 1; } .p3 { grid-column: span 2; } .p4 { grid-column: -2; grid-row: 1; }
+.dense { grid-template-columns: repeat(3, 100px); grid-auto-flow: row dense; grid-auto-rows: 20px; }
+.colflow { grid-template-rows: repeat(2, 30px); grid-auto-flow: column; grid-auto-columns: 80px; }
+.align { grid-template-columns: 200px 200px; grid-template-rows: 80px; justify-items: center; align-items: end; }
+.self { grid-template-columns: 200px 200px 200px; grid-template-rows: 60px; }
+.js-e { justify-self: end; } .as-c { align-self: center; } .js-s { justify-self: start; }
+.cont { grid-template-columns: 100px 100px; justify-content: center; align-content: end; height: 120px; grid-template-rows: 30px; }
+.named { grid-template-columns: [a] 100px [b c] 150px [d] 1fr [e]; }
+.n1 { grid-column: b / e; } .n2 { grid-column: a / c; }
+.span3 { grid-template-columns: auto auto auto; }
+.x { height: 20px; }
+</style></head><body>
+<div id="g1" class="g c3"><div id="g1a" class="x"></div><div id="g1b" class="x"></div><div id="g1c" style="height:60px"></div><div id="g1d" class="x" style="grid-column: span 2"></div></div>
+<div id="g2" class="g fr"><div id="g2a">one</div><div id="g2b">a much longer item that wraps</div><div id="g2c">three</div></div>
+<div id="g3" class="g mm"><div id="g3a">a</div><div id="g3b">b</div><div id="g3c">c</div></div>
+<div id="g4" class="g ac"><div id="g4a">auto one</div><div id="g4b">auto two longer</div><div id="g4c">fr</div></div>
+<div id="g5" class="g mc"><div id="g5a">min content words</div><div id="g5b">max content words</div><div id="g5c">auto</div></div>
+<div id="g6" class="g fc"><div id="g6a">fit</div><div id="g6b">fit content that is long</div><div id="g6c">rest</div></div>
+<div id="g7" class="g rep"><div id="g7a" class="x"></div><div id="g7b" class="x"></div><div id="g7c" class="x"></div><div id="g7d" class="x"></div><div id="g7e" class="x"></div></div>
+<div id="g8" class="g fill"><div id="g8a" class="x"></div><div id="g8b" class="x"></div></div>
+<div id="g9" class="g fit"><div id="g9a" class="x"></div><div id="g9b" class="x"></div></div>
+<div id="g10" class="g rows"><div id="g10a">r1</div><div id="g10b">r1</div><div id="g10c">r2 auto</div><div id="g10d">r2</div><div id="g10e">r3</div></div>
+<div id="g11" class="g areas"><div id="g11h" class="hd">header</div><div id="g11s" class="sd">side</div><div id="g11m" class="mn">main</div><div id="g11f" class="ft">footer</div></div>
+<div id="g12" class="g place"><div id="g12a" class="p1">p1</div><div id="g12b" class="p2">p2</div><div id="g12c" class="p3">p3</div><div id="g12d" class="p4">p4</div><div id="g12e">auto</div></div>
+<div id="g13" class="g dense"><div id="g13a" style="grid-column: span 2">wide</div><div id="g13b" style="grid-column: span 2">wide</div><div id="g13c">small</div></div>
+<div id="g14" class="g colflow"><div id="g14a">1</div><div id="g14b">2</div><div id="g14c">3</div></div>
+<div id="g15" class="g align"><div id="g15a">ctr</div><div id="g15b">end</div></div>
+<div id="g16" class="g self"><div id="g16a" class="js-e">end</div><div id="g16b" class="as-c">mid</div><div id="g16c" class="js-s as-c">both</div></div>
+<div id="g17" class="g cont"><div id="g17a">a</div><div id="g17b">b</div></div>
+<div id="g18" class="g named"><div id="g18a" class="n1">b-e</div><div id="g18b" class="n2">a-c</div></div>
+<div id="g19" class="g span3"><div id="g19a">x</div><div id="g19b">y</div><div id="g19c">z</div><div id="g19d" style="grid-column: 1 / span 3">a spanning item that is quite a bit wider than the three columns</div></div>
+</body></html>

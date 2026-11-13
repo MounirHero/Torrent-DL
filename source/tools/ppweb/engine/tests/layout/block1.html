@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html><head><style>
+body { font: 16px 'DejaVu Serif'; margin: 8px; }
+.a { margin: 20px 0; padding: 10px; border: 2px solid; }
+.b { margin: 30px 0 10px; }
+.c { margin-top: 15px; }
+.w50 { width: 50%; margin: 0 auto; background: #eee; }
+.mx { max-width: 300px; padding: 0 5%; }
+.bb { box-sizing: border-box; width: 200px; padding: 20px; border: 5px solid; }
+.mh { min-height: 50px; }
+.neg { margin-top: -10px; }
+.bfc { overflow: hidden; }
+.center { text-align: center; } .right { text-align: right; } .just { text-align: justify; width: 400px; }
+.lh { line-height: 2; } .lh30 { line-height: 30px; }
+.big { font-size: 28px; } .small { font-size: 11px; }
+.ib { display: inline-block; width: 80px; height: 40px; border: 1px solid; margin: 0 5px; }
+.rel { position: relative; top: 10px; left: 20px; }
+.sans { font-family: 'DejaVu Sans'; } .mono { font-family: 'DejaVu Sans Mono'; }
+</style></head><body>
+<div id="s1" class="a"><div id="s1c" class="b">first child margin collapses with nothing (parent has padding)</div></div>
+<div id="s2"><div id="s2c" class="b">first child margin collapses through the parent</div><div id="s2d" class="c">sibling</div></div>
+<div id="e1"></div><div id="e2" class="b"></div>
+<div id="w" class="w50">centered half width</div>
+<div id="m" class="mx">max-width with percentage padding</div>
+<div id="bb" class="bb">border-box</div>
+<div id="mh" class="mh">min-height</div>
+<div id="n" class="neg">negative margin</div>
+<div id="f" class="bfc"><p id="fp">paragraph inside a BFC keeps its margins inside</p></div>
+<p id="p1">The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog.</p>
+<p id="p2" class="center">centered <span id="sp1">span</span> text</p>
+<p id="p3" class="right">right aligned</p>
+<p id="p4" class="just">Justified text that is long enough to wrap onto more than one line so that the spaces get stretched on every line but the last one.</p>
+<p id="p5" class="lh">line-height two <span id="sp2" class="big">BIG</span> and <span id="sp3" class="small">small</span></p>
+<p id="p6" class="lh30">fixed <b id="b1">bold text</b> line height<br>second line after br</p>
+<div id="ibs">before <span id="ib1" class="ib">box</span><span id="ib2" class="ib"></span> after</div>
+<div id="img">image <img id="im" width="50" height="30" alt=""> inline</div>
+<div id="r" class="rel">relative</div>
+<div id="fonts"><span id="fs" class="sans">sans text</span> <span id="fm" class="mono">mono text</span></div>
+<p id="wrap"><span id="long">a span that is long enough to be broken across two lines because the container is not wide enough for all of it at once, really</span></p>
+<h1 id="h1">Heading</h1><h2 id="h2">Sub heading</h2>
+<ul id="ul"><li id="li1">one</li><li id="li2">two</li></ul>
+<blockquote id="bq">quote</blockquote>
+</body></html>

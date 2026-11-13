@@ -1,0 +1,1188 @@
+   none: put XMLTV addresses in /data/ps_play/config/epg_urls.txt
+   Nothing downloading (up to 3 at once)
+  (default)
+  (game already installed: safe to delete)
+  (paused)
+  (Settings > System > Show hidden tiles)
+  (your game is v
+  -  error: 
+  \xC2\xB7  CONNECTED
+  \xC2\xB7  free games  \xC2\xB7  Down: browse  \xC2\xB7  Square: whole shop
+  \xC2\xB7  in etaHEN choose \"Cache and reload Cheats list\"
+  \xC2\xB7  no command recognised
+  \xC2\xB7  producer silent
+  \xC2\xB7  read-only
+  \xC2\xB7  see Downloads
+  \xC2\xB7  unsaved
+  \xC2\xB7  X retries
+  \xE2\x9C\x93 your version
+ (a folder cannot go inside itself)
+ (see Downloads page; unzip repos into the folder)
+ (Square: playable only)
+ (Square: show all)
+ \xC2\xB7 loading...
+ achievements
+ albums
+ and your game is v
+ completed
+ consoles
+ failed
+ failed (see the log)
+ file(s) copied to the PC
+ folder(s) skipped: files only for now
+ free
+ free of 
+ game: 
+ games
+ games on 
+ in progress
+ in the background: 
+ is now the catalog source
+ item(s)
+ items
+ loaded  \xC2\xB7  /data/ps_play/catalogs
+ needs a check in the browser: start it again from the Shop
+ new devices
+ paired
+ PC(s) saved
+ PC(s) saved  \xC2\xB7  
+ playable sources
+ plays
+ refused: folder inside itself)
+ save folders
+ settings
+ songs
+ source(s) not reachable
+ stories
+ torrent(s) active
+ total  \xC2\xB7  used 
+ tracks
+ updates downloading
+%d ROMs found
+%ld min left
+(Cross to type)
+(empty)
+(GeForce Experience shows its own PIN box)
+(no log yet)
+(no steps yet)
+(waiting for the test log...)
++ Add a network folder (SMB / FTP / NFS / SFTP)
++ Add a PC (its address)
++%d more \xC2\xB7 touchpad
+, app: 
+, folder
+, page
+--- child ---\n
+.torrent files in /data/ps_play/torrents
+30 more minutes
+9 systems supported
+: etaHEN will not load it
+: its emulator crashed earlier - restart PS Play to try again
+A copy is already running
+A copy to the PC is already running
+A photo was cast to the PS5: photos are not shown yet
+A torrent is already starting, please wait...
+Accent color
+Access denied or missing: 
+Account
+Account: 
+AcoustID key
+AcoustID key removed
+AcoustID key saved
+AcoustID not reachable
+Actions
+ACTIVE / RECENT DOWNLOADS
+ACTIVE DOWNLOADS
+Add
+Add 
+ADD CATALOG
+Add catalog
+ADD FROM PHONE
+Add from the phone
+Added to bookmarks
+Added to favourites
+Added to favourites: 
+Added to queue: 
+Added to the queue (saved in config.txt)
+Added: 
+Addon added, loading the manifest...
+Addon already installed
+Addon already present
+Addon catalogs \xC2\xB7 O: back
+ADDON STORE
+Addon unreachable
+Address (IP or name)
+All
+All games
+All lists
+All sources: 
+All titles
+Already exists: 
+Already registered
+Already sending, please wait
+and type it there
+Animated background
+Another installation is already running
+App files: 
+App info
+Applied at every launch of 
+Applied instantly \xC2\xB7 saved to /data/ps_play \xC2\xB7 L1/R1: sections
+Apply requested to helper (jailbreak required)
+Archive
+Aspect
+Aspect ratio
+Audio
+Audio enqueued for download: 
+Audio track
+Authenticating...
+AUTHOR
+Auto-translate
+Auto-translate subtitles
+Auto-update check
+Auto-update payload catalog
+Avatar
+Back
+back
+Back to video
+Back up saves
+Back up settings
+Back up the saves now
+Background downloads
+Background sync...
+Backup in progress...
+Backup to /data/ps_play/saves being integrated
+Backups in 
+Black
+Bluetooth audio output
+Bluetooth devices
+BOOKMARKS
+Brightness
+Browse
+Browse / switch pane
+Browser opened: complete the check, it downloads on its own
+Cache cleared: 
+Cancel
+Cancel / remove
+Cannot create data/homebrew
+Cannot create the console certificate
+Cannot open 
+Cannot open the browser: empty link
+Cannot open the file
+Cannot open this image
+Cannot open this stream
+Cannot open this video
+Cannot play this file
+Cannot play this link
+Cannot read 
+Cannot read the archive: 
+Cannot read the games: 
+Cannot resume this media
+Cannot save (read-only location?)
+Cannot start the loader
+Capture active: pass the check in the browser, then start the download.
+Captured from the console: 
+CAST
+Cast (DLNA)
+Cast failed
+Cast failed to start
+Cast started on the renderer
+Cast to the PS5: 
+Cast to this PS5: visible as \"PS5 (PS Play)\"
+Casting to renderer...
+Catalog
+Catalog contents \xC2\xB7 O: back
+Catalog: 
+Catalogs
+Catalogues and services
+Change
+Channel %d of %d
+channels
+Channels
+Cheat sent to helper (in-memory patch)
+CHEATS ACTIVE
+Cheats applied: 
+Cheats installed for etaHEN: enable them in game from the etaHEN menu
+Cheats installed, but the game could not be started
+Cheats installed: starting the game, enable them from the etaHEN menu
+Check connection
+Check passed: download started
+Check updates
+checking link...
+Checking the link...  
+Choose
+Choose a song and press X: the player opens here in full screen.
+Choose and switch
+Choose wallpaper
+Circle / Cross: close
+Circle: close
+Clear cache
+Clear completed and failed
+Clear finished
+Clock at the top
+Close
+Close PS Play?
+Closing...
+Complete the check in the browser, then it downloads on its own: 
+Complete the check in the browser...
+Complete the check in the browser: 
+Completed
+completed
+Completed and failed removed from the list
+Confirm
+Confirm before deleting
+Confirm on exit
+Connect
+Connect a DLNA renderer first (DLNA page)
+Connect to a renderer from the list above first
+Connecting
+Connecting to 
+Connecting...
+Connection: 
+Console
+Console IP: 
+CONSOLES
+Continue
+Continue watching
+Contrast
+Controls
+Controls \xC2\xB7 
+Controls saved
+Copy
+COPY / EXTRACT
+Copy a Whisper model (ggml-base.bin) into /data/ps_play/whisper
+Copy files on the console first (Square), then press Options here
+Copy marked
+copy the wine folder to 
+copy the wine folder to /data/ps_play/wine
+Copy the wine folder to /data/ps_play/wine first
+Copy to other pane
+Copying
+Copying to the console: 
+Copying to the other pane: 
+Copying to the PC: 
+Core launched: 
+Core missing: put 
+Could not delete: 
+Could not install the cheat file
+Could not listen: 
+Could not open the browser: 
+Could not open the PS5 browser
+Could not open the system browser
+Could not open what was cast: 
+Could not save the theme
+Could not start loading
+Could not start the copy of 
+Could not start the game
+Could not start the install
+Could not start the install: 
+Could not start the PKG install
+Could not start the request
+Could not start the search
+Could not start the send
+Could not start the torrent
+Cover prefetch
+Cross: apply  \xC2\xB7  Circle: close
+Cross: back up / restore  \xC2\xB7  Circle: close
+Cross: discard  \xC2\xB7  Circle: stay
+Cross: OK
+Cross: open/play  \xC2\xB7  Circle: back  \xC2\xB7  Triangle: account
+Cross: pause/play  \xC2\xB7  L1/R1: previous/next  \xC2\xB7  Triangle: open
+Cross: pause/play  \xC2\xB7  Triangle: open
+Cross: restore (overwrites the current saves, a safety backup is made first)
+Cross: run the PS5SX2 installer (ps5sx2-aio.elf)
+CUSTOMIZATION
+Cut
+Cut marked
+Daily video limit
+Daily video limit reached: enter the PIN for 30 more minutes
+Data in /data/ps_play \xC2\xB7 O: back
+Debrid accounts
+Debug overlay
+Delay between sends
+Delete
+Delete failed
+Delete marked
+Deleted: 
+Deleting in the background: 
+Depth
+Developer
+Developer tools
+Device description unreachable
+Device saved
+Device unpaired
+different size: 
+Direct file, host resolver or system browser, chosen automatically
+Direct file: download started: 
+Disc changed: 
+Discard changes?
+Disconnected
+Disconnected (registry)
+Down: quick actions
+Download
+Download / update
+Download enqueued: 
+download failed
+Download failed: 
+Download finished: 
+Download folder
+Download folder: 
+Download from link
+Download hours
+Download to phone
+Download to phone (QR)
+Download: 
+Download: test failed
+Downloaded
+downloading
+Downloading
+Downloading 
+Downloading for offline
+Downloading for offline (torrent)
+Downloading from the fastest mirror: 
+Downloading from your preferred mirror: 
+Downloads go to 
+Downloads, playback and updates will appear here
+DualSense: connected
+DualSense: none
+e.g.
+Edit the account, then Log in. Logging in again replaces the saved one.
+Editor
+Effects volume
+elfldr did not accept the payload
+elfldr is not listening on :9021
+elfldr not listening on :9021
+Empty folder
+Empty or unreachable catalog. L1/R1: change catalog.
+EMULATOR
+Enter a manifest URL...
+Enter an http:// or https:// link
+Enter the parental PIN
+Enter the server address first
+entries
+EPG URL set from phone
+Episode and season
+Equaliser
+Equaliser: 
+Equalizer
+error
+Error: 
+EVENT
+Every tile is back on the home
+Exit
+Export (e.g. /volume1/media)
+Extended storage
+Extended storage 2
+Extra round
+Extract 
+extract all
+extract file
+Extract here
+Extract here (ZIP only for now)
+Extract to a folder
+Extracted: 
+Extracting all in the background to 
+Extracting the bundled cheats DB... reopen in a moment
+Extracting to 
+Extraction failed
+Failed
+failed
+Failed or canceled
+Failed: 
+Fallback audio language
+Fast forward
+Fastest (automatic)
+Favourite
+Favourite: 
+Favourites
+FEATURE BEING PORTED
+Feed not reachable
+Fetch failed (network?)
+File
+Files
+Filter
+Fit
+Folder
+Folder (empty = home)
+Folder (optional)
+Folder created: 
+Folder not created (
+Font
+Font applies at next launch
+Font saved: it will be applied when runtime fonts are supported
+Font saved: runtime TTF support comes next
+For capture: PS5 Settings > Network > manual DNS > primary = this console's IP.
+Format not playable: 
+FRAME GEN (motion)
+Frame generation
+Frame generation OFF
+Frame generation ON (smooth 60)
+Free on /data: 
+From a PC share only videos and music can be opened
+From a PC, open:
+FROM HISTORY
+FROM PHONE
+From the file manager: 
+FTP server
+Full
+Function of the console  \xE2\x86\x92  PS5 button
+Game catalogs \xC2\xB7 Square: search
+Game file
+Game library
+Game not running: start it first, then apply
+games
+GENERAL
+GENRE
+Genre: 
+Getting a sign-in code...
+GhostTooth active: put the headset in pairing mode
+GhostTooth missing: download from Payload Store
+Glass
+GOLD
+GoldHEN database  \xC2\xB7  installed for etaHEN in /data/etaHEN/cheats
+Guide: 
+HDR tone mapping
+Headphone mode
+Heard: \"
+Hidden trophy
+Hidden: 
+Hide tile
+High contrast
+History from /data/ps_play/history.txt \xC2\xB7 X: reopen
+Hold L1 + R1 + Options to leave
+Homebrew Shop
+HOMEBREW SHOP
+Icon size
+Icon theme
+Image
+in 
+In order
+In progress
+in progress
+In videos and streams
+Info
+Info and credits
+Install
+Install after download
+Install failed (ShellCore/etaHEN not ready)
+Installation
+Installation complete: 
+Installation incomplete
+installed
+INSTALLED
+Installed
+Installed game
+Installed, but this file is for v
+Installed: 
+Installed: start it from the PS5 home screen (Cross: run the installer again)
+Installing: 
+Integer
+Interface volume
+Internal core failed; check BIOS/format
+Internal storage
+Invalid MAC
+Invalid name
+IPTV list added from phone: it loads when you open IPTV
+IPTV list: 
+IPTV lists and TV guides
+IPTV: all lists
+It stays off until PS Play restarts.
+Karaoke off
+Karaoke on: the lead voice is removed
+KEEP WATCHING
+Keep watching
+Kodi web server (Settings > Services > Control), e.g. 192.168.1.20:8080
+L3 + R3: exit
+Language
+Large
+last
+LAST CHANNEL
+Last command received: 
+Last game
+Last PC: 
+Last save backup: 
+LAST USED
+Last: 
+LATEST FROM THE CATALOG
+Launching core via elfldr...
+Layout saved
+lbipc_parent.elf not found
+Left / Right: choose
+Left/right to change it
+Left/Right: browse \xC2\xB7 X: open \xC2\xB7 Triangle: sign in with QR
+Left/Right: choose  \xC2\xB7  X: go  \xC2\xB7  Up: back to the tiles
+Library
+Library is empty: install games or download files.
+LICENSE
+Light
+lines
+Link handling
+Link not reachable: 
+Link: 
+Listen
+Listening... (about 25 seconds of audio)
+Listening... release L3
+Lists
+Lists updated: they reload when the page is reopened
+LIVE TV
+Live TV: use Record instead
+Load state
+Loading 
+Loading addons...
+Loading channels...
+Loading lists, remote links and Xtream accounts...
+Loading manifest...
+Loading stations...
+Loading the catalog...
+Loading the free games...
+Loading the news...
+Loading...
+local
+Log in
+Logging in...
+Login failed: 
+Login required (HTTP 401): this file needs an account on the host
+Look
+Looking for sources...
+Looking for your videos and their posters...
+magnets and .torrent files
+Mark
+Mark tracks with L1 first
+MC4 format (encrypted): names not readable
+Media & tools
+Media server with Premiere
+memory patches live
+min left
+Mirror failed: trying mirror %d of %d for 
+MIRRORS (D-pad)
+MIRRORS (Left/Right)
+Missing files: 
+missing version file
+Mix of the day
+Mode: 
+Moonlight
+Moonlight (PC games)
+Moonlight - games
+Moonlight - your PCs
+Move
+Move 
+Move to data/homebrew/
+Move to other pane
+Move to usb0/
+Move up
+Movies & series
+Movies A-Z
+Moving
+Moving to 
+Moving to the other pane: 
+Music
+Music stopped
+Music volume
+NETWORK
+Network error
+Network folder
+Network not available
+NETWORK SERVERS AND RENDERERS
+Network test
+Network unavailable: connect the console to use the QR.
+New cores from the next game: Genesis Plus GX and Gambatte
+New emulator cores (Genesis Plus GX, Gambatte)
+New folder
+New on Jailbreak News: 
+new today
+Next
+Next episode in %d s
+Next episode ready - Cross to play
+next song
+NFS needs the export (e.g. /volume1/media)
+Night mode
+No
+No .m3u lists found in /data/ps_play or on USB
+No .pkg found.
+No .pkg in data/ps_play, downloads or USB (Square rescans)
+No active download
+No active torrents
+No active torrents (up to 3 at once)
+NO ACTIVITY
+No addon with series details (Cinemeta)
+No addons: Addon section, Options to add one
+No audio files found.
+No audio files in data/ps_play or on USB
+No AVTransport on that device
+No backup found in
+No catalog in this section (Options: add from phone)
+No catalogs in the addon
+No channel watched yet
+No cheat applied (addresses?)
+No cheats in the database for this game
+No code from Stremio
+No completed downloads
+No completed downloads yet.
+No ContentDirectory
+No devices: Square to retry
+No DLNA renderer found (open DLNA page first)
+No episodes in the metadata
+No failed downloads.
+No favourites yet: press Triangle on a game.
+No game time yet: games launched from PS Play are counted from now on.
+No games on this PC
+No guide for this channel
+No guide for this channel. Triangle loads the EPG.
+No images on USB/data
+No longer applied at launch
+No media URLs found on this page.
+No news: check the connection or config/news_feeds.txt
+No pages found in this comic
+No payloads in this category
+No PC used yet
+No playable sources from the installed addons
+No plot in the metadata.
+No plugins in /data/ps_play/plugins
+No PS5 found on the LAN: use Search or type an IP
+No reachable mirror for 
+No renderer connected
+No ROMs found in roms/
+No ROMs. Copy them anywhere inside roms/ on USB or /data/ps_play
+No save backup on USB yet
+No saves found for this game
+No saves to back up
+No saves yet: Cross to open
+No search provider reachable (network or DNS)
+No sources found by the installed addons
+No SSDP reply (Square: retry)
+No state found
+No stations: check the connection.
+No track playing
+No trophies found
+No trophies to show
+No USB drive in 
+No USB drive in usb0
+No valid entries in the repo file
+No videos of 40 MB or more found.
+No viewer for this format: 
+None
+None (animated)
+None sent/downloaded yet
+Normal
+Not a 
+Not available any more: 
+not created yet (Cross)
+Not enough space: needs %.1f GB, %.1f GB free
+Not installed
+not paired - X to pair
+Not playable: 
+not reachable: 
+Not ready yet: the start of the file is needed (sequential)
+Not recognised: 
+Not set
+not stated (freely distributed by the author)
+Nothing downloading. Square: download from a link
+Nothing found. Shop catalogs are searched once they have been opened.
+Nothing here
+Nothing played yet: open a file from Video, Music or Photos.
+Nothing playing
+Nothing watched yet
+Nothing yet
+NOTICE
+Notifications
+NOW PLAYING
+Now playing: 
+Nuvio has no server to log into: it uses Stremio addons, shown here
+O: back \xC2\xB7 the file lands in Downloads
+Off
+Off: they stop when the app closes
+On
+ON (motion)
+On now: 
+On the PC open Sunshine (https://
+On this day
+On: they continue with the app closed
+One pane
+Open
+Open 
+Open  (hold: move)
+Open a folder in both panes first
+Open catalog
+Open game
+OPEN ON PHONE
+Opened in the PS5 browser (PS button to come back)
+Opening the comic...
+Options/O: close  \xC2\xB7  Up/Down: choose  \xC2\xB7  Left/Right: change
+Options: close
+Original
+Original (file default)
+Original colors
+Other section
+paired
+Paired with the PC
+Pairing failed: 
+Parental PIN
+Parental PIN removed
+Parental PIN set: Shop, Cheats, IPTV and Settings ask for it
+Particles
+Pass the check in the browser; the download starts on its own
+Password
+Password (optional)
+Paste a magnet link:
+Paste magnet
+Pause
+Pause / resume
+Paused
+paused
+Paused or failed
+Paused: 
+PAYLOAD (winerun.log)
+Payload (X: send)
+Payload catalog auto-updated
+payload update
+PC address
+PE loader sent: results in /data/ps_play/logs/winepe.log
+Per section
+Phase 3 test started: results below
+PHASE 3 TEST: IPC BETWEEN TWO PAYLOADS
+Phone app
+photo
+Photo screensaver
+Photos by album from the console and USB
+Picture in Picture
+Picture look
+PIN: 
+PKG install started
+PKG install started (progress in PKG Install page)
+PLATINUM
+Play
+PLAY
+Play a song or a radio first
+Play the next episode automatically
+Play your PC games (Sunshine)
+Playable sources only: 
+Playback speed
+Player
+Playing
+playing
+Playing on the renderer
+Playlist
+Playlist (X: import into IPTV)
+Playlist imported (see IPTV page)
+Playlist saved: 
+Plugin
+Plugin error: 
+Plugins
+Podcasts
+Port
+Power saving
+ppfs_demo.elf not found
+Preferred audio language
+Preferred mirror
+Press Cross again to restore this backup (current saves will be overwritten)
+Press Square again to delete this file
+Press X
+Press X to check
+PREVIEW
+Preview on the right
+Previous cores from the next game
+previous song
+Producer closed
+Producer not responding
+Producer started
+Profile name
+PS Play
+PS4 game
+PS5 and PS4 scene news
+PS5 game
+PS5 profile 
+PS5SX2 installed: launch it from the home screen
+PS5SX2 Installer
+PS5SX2 installer started: follow the on-screen messages
+Put the XMLTV URL in iptv/epg_url.txt
+QR: add addon from phone
+Queue
+Queue empty
+Queued
+queued
+Queued downloads: 
+QUICK ACCESS
+QUICK SETUP
+R3: full screen  \xC2\xB7  right stick: move
+Radio  \xC2\xB7  Italy
+Radio  \xC2\xB7  Worldwide
+Radio: 
+Read the top story
+Read-only
+Reading metadata...
+RECEIVER
+Recent
+RECENT MEDIA \xE2\x80\x94 CAST TO RENDERER
+Recently added
+Record (live TV)
+Recording is for live TV channels
+Recording saved: 
+Recording... (Options > Record again to stop)
+Reduced motion
+Refresh guide
+Remote desktop
+Remote desktop (VNC)
+Remove
+Removed from favourites
+Removed from favourites: 
+Removed from the list: 
+Removed from the queue
+Removed: 
+Rename
+Rename failed
+Renamed
+Renderer connected
+Renderer unreachable
+Renderer: HTTP error 
+Repeat quick setup
+Repeat song
+Repo not configured, created: 
+Rescan
+Resolution
+Resolving the host link: 
+Resolving YouTube stream...
+Rest when downloads finish
+Restore settings
+Restoring...
+results
+Results: 
+Resume
+Resume 
+Resume playback
+Resumed at
+Resumed from 
+RetroAchievements
+RetroAchievements is not available for this system yet
+RetroAchievements: 
+RetroAchievements: not signed in  \xC2\xB7  R2
+RetroAchievements: sign-in failed: 
+RetroAchievements: signed in as 
+Return to PS Play after a game
+ROMs found on USB / data
+ROMs from /data/ps_play/roms or <USB>/roms (any subfolder)
+Rounded
+Run
+Run a Windows exe
+Same for all
+sandbox: Wine cannot start
+Saturation
+Save
+Save clip (last 30 s)
+Save current as theme
+Save data
+SAVE DATA
+Save not supported
+Save state
+Saved
+Saved in 
+Saves, cheats
+Saving clip: 
+saving...
+Scale
+Scan
+Scan complete: 
+Scan unavailable: add with Square
+Scan with your phone and enter the server details
+Scan with your phone on the same Wi-Fi to open or save this file.
+SCAN WITH YOUR SMARTPHONE
+Scan, sign in to Stremio on your phone and confirm
+Scan: USB 0-3 + /data/ps_play (recursive) \xC2\xB7 X: install
+Scanlines
+Scanning for Bluetooth devices...
+SCANNING...
+Scene news
+Screen reader
+Screen reader on
+Screen reader: voice data not found
+Screensaver photos
+Search
+Search already running...
+SEARCH RESULTS
+Search results
+Search: 
+Search: on-screen keyboard coming soon
+Search: Triangle
+Section
+Security: request jailbreak
+See and use your PC (VNC)
+Send
+Send failed
+Send logs to phone
+Send Payload
+Send to elfldr
+Sending 
+Sending Wine to elfldr...
+Series
+Server
+Server address, e.g. http://192.168.1.10:8096
+Server content
+Services
+SESSION PAYLOADS
+sessions
+Set
+Set as font
+Set as wallpaper
+Set target pid in cheat_target.txt first
+Set the AcoustID key first: Settings > Network > AcoustID key
+Set up
+Set url_
+Setting
+Settings
+Settings backed up: %d files in %s
+Settings restored: %d files. Restart PS Play to apply them.
+SFTP needs a user
+Share
+Share added: 
+Share removed: 
+Shared data: /data/ps_play
+Shared folder
+Sharp
+Shop
+Shop settings
+Show FPS
+Show hidden tiles
+Show QR
+Shuffle
+Shuffle all
+Sign in
+Sign in to 
+Signed in. Addons imported:
+Signed out of RetroAchievements
+Signing in to RetroAchievements...
+SILVER
+Simultaneous downloads
+SIZE
+Size
+Size: 
+Skip credits
+Skip intro
+Sky
+Sleep timer
+Sleep timer: paused
+Slideshow stopped
+Slideshow: a photo every 5 seconds
+Slot
+Small
+SMB needs the shared folder's name
+Smooth
+Soft
+Source
+Source: 
+Sources
+Speed limit
+Sponsor skipped (SponsorBlock)
+Square
+Square on the page: rescan
+Square: download from cheats repo \xC2\xB7 files in /data/ps_play/cheats
+Square: download from saves repo \xC2\xB7 Triangle: apply via helper
+Square: keyboard
+SSDP discovery on 239.255.255.250:1900 \xC2\xB7 Square: retry
+SSDP scan in progress...
+Stage 3 probe sent: results in /data/ps_play/logs/wine3.log
+Stars
+Start
+Start on the last page
+Start queue
+Start the FTP server
+Start Wine
+Started: the logs below update every 2 s
+Starting 
+Starting the demo producer...
+Starting the game on the PC
+Starting the game...
+Starting the torrent...
+State loaded from slot 
+State saved in slot 
+Stay
+STEPS INSIDE WINE (wine_trace.log)
+Stop
+Stop playback?
+Stop queue
+Storage
+stream
+Stream not playable
+Streaming catalog \xC2\xB7 Square: search
+Stremio not reachable
+Stretch
+Subtitle delay
+Subtitle language
+Subtitle size
+Subtitle track
+Subtitles
+Subtitles from audio (Whisper)
+Subtitles from audio: 
+Subtitles from audio: preparing...
+Subtitles translated
+Swap X/O
+Switch disc
+SYSTEM
+System
+Tab
+Testing the mirrors of 
+Text
+Text from the phone saved: it fills the next keyboard
+Text size
+The account is saved on the console (/data/ps_play/services)
+The console will rest when every download is finished
+The device is not a renderer (no AVTransport)
+the emulator crashed while
+The game could not be started: 
+The host needs a check: complete it in the browser: 
+The panel closes by itself when the link arrives  \xC2\xB7  Circle to close
+The PC needs a VNC server (TightVNC, RealVNC, UltraVNC...)  \xC2\xB7  O: cancel
+The PIN needs at least 4 digits
+The port must be a number
+The saved position was not valid: starting from the beginning
+The session ended
+Theme
+Theme saved: 
+Theme: 
+Themes
+then 
+This addon has no catalogs
+this folder
+this game is not in RetroAchievements
+This game is not installed on the console (only its data is left)
+This game is not installed on the console (only its data is left): 
+This station did not start: 
+Tile background
+Tile color
+Tile corners
+Tile menu
+Time is almost up: about 5 minutes left
+Time is up - go take a rest!
+Timed out waiting for the check
+Timed out: try again
+Tinted
+Title details
+Title IDs found in /user/app
+To copy
+To move
+to svc_accounts.txt
+Tools
+Torrent (getting metadata)
+Torrent finished: 
+Torrent folder
+Torrent search failed (network/API down)
+Torrent started: metadata first, then an in-order download (you can watch soon)
+Torrent stopped: 
+Touchpad: menu  \xC2\xB7  L3: save  \xC2\xB7  R3: load
+Track
+Translate to
+Translating subtitles...
+Translation cache cleared
+Translation failed
+Translucent
+Triangle / Circle: close
+Triangle: play/pause from here
+Triangle: resume last
+Triangle: solve it HERE on the console (opens the system browser).
+Trophies
+TROPHIES
+TV guide
+TV guide: 
+TV guides (EPG)
+Two panes
+Type
+unchanged for
+Understanding...
+Unlock from your phone
+Unlocked from phone: 
+Unmark
+Unreachable
+until 
+Up
+Up/Down: channel  \xC2\xB7  X: watch  \xC2\xB7  O: close
+Up/Down: choose  \xC2\xB7  Circle: back to the PCs
+Up/Down: choose  \xC2\xB7  Cross: read in the browser  \xC2\xB7  Circle: close
+Up/Down: choose  \xC2\xB7  Square: delete file  \xC2\xB7  Circle: close
+Up/Down: choose  \xC2\xB7  X: apply  \xC2\xB7  Circle: close
+Up/Down: choose  \xC2\xB7  X: open plugin  \xC2\xB7  Circle: close
+Up/Down: choose  \xC2\xB7  X: play / open  \xC2\xB7  Circle: back
+Up/Down: scroll  \xC2\xB7  Cross: close
+Up/Down: volume
+UPDATE
+Update all
+Update available in the nexgen catalog
+Update catalog
+update v
+UPDATES AVAILABLE
+Updates available
+Updating 
+Updating the catalog...
+Updating...
+upload / download
+UPLOAD PAYLOAD FROM PHONE
+Upscaling
+Upscaling strength
+Use for catalogs
+User (optional)
+Username
+Verification needed: complete it in the browser: 
+Vibration
+Video
+VIDEO & SUBS
+VIDEO OPTIONS
+Video: %.1f h this month, %.1f h in total
+View
+Voice commands (hold L3)
+Voice commands off
+Voice commands on: hold L3 and speak, e.g. \"open music\"
+Voice commands: 
+Voice: 
+Volume
+Waiting for network...
+Waiting for the picture...
+Wallpaper
+Wallpaper mode
+Wallpaper set
+Wallpaper: 
+Wallpaper: off
+Watch
+Waves
+What's new in 
+What's this song?
+White
+Windows prefix
+Windows programs on the PS5
+Wine from a previous start is still running: restart the console, then try again
+WINE OUTPUT (wine_out.log)
+Wine probe
+Wine probe sent: results in /data/ps_play/logs/winecheck.log
+Wine stage 3 probe
+Wine, Moonlight and Remote desktop
+wine3.elf not found
+winecheck.elf not found
+winepe.elf not found
+winerun.elf not found
+Working
+Write it as smb://user:password@PC-ADDRESS/SHARE
+Write the address (IP or name) first
+Write the PC's address first
+Wrong PIN
+X or O: close
+X or O: drop
+X: add to stremio.cfg \xC2\xB7 O/Triangle: close
+X: choose  \xC2\xB7  O: close
+X: CONNECT
+X: connect  \xC2\xB7  Options twice: disconnect
+X: details & download \xC2\xB7 Su/Giu/Sx/Dx: muovi
+X: DISCONNECT
+X: next  \xC2\xB7  Options: skip tutorial
+X: pair / open games  \xC2\xB7  Square: remove PC  \xC2\xB7  Circle: close
+X: play  \xC2\xB7  Square: worldwide/Italy/podcasts/mix  \xC2\xB7  O: close
+X: play \xC2\xB7 Triangle: list / 3D cases \xC2\xB7 O: back
+X: play now  \xC2\xB7  O: cancel
+X: play/pause  \xC2\xB7  </>: -10s/+10s  \xC2\xB7  O: exit
+X: read  \xC2\xB7  Triangle: refresh
+X: type/confirm \xc2\xb7 Triangle: delete \xc2\xb7 Square: close
+X: watch full screen
+Xtream Codes panel address, e.g. http://server:8080
+Yes
+Your favourites
+Your library
+Your music from USB and /data/ps_play
+Your PS Play, your way
+Your stats
+YOUR VERSION
+Yours: 
+YouTube: no stream found (piped down)

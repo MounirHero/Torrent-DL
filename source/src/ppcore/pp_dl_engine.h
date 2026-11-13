@@ -1,0 +1,92 @@
+/*
+ * pp_dl_engine.h — Motore download in background unificato (PSPlay 3.0)
+ *
+ * Coda globale di download HTTP/HTTPS con:
+ *  - streaming su file (niente buffering in RAM)
+ *  - pausa / resume (HTTP Range)
+ *  - cancellazione con pulizia file parziale
+ *  - persistenza coda su /data/ps_play/download/queue.db
+ *    (i download interrotti ripartono al riavvio dell'app)
+ *  - eventi di completamento per toast / rescan
+ */
+#ifndef PP_DL_ENGINE_H
+#define PP_DL_ENGINE_H
+
+#include <stddef.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define PP_DL_MAX_ITEMS 12
+
+enum {
+    PP_DL_QUEUED = 0,
+    PP_DL_ACTIVE = 1,
+    PP_DL_PAUSED = 2,
+    PP_DL_DONE = 3,
+    PP_DL_ERROR = 4,
+    PP_DL_CANCELED = 5
+};
+
+typedef struct {
+    int   id;
+    int   state;
+    char  url[1024];
+    char  dest[512];       /* path completo del file di destinazione */
+    char  label[128];      /* nome mostrato nell'overlay */
+    long  total;           /* -1 = sconosciuto */
+    long  have;            /* byte scaricati */
+    float kbps;            /* velocita' istantanea */
+    char  err[96];
+    char  source[16];      /* STORE/CATALOG/TORRENT/BROWSER/PHONE/CONSOLE... */
+} pp_dl_info;
+
+void pp_dl_set_speed_cap(int kbps);
+void pp_dl_set_max_active(int n);
+
+void pp_dl_engine_init(void);
+void pp_dl_engine_shutdown(void);
+
+/* Aggiunge un download. dest_dir deve esistere (viene creata se possibile).
+ * Ritorna id >= 0 oppure -1 se la coda e' piena / URL invalido. */
+int  pp_dl_add(const char *url, const char *dest_dir, const char *label);
+int  pp_dl_add_named(const char *url, const char *dest_dir, const char *fname, const char *label);
+/* API master: source = badge sorgente mostrato nella pagina Downloads;
+ * resolve_page = 1 se l'URL e' una pagina di hosting da cui estrarre
+ * automaticamente il link diretto al file finale prima di scaricare. */
+int  pp_dl_add_ex(const char *url, const char *dest_dir, const char *fname,
+                  const char *label, const char *source, int resolve_page);
+
+void pp_dl_pause(int id);
+void pp_dl_resume(int id);
+void pp_dl_cancel(int id);   /* ferma ed elimina il file parziale */
+void pp_dl_remove(int id);   /* rimuove dalla lista (solo done/error/canceled) */
+void pp_dl_clear_finished(void);
+
+/* Copia lo snapshot della coda. Ritorna il numero di elementi. */
+int  pp_dl_list(pp_dl_info *out, int max);
+
+int  pp_dl_active_count(void);   /* queued + active */
+
+/* v7.78: download di un servizio esterno (ppdl, in background) mostrati e comandati come i
+ * locali. list riempie out con id gia' spostati di PP_DL_REMOTE_BASE; cmd riceve il verbo
+ * (PAUSE, RESUME, CANCEL, REMOVE, CLEAR) e l'id del servizio; active conta in coda + attivi.
+ * Le funzioni devono essere rapide (dati in cache): si chiamano dal thread dell'interfaccia. */
+#define PP_DL_REMOTE_BASE 100000
+void pp_dl_set_remote(int (*list)(pp_dl_info *out, int max), void (*cmd)(const char *verb, int id),
+                      int (*active)(void));
+int  pp_dl_busy(void);           /* 1 se almeno un download attivo */
+
+/* Eventi per toast: ritorna 1 e riempie msg se c'e' un evento nuovo
+ * ("DONE: label" / "FAIL: label"). Da chiamare nel main loop. */
+int  pp_dl_poll_event(char *msg, size_t msg_sz);
+
+/* Cartella download di default dell'app */
+const char *pp_dl_default_dir(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""Minimal ninja substitute (no ninja-build in this environment, no network).
+Supports what tools/ninja-build.sh writes: 'builddir', 'rule' (command, description, depfile, deps=gcc) and
+'build OUT: RULE INPUTS...'. Runs edges in dependency order with -j parallel jobs; an edge is skipped when its
+output is newer than its inputs and than every header listed in its depfile (kept in .ninja_shim_deps)."""
+import json, os, subprocess, sys, threading
+from concurrent.futures import ThreadPoolExecutor, FIRST_COMPLETED, wait
+
+def unesc(s):
+    o, i = [], 0
+    while i < len(s):
+        c = s[i]
+        if c == '$' and i + 1 < len(s):
+            o.append(s[i + 1]); i += 2; continue
+        o.append(c); i += 1
+    return ''.join(o)
+
+def split_paths(s):
+    out, cur, i = [], [], 0
+    while i < len(s):
+        c = s[i]
+        if c == '$' and i + 1 < len(s): cur.append(s[i + 1]); i += 2; continue
+        if c == ' ':
+            if cur: out.append(''.join(cur)); cur = []
+            i += 1; continue
+        cur.append(c); i += 1
+    if cur: out.append(''.join(cur))
+    return out
+
+def find_colon(s):
+    i = 0
+    while i < len(s):
+        if s[i] == '$': i += 2; continue
+        if s[i] == ':': return i
+        i += 1
+    return -1
+
+def parse_depfile(path):
+    try: t = open(path, encoding='utf-8', errors='replace').read()
+    except OSError: return None
+    t = t.replace('\\\n', ' ')
+    k = t.find(': ')
+    if k < 0: return []
+    body, deps, cur, i = t[k + 2:], [], [], 0
+    while i < len(body):
+        c = body[i]
+        if c == '\\' and i + 1 < len(body) and body[i + 1] == ' ': cur.append(' '); i += 2; continue
+        if c in ' \n\t':
+            if cur: deps.append(''.join(cur)); cur = []
+        else: cur.append(c)
+        i += 1
+    if cur: deps.append(''.join(cur))
+    return deps
+
+def main():
+    args = sys.argv[1:]
+    f, jobs, targets = 'build.ninja', os.cpu_count() or 2, []
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == '-f': f = args[i + 1]; i += 2
+        elif a == '-j': jobs = int(args[i + 1]); i += 2
+        elif a.startswith('-j'): jobs = int(a[2:]); i += 1
+        elif a == '--version': print('1.11.1'); return 0
+        elif a.startswith('-'): i += 1
+        else: targets.append(a); i += 1
+    rules, edges, builddir, cur = {}, [], '.', None
+    for line in open(f, encoding='utf-8').read().split('\n'):
+        if line.startswith('builddir = '): builddir = unesc(line[11:])
+        elif line.startswith('rule '): cur = {}; rules[line[5:].strip()] = cur
+        elif line.startswith('  ') and cur is not None and ' = ' in line:
+            k, v = line.strip().split(' = ', 1); cur[k] = v
+        elif line.startswith('build '):
+            rest = line[6:]; c = find_colon(rest)
+            out = unesc(rest[:c].strip()); parts = split_paths(rest[c + 1:].strip())
+            edges.append({'out': out, 'rule': rules[parts[0]], 'ins': parts[1:]})
+            cur = None
+    by_out = {e['out']: e for e in edges}
+    dbp = os.path.join(builddir, '.ninja_shim_deps')
+    try: db = json.load(open(dbp))
+    except Exception: db = {}
+    if targets:
+        want, stack = set(), list(targets)
+        while stack:
+            t = stack.pop()
+            if t in want or t not in by_out: continue
+            want.add(t); stack.extend(by_out[t]['ins'])
+        edges = [e for e in edges if e['out'] in want]
+    def mtime(p):
+        try: return os.stat(p).st_mtime
+        except OSError: return None
+    def dirty(e):
+        om = mtime(e['out'])
+        if om is None: return True
+        for p in e['ins'] + db.get(e['out'], []):
+            m = mtime(p)
+            if m is None or m > om: return True
+        return False
+    pending = {e['out']: e for e in edges}
+    sel = set(pending)
+    done, rebuilt, failed = set(), set(), []
+    lock = threading.Lock(); total = len(edges); counter = [0]
+    def run(e):
+        cmd = unesc(e['rule']['command'])
+        r = subprocess.run(['bash', '-c', cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        return e, r.returncode, r.stdout.decode('utf-8', 'replace'), cmd
+    with ThreadPoolExecutor(max_workers=jobs) as ex:
+        running = {}
+        while pending or running:
+            ready = [e for e in pending.values() if all(p not in sel or p in done for p in e['ins'])]
+            for e in ready:
+                del pending[e['out']]
+                if not dirty(e) and not any(p in rebuilt for p in e['ins']):
+                    done.add(e['out']); counter[0] += 1; continue
+                if failed: continue
+                running[ex.submit(run, e)] = e['out']
+            if not running:
+                if failed: break
+                if pending and not ready:
+                    print('ninja shim: dependency cycle or missing input', file=sys.stderr); return 1
+                continue
+            fin, _ = wait(list(running.keys()), return_when=FIRST_COMPLETED)
+            for fu in fin:
+                del running[fu]
+                e, rc, out, cmd = fu.result()
+                counter[0] += 1
+                desc = unesc(e['rule'].get('description', e['out']))
+                print('[%d/%d] %s' % (counter[0], total, desc), flush=True)
+                if out.strip(): print(out, end='' if out.endswith('\n') else '\n', flush=True)
+                if rc != 0:
+                    print('FAILED: %s\n%s' % (e['out'], cmd), flush=True); failed.append(e['out']); continue
+                if 'depfile' in e['rule']:
+                    dp = unesc(e['rule']['depfile']); deps = parse_depfile(dp)
+                    if deps is not None:
+                        db[e['out']] = deps
+                        try: os.remove(dp)
+                        except OSError: pass
+                done.add(e['out']); rebuilt.add(e['out'])
+    os.makedirs(builddir, exist_ok=True)
+    json.dump(db, open(dbp, 'w'))
+    if failed:
+        print('ninja: build stopped: %d failed' % len(failed), flush=True); return 1
+    print('ninja shim: %d edges, %d rebuilt' % (total, len(rebuilt)))
+    return 0
+sys.exit(main())

@@ -1,0 +1,240 @@
+721	Partículas	Particules	Partikel
+722	Pasa la verificación en el navegador; la descarga empieza sola	Passez la vérification dans le navigateur ; le téléchargement démarre seul	Prüfung im Browser bestehen; der Download startet von selbst
+723	Contraseña	Mot de passe	Passwort
+724	Contraseña (opcional)	Mot de passe (facultatif)	Passwort (optional)
+725	Pega un enlace magnet:	Collez un lien magnet :	Magnet-Link einfügen:
+726	Pegar magnet	Coller un magnet	Magnet einfügen
+727	Pausa	Pause	Pause
+728	Pausa / reanudar	Pause / reprise	Pause / fortsetzen
+729	En pausa	En pause	Pausiert
+730	en pausa	en pause	pausiert
+731	En pausa o fallidos	En pause ou échoués	Pausiert oder fehlgeschlagen
+732	En pausa: 	En pause : 	Pausiert: 
+733	PAYLOAD (winerun.log)	PAYLOAD (winerun.log)	PAYLOAD (winerun.log)
+734	Payload (X: enviar)	Payload (X : envoyer)	Payload (X: senden)
+735	Catálogo de payloads actualizado automáticamente	Catalogue de payloads mis à jour automatiquement	Payload-Katalog automatisch aktualisiert
+736	actualización de payload	mise à jour de payload	Payload-Update
+737	Dirección del PC	Adresse du PC	PC-Adresse
+738	Cargador PE enviado: resultados en /data/ps_play/logs/winepe.log	Chargeur PE envoyé : résultats dans /data/ps_play/logs/winepe.log	PE-Loader gesendet: Ergebnisse in /data/ps_play/logs/winepe.log
+739	Por sección	Par section	Pro Bereich
+740	Prueba de la fase 3 iniciada: resultados abajo	Test de la phase 3 lancé : résultats ci-dessous	Test Phase 3 gestartet: Ergebnisse unten
+741	PRUEBA DE LA FASE 3: IPC ENTRE DOS PAYLOADS	TEST PHASE 3 : IPC ENTRE DEUX PAYLOADS	TEST PHASE 3: IPC ZWISCHEN ZWEI PAYLOADS
+742	App del teléfono	App du téléphone	Handy-App
+743	foto	photo	Foto
+744	Salvapantallas de fotos	Économiseur d'écran photo	Foto-Bildschirmschoner
+745	Fotos por álbum de la consola y USB	Photos par album depuis la console et l'USB	Fotos nach Album von Konsole und USB
+746	Imagen en imagen	Image dans l'image	Bild im Bild
+747	Aspecto de la imagen	Rendu de l'image	Bilddarstellung
+748	PIN: 	PIN : 	PIN: 
+749	Instalación del PKG iniciada	Installation du PKG lancée	PKG-Installation gestartet
+750	Instalación del PKG iniciada (progreso en la página Instalar PKG)	Installation du PKG lancée (progression dans la page Installer un PKG)	PKG-Installation gestartet (Fortschritt auf der Seite PKG installieren)
+751	PLATINO	PLATINE	PLATIN
+752	Jugar	Jouer	Spielen
+753	JUGAR	JOUER	SPIELEN
+754	Reproduce primero una canción o una radio	Lisez d'abord un morceau ou une radio	Zuerst einen Song oder ein Radio abspielen
+755	Reproducir el siguiente episodio automáticamente	Lire l'épisode suivant automatiquement	Nächste Folge automatisch abspielen
+756	Juega a tus juegos de PC (Sunshine)	Jouez à vos jeux PC (Sunshine)	Deine PC-Spiele spielen (Sunshine)
+757	Solo fuentes reproducibles: 	Sources lisibles seulement : 	Nur abspielbare Quellen: 
+758	Velocidad de reproducción	Vitesse de lecture	Wiedergabegeschwindigkeit
+759	Reproductor	Lecteur	Player
+760	Reproduciendo	Lecture	Wiedergabe
+761	reproduciendo	lecture	läuft
+762	Reproduciendo en el reproductor	Lecture sur le lecteur	Wiedergabe auf dem Renderer
+763	Lista de reproducción	Playlist	Wiedergabeliste
+764	Lista de reproducción (X: importar a IPTV)	Playlist (X : importer dans IPTV)	Wiedergabeliste (X: in IPTV importieren)
+765	Lista importada (ver la página IPTV)	Playlist importée (voir la page IPTV)	Liste importiert (siehe IPTV-Seite)
+766	Lista guardada: 	Playlist enregistrée : 	Liste gespeichert: 
+767	Plugin	Plugin	Plugin
+768	Error del plugin: 	Erreur du plugin : 	Plugin-Fehler: 
+769	Plugins	Plugins	Plugins
+770	Pódcasts	Podcasts	Podcasts
+771	Puerto	Port	Port
+772	Ahorro de energía	Économie d'énergie	Energiesparen
+773	No se encuentra ppfs_demo.elf	ppfs_demo.elf introuvable	ppfs_demo.elf nicht gefunden
+774	Idioma de audio preferido	Langue audio préférée	Bevorzugte Audiosprache
+775	Espejo preferido	Miroir préféré	Bevorzugter Mirror
+776	Pulsa Cruz otra vez para restaurar esta copia (se sobrescribirán las partidas actuales)	Appuyez de nouveau sur Croix pour restaurer cette sauvegarde (les parties actuelles seront remplacées)	Erneut Kreuz drücken, um diese Sicherung wiederherzustellen (aktuelle Spielstände werden überschrieben)
+777	Pulsa Cuadrado otra vez para borrar este archivo	Appuyez de nouveau sur Carré pour supprimer ce fichier	Erneut Quadrat drücken, um diese Datei zu löschen
+778	Pulsa X	Appuyez sur X	X drücken
+779	Pulsa X para comprobar	Appuyez sur X pour vérifier	X zum Prüfen drücken
+780	VISTA PREVIA	APERÇU	VORSCHAU
+781	Vista previa a la derecha	Aperçu à droite	Vorschau rechts
+782	Núcleos anteriores desde el próximo juego	Cœurs précédents dès le prochain jeu	Frühere Cores ab dem nächsten Spiel
+783	canción anterior	morceau précédent	vorheriger Song
+784	Emisor cerrado	Source fermée	Quelle geschlossen
+785	El emisor no responde	La source ne répond pas	Quelle antwortet nicht
+786	Emisor iniciado	Source démarrée	Quelle gestartet
+787	Nombre del perfil	Nom du profil	Profilname
+788	PS Play	PS Play	PS Play
+789	Juego de PS4	Jeu PS4	PS4-Spiel
+790	Noticias de la escena de PS5 y PS4	Actualités de la scène PS5 et PS4	News aus der PS5- und PS4-Szene
+791	Juego de PS5	Jeu PS5	PS5-Spiel
+792	Perfil de PS5 	Profil PS5 	PS5-Profil 
+793	PS5SX2 instalado: inícialo desde el menú de inicio	PS5SX2 installé : lancez-le depuis l'écran d'accueil	PS5SX2 installiert: im Startbildschirm starten
+794	Instalador de PS5SX2	Installateur PS5SX2	PS5SX2-Installer
+795	Instalador de PS5SX2 iniciado: sigue los mensajes en pantalla	Installateur PS5SX2 lancé : suivez les messages à l'écran	PS5SX2-Installer gestartet: den Meldungen auf dem Bildschirm folgen
+796	Pon la URL XMLTV en iptv/epg_url.txt	Mettez l'URL XMLTV dans iptv/epg_url.txt	XMLTV-URL in iptv/epg_url.txt eintragen
+797	QR: añadir complemento desde el teléfono	QR : ajouter un module depuis le téléphone	QR: Add-on vom Handy hinzufügen
+798	Cola	File	Warteschlange
+799	Cola vacía	File vide	Warteschlange leer
+800	En cola	En file	Eingereiht
+801	en cola	en file	eingereiht
+802	Descargas en cola: 	Téléchargements en file : 	Eingereihte Downloads: 
+803	ACCESO RÁPIDO	ACCÈS RAPIDE	SCHNELLZUGRIFF
+804	CONFIGURACIÓN RÁPIDA	CONFIGURATION RAPIDE	SCHNELLEINRICHTUNG
+805	R3: pantalla completa  ·  stick derecho: mover	R3 : plein écran  ·  stick droit : déplacer	R3: Vollbild  ·  rechter Stick: bewegen
+806	Radio  ·  Italia	Radio  ·  Italie	Radio  ·  Italien
+807	Radio  ·  Todo el mundo	Radio  ·  Monde	Radio  ·  Weltweit
+808	Radio: 	Radio : 	Radio: 
+809	Leer la noticia principal	Lire l'article principal	Topmeldung lesen
+810	Solo lectura	Lecture seule	Schreibgeschützt
+811	Leyendo metadatos...	Lecture des métadonnées...	Metadaten werden gelesen...
+812	RECEPTOR	RÉCEPTEUR	EMPFÄNGER
+813	Recientes	Récents	Zuletzt
+814	CONTENIDO RECIENTE — TRANSMITIR AL REPRODUCTOR	MÉDIAS RÉCENTS — DIFFUSER SUR LE LECTEUR	LETZTE MEDIEN — ZUM RENDERER STREAMEN
+815	Añadido recientemente	Ajouté récemment	Kürzlich hinzugefügt
+816	Grabar (TV en directo)	Enregistrer (TV en direct)	Aufnehmen (Live-TV)
+817	La grabación es para canales de TV en directo	L'enregistrement est pour les chaînes en direct	Aufnahme ist für Live-TV-Sender
+818	Grabación guardada: 	Enregistrement sauvegardé : 	Aufnahme gespeichert: 
+819	Grabando... (Options > Grabar de nuevo para parar)	Enregistrement... (Options > Enregistrer à nouveau pour arrêter)	Nehme auf... (Options > erneut Aufnehmen zum Stoppen)
+820	Movimiento reducido	Animations réduites	Weniger Bewegung
+821	Actualizar la guía	Actualiser le guide	Programm aktualisieren
+822	Escritorio remoto	Bureau à distance	Remotedesktop
+823	Escritorio remoto (VNC)	Bureau à distance (VNC)	Remotedesktop (VNC)
+824	Quitar	Retirer	Entfernen
+825	Quitado de favoritos	Retiré des favoris	Aus Favoriten entfernt
+826	Quitado de favoritos: 	Retiré des favoris : 	Aus Favoriten entfernt: 
+827	Quitado de la lista: 	Retiré de la liste : 	Aus der Liste entfernt: 
+828	Quitado de la cola	Retiré de la file	Aus der Warteschlange entfernt
+829	Quitado: 	Retiré : 	Entfernt: 
+830	Renombrar	Renommer	Umbenennen
+831	Error al renombrar	Échec du renommage	Umbenennen fehlgeschlagen
+832	Renombrado	Renommé	Umbenannt
+833	Reproductor conectado	Lecteur connecté	Renderer verbunden
+834	Reproductor no accesible	Lecteur inaccessible	Renderer nicht erreichbar
+835	Reproductor: error HTTP 	Lecteur : erreur HTTP 	Renderer: HTTP-Fehler 
+836	Repetir la configuración rápida	Refaire la configuration rapide	Schnelleinrichtung wiederholen
+837	Repetir canción	Répéter le morceau	Song wiederholen
+838	Repositorio no configurado, creado: 	Dépôt non configuré, créé : 	Repo nicht eingerichtet, erstellt: 
+839	Volver a buscar	Rechercher à nouveau	Erneut suchen
+840	Resolución	Résolution	Auflösung
+841	Resolviendo el enlace del host: 	Résolution du lien de l'hébergeur : 	Hoster-Link wird aufgelöst: 
+842	Resolviendo la emisión de YouTube...	Résolution du flux YouTube...	YouTube-Stream wird aufgelöst...
+843	Reposo al terminar las descargas	Veille à la fin des téléchargements	Ruhemodus nach den Downloads
+844	Restaurar ajustes	Restaurer les paramètres	Einstellungen wiederherstellen
+845	Restaurando...	Restauration...	Wird wiederhergestellt...
+846	resultados	résultats	Ergebnisse
+847	Resultados: 	Résultats : 	Ergebnisse: 
+848	Reanudar	Reprendre	Fortsetzen
+849	Reanudar 	Reprendre 	Fortsetzen: 
+850	Reanudar la reproducción	Reprendre la lecture	Wiedergabe fortsetzen
+851	Reanudado en	Repris à	Fortgesetzt bei
+852	Reanudado desde 	Repris depuis 	Fortgesetzt ab 
+853	RetroAchievements	RetroAchievements	RetroAchievements
+854	RetroAchievements aún no está disponible para este sistema	RetroAchievements n'est pas encore disponible pour ce système	RetroAchievements ist für dieses System noch nicht verfügbar
+855	RetroAchievements: 	RetroAchievements : 	RetroAchievements: 
+856	RetroAchievements: sin sesión iniciada  ·  R2	RetroAchievements : non connecté  ·  R2	RetroAchievements: nicht angemeldet  ·  R2
+857	RetroAchievements: error al iniciar sesión: 	RetroAchievements : échec de la connexion : 	RetroAchievements: Anmeldung fehlgeschlagen: 
+858	RetroAchievements: sesión iniciada como 	RetroAchievements : connecté en tant que 	RetroAchievements: angemeldet als 
+859	Volver a PS Play tras un juego	Revenir à PS Play après un jeu	Nach einem Spiel zu PS Play zurückkehren
+860	ROMs encontradas en USB / data	ROMs trouvées sur USB / data	ROMs auf USB / data gefunden
+861	ROMs de /data/ps_play/roms o <USB>/roms (cualquier subcarpeta)	ROMs depuis /data/ps_play/roms ou <USB>/roms (tout sous-dossier)	ROMs aus /data/ps_play/roms oder <USB>/roms (beliebiger Unterordner)
+862	Redondeado	Arrondi	Abgerundet
+863	Ejecutar	Exécuter	Ausführen
+864	Ejecutar un exe de Windows	Exécuter un exe Windows	Eine Windows-EXE ausführen
+865	Igual para todos	Identique pour tous	Für alle gleich
+866	sandbox: Wine no puede iniciarse	sandbox : Wine ne peut pas démarrer	Sandbox: Wine kann nicht starten
+867	Saturación	Saturation	Sättigung
+868	Guardar	Enregistrer	Speichern
+869	Guardar clip (últimos 30 s)	Enregistrer un clip (30 dernières s)	Clip speichern (letzte 30 s)
+870	Guardar el actual como tema	Enregistrer l'actuel comme thème	Aktuelles als Design speichern
+871	Partidas guardadas	Sauvegardes	Spielstände
+872	PARTIDAS GUARDADAS	SAUVEGARDES	SPIELSTÄNDE
+873	Guardado no compatible	Sauvegarde non prise en charge	Speichern nicht unterstützt
+874	Guardar estado	Sauvegarder l'état	Status speichern
+875	Guardado	Enregistré	Gespeichert
+876	Guardado en 	Enregistré dans 	Gespeichert in 
+877	Partidas, trucos	Sauvegardes, triches	Spielstände, Cheats
+878	Guardando clip: 	Enregistrement du clip : 	Clip wird gespeichert: 
+879	guardando...	enregistrement...	speichere...
+880	Escala	Échelle	Skalierung
+881	Buscar	Analyser	Suchen
+882	Búsqueda completada: 	Analyse terminée : 	Suche abgeschlossen: 
+883	Búsqueda no disponible: añade con Cuadrado	Analyse indisponible : ajoutez avec Carré	Suche nicht verfügbar: mit Quadrat hinzufügen
+884	Escanea con el teléfono e introduce los datos del servidor	Scannez avec le téléphone et saisissez les infos du serveur	Mit dem Handy scannen und die Serverdaten eingeben
+885	Escanea con el teléfono en la misma red Wi-Fi para abrir o guardar este archivo.	Scannez avec le téléphone sur le même Wi-Fi pour ouvrir ou enregistrer ce fichier.	Mit dem Handy im selben WLAN scannen, um diese Datei zu öffnen oder zu speichern.
+886	ESCANEA CON TU SMARTPHONE	SCANNEZ AVEC VOTRE SMARTPHONE	MIT DEM SMARTPHONE SCANNEN
+887	Escanea, inicia sesión en Stremio en el teléfono y confirma	Scannez, connectez-vous à Stremio sur le téléphone et confirmez	Scannen, am Handy bei Stremio anmelden und bestätigen
+888	Búsqueda: USB 0-3 + /data/ps_play (recursiva) · X: instalar	Analyse : USB 0-3 + /data/ps_play (récursive) · X : installer	Suche: USB 0-3 + /data/ps_play (rekursiv) · X: installieren
+889	Scanlines	Scanlines	Scanlines
+890	Buscando dispositivos Bluetooth...	Recherche d'appareils Bluetooth...	Suche Bluetooth-Geräte...
+891	BUSCANDO...	RECHERCHE...	SUCHE...
+892	Noticias de la escena	Actualités de la scène	Szene-News
+893	Lector de pantalla	Lecteur d'écran	Bildschirmleser
+894	Lector de pantalla activado	Lecteur d'écran activé	Bildschirmleser an
+895	Lector de pantalla: no se encontraron los datos de voz	Lecteur d'écran : données vocales introuvables	Bildschirmleser: Sprachdaten nicht gefunden
+896	Fotos del salvapantallas	Photos de l'économiseur d'écran	Fotos für den Bildschirmschoner
+897	Buscar	Rechercher	Suchen
+898	Ya hay una búsqueda en curso...	Recherche déjà en cours...	Suche läuft bereits...
+899	RESULTADOS DE LA BÚSQUEDA	RÉSULTATS DE RECHERCHE	SUCHERGEBNISSE
+900	Resultados de la búsqueda	Résultats de recherche	Suchergebnisse
+901	Buscar: 	Recherche : 	Suche: 
+902	Búsqueda: teclado en pantalla próximamente	Recherche : clavier à l'écran bientôt	Suche: Bildschirmtastatur folgt bald
+903	Buscar: Triángulo	Rechercher : Triangle	Suchen: Dreieck
+904	Sección	Section	Bereich
+905	Seguridad: solicitar jailbreak	Sécurité : demander le jailbreak	Sicherheit: Jailbreak anfordern
+906	Ve y usa tu PC (VNC)	Voir et utiliser votre PC (VNC)	Deinen PC sehen und bedienen (VNC)
+907	Enviar	Envoyer	Senden
+908	Envío fallido	Échec de l'envoi	Senden fehlgeschlagen
+909	Enviar registros al teléfono	Envoyer les journaux au téléphone	Protokolle ans Handy senden
+910	Enviar payload	Envoyer un payload	Payload senden
+911	Enviar a elfldr	Envoyer à elfldr	An elfldr senden
+912	Enviando 	Envoi de 	Sende 
+913	Enviando Wine a elfldr...	Envoi de Wine à elfldr...	Wine wird an elfldr gesendet...
+914	Series	Séries	Serien
+915	Servidor	Serveur	Server
+916	Dirección del servidor, p. ej. http://192.168.1.10:8096	Adresse du serveur, ex. http://192.168.1.10:8096	Serveradresse, z. B. http://192.168.1.10:8096
+917	Contenido del servidor	Contenu du serveur	Serverinhalt
+918	Servicios	Services	Dienste
+919	PAYLOADS DE LA SESIÓN	PAYLOADS DE LA SESSION	PAYLOADS DER SITZUNG
+920	sesiones	sessions	Sitzungen
+921	Definir	Définir	Festlegen
+922	Usar como fuente	Utiliser comme police	Als Schrift verwenden
+923	Usar como fondo de pantalla	Utiliser comme fond d'écran	Als Hintergrundbild verwenden
+924	Primero define el pid de destino en cheat_target.txt	Définissez d'abord le pid cible dans cheat_target.txt	Zuerst die Ziel-PID in cheat_target.txt setzen
+925	Primero define la clave de AcoustID: Ajustes > Red > Clave de AcoustID	Définissez d'abord la clé AcoustID : Paramètres > Réseau > Clé AcoustID	Zuerst den AcoustID-Schlüssel setzen: Einstellungen > Netzwerk > AcoustID-Schlüssel
+926	Configurar	Configurer	Einrichten
+927	=	=	=
+928	Ajuste	Paramètre	Einstellung
+929	Ajustes	Paramètres	Einstellungen
+930	Ajustes copiados: %d archivos en %s	Paramètres sauvegardés : %d fichiers dans %s	Einstellungen gesichert: %d Dateien in %s
+931	Ajustes restaurados: %d archivos. Reinicia PS Play para aplicarlos.	Paramètres restaurés : %d fichiers. Redémarrez PS Play pour les appliquer.	Einstellungen wiederhergestellt: %d Dateien. PS Play neu starten, um sie anzuwenden.
+932	SFTP necesita un usuario	SFTP nécessite un utilisateur	SFTP braucht einen Benutzer
+933	Compartir	Partager	Teilen
+934	Carpeta compartida añadida: 	Partage ajouté : 	Freigabe hinzugefügt: 
+935	Carpeta compartida quitada: 	Partage retiré : 	Freigabe entfernt: 
+936	Datos compartidos: /data/ps_play	Données partagées : /data/ps_play	Geteilte Daten: /data/ps_play
+937	Carpeta compartida	Dossier partagé	Freigegebener Ordner
+938	Nítido	Net	Scharf
+939	Tienda	Boutique	Shop
+940	Ajustes de la tienda	Paramètres de la boutique	Shop-Einstellungen
+941	Mostrar FPS	Afficher les FPS	FPS anzeigen
+942	Mostrar mosaicos ocultos	Afficher les tuiles masquées	Ausgeblendete Kacheln zeigen
+943	Mostrar QR	Afficher le QR	QR zeigen
+944	Aleatorio	Aléatoire	Zufällig
+945	Todo aleatorio	Tout en aléatoire	Alles zufällig
+946	Iniciar sesión	Se connecter	Anmelden
+947	Iniciar sesión en 	Se connecter à 	Anmelden bei 
+948	Sesión iniciada. Complementos importados:	Connecté. Modules importés :	Angemeldet. Importierte Add-ons:
+949	Sesión de RetroAchievements cerrada	Déconnecté de RetroAchievements	Von RetroAchievements abgemeldet
+950	Iniciando sesión en RetroAchievements...	Connexion à RetroAchievements...	Anmeldung bei RetroAchievements...
+951	PLATA	ARGENT	SILBER
+952	Descargas simultáneas	Téléchargements simultanés	Gleichzeitige Downloads
+953	TAMAÑO	TAILLE	GRÖSSE
+954	Tamaño	Taille	Größe
+955	Tamaño: 	Taille : 	Größe: 
+956	Saltar créditos	Passer le générique	Abspann überspringen
+957	Saltar intro	Passer l'intro	Intro überspringen
+958	Cielo	Ciel	Himmel
+959	Temporizador de apagado	Minuterie de veille	Sleep-Timer
+960	Temporizador de apagado: en pausa	Minuterie de veille : en pause	Sleep-Timer: pausiert

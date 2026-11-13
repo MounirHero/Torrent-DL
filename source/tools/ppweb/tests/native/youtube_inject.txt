@@ -1,0 +1,2 @@
+.publish("PRIMARY_INFO",	.publish((console.log("PP publish PRIMARY_INFO"),"PRIMARY_INFO"),
+.subscribe("PRIMARY_INFO",	.subscribe((console.log("PP subscribe PRIMARY_INFO"),"PRIMARY_INFO"),

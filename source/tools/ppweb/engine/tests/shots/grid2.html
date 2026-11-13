@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html><head><style>
+body { font: 16px 'DejaVu Serif'; margin: 8px; }
+.g { display: grid; border: 1px solid; margin-bottom: 8px; width: 600px; }
+.g > div { border: 1px solid; }
+.af { grid-template-columns: repeat(auto-fill, 100px); gap: 10px; }
+.afm { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+.afit { grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); }
+.areas { grid-template-columns: 100px 1fr 80px; grid-template-rows: 40px auto 30px; grid-template-areas: "head head head" "side main ." "foot foot foot"; gap: 4px; }
+.hd { grid-area: head; } .sd { grid-area: side; } .mn { grid-area: main; } .ft { grid-area: foot; }
+.dense { grid-template-columns: repeat(4, 50px); grid-auto-flow: row dense; grid-auto-rows: 20px; }
+.w2 { grid-column: span 2; } .w3 { grid-column: span 3; }
+.intr { grid-template-columns: auto auto 1fr; }
+.span-intr { grid-template-columns: min-content max-content auto; }
+.fc { grid-template-columns: fit-content(100px) fit-content(300px) 1fr; }
+.neg { grid-template-columns: repeat(3, 100px); }
+.last { grid-column: -2 / -1; } .full { grid-column: 1 / -1; }
+.impl { grid-template-columns: 100px 100px; grid-auto-columns: 50px; grid-auto-rows: minmax(25px, auto); }
+.far { grid-column: 4; grid-row: 3; }
+.mmfr { grid-template-columns: minmax(200px, 1fr) 2fr; }
+.frh { grid-template-rows: 1fr 2fr; grid-template-columns: 1fr 1fr; }
+.frhd { grid-template-rows: 1fr 2fr; height: 150px; }
+.jc { grid-template-columns: 100px 100px; justify-content: space-between; align-content: center; height: 100px; grid-template-rows: 30px; }
+.al { grid-template-columns: 200px 200px; grid-template-rows: 60px; justify-items: center; align-items: end; }
+.self { justify-self: start; align-self: center; }
+.col { grid-auto-flow: column; grid-template-rows: 30px 30px; grid-auto-columns: 70px; }
+.pct { grid-template-columns: 25% 50% auto; }
+.mm { grid-template-columns: minmax(min-content, 200px) minmax(50px, max-content); }
+</style></head><body>
+<div id="a1" class="g af"><div id="a1a">1</div><div id="a1b">2</div><div id="a1c">3</div><div id="a1d">4</div><div id="a1e">5</div><div id="a1f">6</div></div>
+<div id="a2" class="g afm"><div id="a2a">1</div><div id="a2b">2</div><div id="a2c">3</div><div id="a2d">4</div><div id="a2e">5</div></div>
+<div id="a3" class="g afit"><div id="a3a">only</div><div id="a3b">two</div></div>
+<div id="a4" class="g areas"><div id="a4h" class="hd">head</div><div id="a4s" class="sd">side</div><div id="a4m" class="mn">main content that is a bit longer</div><div id="a4f" class="ft">foot</div></div>
+<div id="a5" class="g dense"><div id="a5a" class="w3">1</div><div id="a5b" class="w2">2</div><div id="a5c">3</div><div id="a5d">4</div><div id="a5e" class="w2">5</div></div>
+<div id="a6" class="g intr"><div id="a6a">short</div><div id="a6b">a longer auto column</div><div id="a6c">rest</div></div>
+<div id="a7" class="g span-intr"><div id="a7a">min content words here</div><div id="a7b">max content</div><div id="a7c">auto</div><div id="a7d" class="w2">spanning two intrinsic columns with a long text</div></div>
+<div id="a8" class="g fc"><div id="a8a">fit</div><div id="a8b">fit content capped at three hundred pixels wide here really</div><div id="a8c">x</div></div>
+<div id="a9" class="g neg"><div id="a9a" class="last">last</div><div id="a9b" class="full">full width</div><div id="a9c">auto</div></div>
+<div id="a10" class="g impl"><div id="a10a">a</div><div id="a10b">b</div><div id="a10c" class="far">far</div><div id="a10d">d</div></div>
+<div id="a11" class="g mmfr"><div id="a11a">min 200</div><div id="a11b">2fr</div></div>
+<div id="a12" class="g frh"><div id="a12a">1fr row</div><div id="a12b">b</div><div id="a12c">2fr row with more text that wraps onto several lines in its cell</div><div id="a12d">d</div></div>
+<div id="a13" class="g frhd"><div id="a13a">1fr</div><div id="a13b">2fr</div></div>
+<div id="a14" class="g jc"><div id="a14a">a</div><div id="a14b">b</div></div>
+<div id="a15" class="g al"><div id="a15a">centered end</div><div id="a15b" class="self">self</div></div>
+<div id="a16" class="g col"><div id="a16a">1</div><div id="a16b">2</div><div id="a16c">3</div><div id="a16d">4</div><div id="a16e">5</div></div>
+<div id="a17" class="g pct"><div id="a17a">25%</div><div id="a17b">50%</div><div id="a17c">auto</div></div>
+<div id="a18" class="g mm"><div id="a18a">minmax min-content words</div><div id="a18b">minmax max-content</div></div>
+</body></html>

@@ -1,0 +1,60 @@
+# PS Play - phase 1: JavaScriptCore (JSCOnly, interpreter) for PS5 on GitHub Actions.
+# Put this file in .github/workflows/ of a PUBLIC repo that also contains tools/webkit/ps5-toolchain.cmake.
+name: jsc-ps5
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      PS5_PAYLOAD_SDK: ${{ github.workspace }}/sdk/ps5-payload-sdk
+      PS5_PREFIX: ${{ github.workspace }}/prefix
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-18 lld-18 llvm-18 cmake ninja-build ruby perl python3 gperf bison flex unzip
+          sudo ln -sf /usr/bin/ld.lld-18 /usr/local/bin/ld.lld
+      - name: PS5 payload SDK v0.42
+        run: |
+          mkdir -p sdk && cd sdk
+          curl -fL -o sdk.zip https://github.com/ps5-payload-dev/sdk/releases/download/v0.42/ps5-payload-sdk.zip
+          unzip -q sdk.zip
+      - name: ICU 74 (host tools, then PS5 static)
+        run: |
+          curl -fL -o icu.tgz https://github.com/unicode-org/icu/releases/download/release-74-2/icu4c-74_2-src.tgz
+          mkdir -p icusrc && tar xzf icu.tgz -C icusrc
+          ICU=$(dirname "$(find "$PWD/icusrc" -name runConfigure | head -1)")
+          echo "ICU source: $ICU"; ls "$ICU" | head
+          mkdir icu-host && cd icu-host && "$ICU/runConfigure" Linux --disable-tests --disable-samples && make -j4 && cd ..
+          mkdir icu-ps5 && cd icu-ps5
+          CC="clang-18 --target=x86_64-sie-ps5 --sysroot=$PS5_PAYLOAD_SDK/target -isystem $PS5_PAYLOAD_SDK/target/include -fPIC" \
+          CXX="clang++-18 --target=x86_64-sie-ps5 --sysroot=$PS5_PAYLOAD_SDK/target -isystem $PS5_PAYLOAD_SDK/target/include/c++/v1 -isystem $PS5_PAYLOAD_SDK/target/include -fPIC" \
+          "$ICU/configure" --host=x86_64-unknown-freebsd --with-cross-build=$PWD/../icu-host \
+            --enable-static --disable-shared --disable-tests --disable-samples --disable-tools --disable-extras \
+            --with-data-packaging=static --prefix=$PS5_PREFIX
+          make -j4 && make install
+      - name: WebKit Source (sparse)
+        run: |
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/neonmodder123/PS5-WebKit-11.x wk
+          cd wk && git sparse-checkout set Source Tools/Scripts CMakeLists.txt
+      - name: Configure JSCOnly (C loop, static)
+        run: |
+          cmake -S wk -B build -G Ninja -DPORT=JSCOnly -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE=$PWD/tools/webkit/ps5-toolchain.cmake \
+            -DENABLE_JIT=OFF -DENABLE_C_LOOP=ON -DENABLE_SAMPLING_PROFILER=OFF -DENABLE_STATIC_JSC=ON \
+            -DENABLE_REMOTE_INSPECTOR=OFF -DDEVELOPER_MODE=OFF -DUSE_SYSTEM_MALLOC=ON \
+            -DICU_ROOT=$PS5_PREFIX 2>&1 | tee configure.log
+      - name: Build
+        run: cmake --build build --target JavaScriptCore -j4 2>&1 | tee build.log | tail -200
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: jsc-ps5
+          path: |
+            configure.log
+            build.log
+            build/lib/*.a
+            build/WTF/**/*.a
+            ${{ github.workspace }}/prefix/lib/*.a

@@ -1,0 +1,4 @@
+#!/bin/sh
+# PS5 cross compiler for the WebKit port (same flags as tooling/prospero-clang18)
+export LD_LIBRARY_PATH=/home/claude/toolchain/compat
+exec /home/claude/toolchain/llvm18/bin/clang-18 -target x86_64-sie-ps5 -fvisibility-nodllstorageclass=default -isysroot /home/claude/ps5-homebrew-ui/.deps/native/ps5-payload-sdk -isystem /home/claude/ps5-homebrew-ui/.deps/native/ps5-payload-sdk/target/include/c++/v1 -isystem /home/claude/ps5-homebrew-ui/.deps/native/ps5-payload-sdk/target/include -fno-stack-protector -fno-plt -femulated-tls -fPIC "$@"

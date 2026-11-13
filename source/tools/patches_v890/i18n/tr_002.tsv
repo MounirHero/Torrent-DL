@@ -1,0 +1,240 @@
+241	Consola	Console	Konsole
+242	IP de la consola: 	IP de la console : 	Konsolen-IP: 
+243	CONSOLAS	CONSOLES	KONSOLEN
+244	Continuar	Continuer	Weiter
+245	Seguir viendo	Reprendre	Weiterschauen
+246	Contraste	Contraste	Kontrast
+247	Controles	Commandes	Steuerung
+248	Controles · 	Commandes · 	Steuerung · 
+249	Controles guardados	Commandes enregistrées	Steuerung gespeichert
+250	Copiar	Copier	Kopieren
+251	COPIAR / EXTRAER	COPIER / EXTRAIRE	KOPIEREN / ENTPACKEN
+252	Copia un modelo de Whisper (ggml-base.bin) en /data/ps_play/whisper	Copiez un modèle Whisper (ggml-base.bin) dans /data/ps_play/whisper	Ein Whisper-Modell (ggml-base.bin) nach /data/ps_play/whisper kopieren
+253	Primero copia archivos en la consola (Cuadrado) y luego pulsa Options aquí	Copiez d'abord des fichiers sur la console (Carré), puis appuyez sur Options ici	Erst Dateien auf der Konsole kopieren (Quadrat), dann hier Options drücken
+254	Copiar marcados	Copier la sélection	Markierte kopieren
+255	copia la carpeta wine a 	copiez le dossier wine dans 	den Ordner wine kopieren nach 
+256	copia la carpeta wine a /data/ps_play/wine	copiez le dossier wine dans /data/ps_play/wine	den Ordner wine nach /data/ps_play/wine kopieren
+257	Primero copia la carpeta wine a /data/ps_play/wine	Copiez d'abord le dossier wine dans /data/ps_play/wine	Zuerst den Ordner wine nach /data/ps_play/wine kopieren
+258	Copiar al otro panel	Copier dans l'autre panneau	In den anderen Bereich kopieren
+259	Copiando	Copie	Kopiere
+260	Copiando a la consola: 	Copie vers la console : 	Kopiere auf die Konsole: 
+261	Copiando al otro panel: 	Copie vers l'autre panneau : 	Kopiere in den anderen Bereich: 
+262	Copiando al PC: 	Copie vers le PC : 	Kopiere auf den PC: 
+263	Núcleo iniciado: 	Cœur lancé : 	Core gestartet: 
+264	Falta el núcleo: pon 	Cœur manquant : placez 	Core fehlt: lege 
+265	No se pudo borrar: 	Suppression impossible : 	Konnte nicht gelöscht werden: 
+266	No se pudo instalar el archivo de trucos	Impossible d'installer le fichier de triche	Cheat-Datei konnte nicht installiert werden
+267	No se pudo escuchar: 	Écoute impossible : 	Lauschen nicht möglich: 
+268	No se pudo abrir el navegador: 	Impossible d'ouvrir le navigateur : 	Browser konnte nicht geöffnet werden: 
+269	No se pudo abrir el navegador de la PS5	Impossible d'ouvrir le navigateur de la PS5	PS5-Browser konnte nicht geöffnet werden
+270	No se pudo abrir el navegador del sistema	Impossible d'ouvrir le navigateur du système	Systembrowser konnte nicht geöffnet werden
+271	No se pudo abrir lo transmitido: 	Impossible d'ouvrir le contenu diffusé : 	Gestreamter Inhalt konnte nicht geöffnet werden: 
+272	No se pudo guardar el tema	Impossible d'enregistrer le thème	Design konnte nicht gespeichert werden
+273	No se pudo iniciar la carga	Impossible de lancer le chargement	Laden konnte nicht gestartet werden
+274	No se pudo iniciar la copia de 	Impossible de lancer la copie de 	Kopie konnte nicht gestartet werden: 
+275	No se pudo iniciar el juego	Impossible de lancer le jeu	Spiel konnte nicht gestartet werden
+276	No se pudo iniciar la instalación	Impossible de lancer l'installation	Installation konnte nicht gestartet werden
+277	No se pudo iniciar la instalación: 	Impossible de lancer l'installation : 	Installation konnte nicht gestartet werden: 
+278	No se pudo iniciar la instalación del PKG	Impossible de lancer l'installation du PKG	PKG-Installation konnte nicht gestartet werden
+279	No se pudo iniciar la solicitud	Impossible de lancer la requête	Anfrage konnte nicht gestartet werden
+280	No se pudo iniciar la búsqueda	Impossible de lancer la recherche	Suche konnte nicht gestartet werden
+281	No se pudo iniciar el envío	Impossible de lancer l'envoi	Senden konnte nicht gestartet werden
+282	No se pudo iniciar el torrent	Impossible de lancer le torrent	Torrent konnte nicht gestartet werden
+283	Precarga de portadas	Préchargement des jaquettes	Cover vorladen
+284	Cruz: aplicar  ·  Círculo: cerrar	Croix : appliquer  ·  Rond : fermer	Kreuz: anwenden  ·  Kreis: schließen
+285	Cruz: copiar / restaurar  ·  Círculo: cerrar	Croix : sauvegarder / restaurer  ·  Rond : fermer	Kreuz: sichern / wiederherstellen  ·  Kreis: schließen
+286	Cruz: descartar  ·  Círculo: quedarse	Croix : abandonner  ·  Rond : rester	Kreuz: verwerfen  ·  Kreis: bleiben
+287	Cruz: OK	Croix : OK	Kreuz: OK
+288	Cruz: abrir/reproducir  ·  Círculo: atrás  ·  Triángulo: cuenta	Croix : ouvrir/lire  ·  Rond : retour  ·  Triangle : compte	Kreuz: öffnen/abspielen  ·  Kreis: zurück  ·  Dreieck: Konto
+289	Cruz: pausa/reproducir  ·  L1/R1: anterior/siguiente  ·  Triángulo: abrir	Croix : pause/lecture  ·  L1/R1 : précédent/suivant  ·  Triangle : ouvrir	Kreuz: Pause/Wiedergabe  ·  L1/R1: zurück/weiter  ·  Dreieck: öffnen
+290	Cruz: pausa/reproducir  ·  Triángulo: abrir	Croix : pause/lecture  ·  Triangle : ouvrir	Kreuz: Pause/Wiedergabe  ·  Dreieck: öffnen
+291	Cruz: restaurar (sobrescribe las partidas actuales; antes se hace una copia de seguridad)	Croix : restaurer (remplace les sauvegardes actuelles ; une copie de sécurité est faite avant)	Kreuz: wiederherstellen (überschreibt die aktuellen Spielstände, vorher wird gesichert)
+292	Cruz: ejecutar el instalador de PS5SX2 (ps5sx2-aio.elf)	Croix : lancer l'installateur PS5SX2 (ps5sx2-aio.elf)	Kreuz: PS5SX2-Installer starten (ps5sx2-aio.elf)
+293	PERSONALIZACIÓN	PERSONNALISATION	ANPASSUNG
+294	Cortar	Couper	Ausschneiden
+295	Cortar marcados	Couper la sélection	Markierte ausschneiden
+296	Límite diario de vídeo	Limite vidéo quotidienne	Tägliches Videolimit
+297	Límite diario de vídeo alcanzado: introduce el PIN para 30 minutos más	Limite vidéo quotidienne atteinte : saisissez le PIN pour 30 minutes de plus	Tägliches Videolimit erreicht: PIN für 30 weitere Minuten eingeben
+298	Datos en /data/ps_play · O: atrás	Données dans /data/ps_play · O : retour	Daten in /data/ps_play · O: zurück
+299	Cuentas debrid	Comptes debrid	Debrid-Konten
+300	Superposición de depuración	Superposition de débogage	Debug-Overlay
+301	Pausa entre envíos	Délai entre les envois	Pause zwischen Sendungen
+302	Borrar	Supprimer	Löschen
+303	Error al borrar	Échec de la suppression	Löschen fehlgeschlagen
+304	Borrar marcados	Supprimer la sélection	Markierte löschen
+305	Borrado: 	Supprimé : 	Gelöscht: 
+306	Borrando en segundo plano: 	Suppression en arrière-plan : 	Lösche im Hintergrund: 
+307	Profundidad	Profondeur	Tiefe
+308	Desarrollador	Développeur	Entwickler
+309	Herramientas de desarrollador	Outils de développement	Entwicklerwerkzeuge
+310	Descripción del dispositivo no accesible	Description de l'appareil inaccessible	Gerätebeschreibung nicht erreichbar
+311	Dispositivo guardado	Appareil enregistré	Gerät gespeichert
+312	Dispositivo desemparejado	Appareil dissocié	Gerät entkoppelt
+313	tamaño distinto: 	taille différente : 	andere Größe: 
+314	Archivo directo, resolución del host o navegador del sistema, elegido automáticamente	Fichier direct, résolution de l'hôte ou navigateur du système, choisi automatiquement	Direkte Datei, Host-Auflösung oder Systembrowser, automatisch gewählt
+315	Archivo directo: descarga iniciada: 	Fichier direct : téléchargement lancé : 	Direkte Datei: Download gestartet: 
+316	Disco cambiado: 	Disque changé : 	Disc gewechselt: 
+317	¿Descartar los cambios?	Abandonner les modifications ?	Änderungen verwerfen?
+318	Desconectado	Déconnecté	Getrennt
+319	Desconectado (registro)	Déconnecté (registre)	Getrennt (Registry)
+320	Abajo: acciones rápidas	Bas : actions rapides	Unten: Schnellaktionen
+321	Descargar	Télécharger	Herunterladen
+322	Descargar / actualizar	Télécharger / mettre à jour	Herunterladen / aktualisieren
+323	Descarga en cola: 	Téléchargement en file : 	Download eingereiht: 
+324	descarga fallida	échec du téléchargement	Download fehlgeschlagen
+325	Descarga fallida: 	Échec du téléchargement : 	Download fehlgeschlagen: 
+326	Descarga terminada: 	Téléchargement terminé : 	Download fertig: 
+327	Carpeta de descargas	Dossier de téléchargement	Download-Ordner
+328	Carpeta de descargas: 	Dossier de téléchargement : 	Download-Ordner: 
+329	Descargar desde un enlace	Télécharger depuis un lien	Von Link herunterladen
+330	Horario de descargas	Heures de téléchargement	Download-Zeiten
+331	Descargar al teléfono	Télécharger sur le téléphone	Aufs Handy laden
+332	Descargar al teléfono (QR)	Télécharger sur le téléphone (QR)	Aufs Handy laden (QR)
+333	Descarga: 	Téléchargement : 	Download: 
+334	Descarga: prueba fallida	Téléchargement : test échoué	Download: Test fehlgeschlagen
+335	Descargado	Téléchargé	Heruntergeladen
+336	descargando	téléchargement	wird geladen
+337	Descargando	Téléchargement	Wird geladen
+338	Descargando 	Téléchargement de 	Lade 
+339	Descargando para ver sin conexión	Téléchargement pour hors ligne	Wird für offline geladen
+340	Descargando para ver sin conexión (torrent)	Téléchargement pour hors ligne (torrent)	Wird für offline geladen (Torrent)
+341	Descargando del espejo más rápido: 	Téléchargement depuis le miroir le plus rapide : 	Lade vom schnellsten Mirror: 
+342	Descargando de tu espejo preferido: 	Téléchargement depuis votre miroir préféré : 	Lade von deinem bevorzugten Mirror: 
+343	Las descargas van a 	Les téléchargements vont dans 	Downloads landen in 
+344	Aquí aparecerán descargas, reproducciones y actualizaciones	Les téléchargements, lectures et mises à jour apparaîtront ici	Downloads, Wiedergaben und Updates erscheinen hier
+345	DualSense: conectado	DualSense : connecté	DualSense: verbunden
+346	DualSense: ninguno	DualSense : aucun	DualSense: keiner
+347	p. ej.	ex.	z. B.
+348	Edita la cuenta y luego inicia sesión. Volver a iniciar sesión sustituye la guardada.	Modifiez le compte, puis connectez-vous. Une nouvelle connexion remplace celle enregistrée.	Konto bearbeiten, dann anmelden. Eine neue Anmeldung ersetzt die gespeicherte.
+349	Editor	Éditeur	Editor
+350	Volumen de efectos	Volume des effets	Effektlautstärke
+351	elfldr no aceptó el payload	elfldr n'a pas accepté le payload	elfldr hat das Payload nicht angenommen
+352	elfldr no escucha en :9021	elfldr n'écoute pas sur :9021	elfldr lauscht nicht auf :9021
+353	elfldr no escucha en :9021	elfldr n'écoute pas sur :9021	elfldr lauscht nicht auf :9021
+354	Carpeta vacía	Dossier vide	Leerer Ordner
+355	Catálogo vacío o no accesible. L1/R1: cambiar de catálogo.	Catalogue vide ou inaccessible. L1/R1 : changer de catalogue.	Katalog leer oder nicht erreichbar. L1/R1: Katalog wechseln.
+356	EMULADOR	ÉMULATEUR	EMULATOR
+357	Introduce una URL de manifiesto...	Saisissez une URL de manifeste...	Manifest-URL eingeben...
+358	Introduce un enlace http:// o https://	Saisissez un lien http:// ou https://	Einen http://- oder https://-Link eingeben
+359	Introduce el PIN parental	Saisissez le code parental	Jugendschutz-PIN eingeben
+360	Introduce primero la dirección del servidor	Saisissez d'abord l'adresse du serveur	Zuerst die Serveradresse eingeben
+361	entradas	entrées	Einträge
+362	URL de la guía EPG enviada desde el teléfono	URL du guide EPG définie depuis le téléphone	EPG-URL vom Handy gesetzt
+363	Episodio y temporada	Épisode et saison	Folge und Staffel
+364	Ecualizador	Égaliseur	Equalizer
+365	Ecualizador: 	Égaliseur : 	Equalizer: 
+366	Ecualizador	Égaliseur	Equalizer
+367	error	erreur	Fehler
+368	Error: 	Erreur : 	Fehler: 
+369	EVENTO	ÉVÉNEMENT	EREIGNIS
+370	Todos los mosaicos vuelven al inicio	Toutes les tuiles sont de retour sur l'accueil	Alle Kacheln sind wieder auf der Startseite
+371	Salir	Quitter	Beenden
+372	Exportación (p. ej. /volume1/media)	Export (ex. /volume1/media)	Freigabe (z. B. /volume1/media)
+373	Almacenamiento ampliado	Stockage étendu	Erweiterter Speicher
+374	Almacenamiento ampliado 2	Stockage étendu 2	Erweiterter Speicher 2
+375	Ronda extra	Tour supplémentaire	Extrarunde
+376	Extraer 	Extraire 	Entpacken 
+377	extraer todo	tout extraire	alles entpacken
+378	extraer archivo	extraire le fichier	Datei entpacken
+379	Extraer aquí	Extraire ici	Hier entpacken
+380	Extraer aquí (por ahora solo ZIP)	Extraire ici (ZIP seulement pour l'instant)	Hier entpacken (vorerst nur ZIP)
+381	Extraer en una carpeta	Extraire dans un dossier	In einen Ordner entpacken
+382	Extraído: 	Extrait : 	Entpackt: 
+383	Extrayendo todo en segundo plano en 	Extraction de tout en arrière-plan vers 	Alles wird im Hintergrund entpackt nach 
+384	Extrayendo la base de datos de trucos incluida... vuelve a abrir en un momento	Extraction de la base de triches incluse... rouvrez dans un instant	Mitgelieferte Cheat-Datenbank wird entpackt... gleich erneut öffnen
+385	Extrayendo en 	Extraction vers 	Entpacke nach 
+386	Extracción fallida	Échec de l'extraction	Entpacken fehlgeschlagen
+387	Fallido	Échec	Fehlgeschlagen
+388	fallido	échec	fehlgeschlagen
+389	Fallidos o cancelados	Échoués ou annulés	Fehlgeschlagen oder abgebrochen
+390	Fallido: 	Échec : 	Fehlgeschlagen: 
+391	Idioma de audio alternativo	Langue audio de secours	Ersatz-Audiosprache
+392	Avance rápido	Avance rapide	Schnellvorlauf
+393	El más rápido (automático)	Le plus rapide (automatique)	Schnellster (automatisch)
+394	Favorito	Favori	Favorit
+395	Favorito: 	Favori : 	Favorit: 
+396	Favoritos	Favoris	Favoriten
+397	FUNCIÓN EN ADAPTACIÓN	FONCTION EN COURS DE PORTAGE	FUNKTION WIRD PORTIERT
+398	Fuente de noticias no accesible	Flux inaccessible	Feed nicht erreichbar
+399	Error al obtener (¿red?)	Échec de la récupération (réseau ?)	Abruf fehlgeschlagen (Netzwerk?)
+400	Archivo	Fichier	Datei
+401	Archivos	Fichiers	Dateien
+402	Filtro	Filtre	Filter
+403	Ajustar	Ajuster	Einpassen
+404	Carpeta	Dossier	Ordner
+405	Carpeta (vacía = inicio)	Dossier (vide = accueil)	Ordner (leer = Start)
+406	Carpeta (opcional)	Dossier (facultatif)	Ordner (optional)
+407	Carpeta creada: 	Dossier créé : 	Ordner erstellt: 
+408	Carpeta no creada (	Dossier non créé (	Ordner nicht erstellt (
+409	Fuente	Police	Schrift
+410	La fuente se aplica en el próximo inicio	La police s'applique au prochain lancement	Schrift gilt ab dem nächsten Start
+411	Fuente guardada: se aplicará cuando se admitan fuentes en tiempo de ejecución	Police enregistrée : appliquée quand les polices dynamiques seront prises en charge	Schrift gespeichert: wird angewendet, sobald Laufzeitschriften unterstützt werden
+412	Fuente guardada: el soporte de TTF en tiempo de ejecución llegará pronto	Police enregistrée : la prise en charge des TTF arrive bientôt	Schrift gespeichert: TTF-Unterstützung zur Laufzeit folgt
+413	Para capturar: Ajustes de PS5 > Red > DNS manual > principal = la IP de esta consola.	Pour la capture : Paramètres PS5 > Réseau > DNS manuel > principal = l'IP de cette console.	Zum Erfassen: PS5-Einstellungen > Netzwerk > manueller DNS > primär = IP dieser Konsole.
+414	Formato no reproducible: 	Format non lisible : 	Format nicht abspielbar: 
+415	GENERACIÓN DE FOTOGRAMAS (movimiento)	GÉNÉRATION D'IMAGES (mouvement)	ZWISCHENBILDER (Bewegung)
+416	Generación de fotogramas	Génération d'images	Zwischenbildberechnung
+417	Generación de fotogramas DESACTIVADA	Génération d'images DÉSACTIVÉE	Zwischenbildberechnung AUS
+418	Generación de fotogramas ACTIVADA (60 fluidos)	Génération d'images ACTIVÉE (60 fluides)	Zwischenbildberechnung AN (flüssige 60)
+419	Libre en /data: 	Libre sur /data : 	Frei auf /data: 
+420	Desde una carpeta del PC solo se pueden abrir vídeos y música	Depuis un partage PC, seuls les vidéos et la musique s'ouvrent	Von einer PC-Freigabe lassen sich nur Videos und Musik öffnen
+421	Desde un PC, abre:	Depuis un PC, ouvrez :	Am PC öffnen:
+422	DEL HISTORIAL	DEPUIS L'HISTORIQUE	AUS DEM VERLAUF
+423	DESDE EL TELÉFONO	DEPUIS LE TÉLÉPHONE	VOM HANDY
+424	Desde el gestor de archivos: 	Depuis le gestionnaire de fichiers : 	Aus dem Dateimanager: 
+425	Servidor FTP	Serveur FTP	FTP-Server
+426	Completo	Complet	Voll
+427	Función de la consola  →  botón de PS5	Fonction de la console  →  bouton PS5	Konsolenfunktion  →  PS5-Taste
+428	Catálogos de juegos · Cuadrado: buscar	Catalogues de jeux · Carré : rechercher	Spielkataloge · Quadrat: suchen
+429	Archivo del juego	Fichier du jeu	Spieldatei
+430	Biblioteca de juegos	Bibliothèque de jeux	Spielebibliothek
+431	El juego no está en marcha: inícialo primero y luego aplica	Le jeu n'est pas lancé : lancez-le d'abord, puis appliquez	Spiel läuft nicht: erst starten, dann anwenden
+432	juegos	jeux	Spiele
+433	GENERAL	GÉNÉRAL	ALLGEMEIN
+434	GÉNERO	GENRE	GENRE
+435	Género: 	Genre : 	Genre: 
+436	Obteniendo un código de acceso...	Obtention d'un code de connexion...	Anmeldecode wird abgerufen...
+437	GhostTooth activo: pon los auriculares en modo de emparejamiento	GhostTooth actif : mettez le casque en mode association	GhostTooth aktiv: Headset in den Kopplungsmodus versetzen
+438	Falta GhostTooth: descárgalo de la tienda de payloads	GhostTooth manquant : téléchargez-le depuis la boutique de payloads	GhostTooth fehlt: aus dem Payload-Store laden
+439	Cristal	Verre	Glas
+440	ORO	OR	GOLD
+441	Base de datos de GoldHEN  ·  instalada para etaHEN en /data/etaHEN/cheats	Base GoldHEN  ·  installée pour etaHEN dans /data/etaHEN/cheats	GoldHEN-Datenbank  ·  für etaHEN in /data/etaHEN/cheats installiert
+442	Guía: 	Guide : 	Programm: 
+443	Mapeo de tonos HDR	Mappage des tons HDR	HDR-Tonemapping
+444	Modo auriculares	Mode casque	Kopfhörermodus
+445	Oído: "	Entendu : "	Gehört: "
+446	Trofeo oculto	Trophée caché	Versteckte Trophäe
+447	Oculto: 	Masqué : 	Ausgeblendet: 
+448	Ocultar mosaico	Masquer la tuile	Kachel ausblenden
+449	Alto contraste	Contraste élevé	Hoher Kontrast
+450	Historial de /data/ps_play/history.txt · X: volver a abrir	Historique de /data/ps_play/history.txt · X : rouvrir	Verlauf aus /data/ps_play/history.txt · X: erneut öffnen
+451	Mantén L1 + R1 + Options para salir	Maintenez L1 + R1 + Options pour quitter	L1 + R1 + Options halten zum Verlassen
+452	Tienda homebrew	Boutique homebrew	Homebrew-Shop
+453	TIENDA HOMEBREW	BOUTIQUE HOMEBREW	HOMEBREW-SHOP
+454	Tamaño de los iconos	Taille des icônes	Symbolgröße
+455	Tema de iconos	Thème d'icônes	Symbolthema
+456	Imagen	Image	Bild
+457	en 	dans 	in 
+458	En orden	Dans l'ordre	Der Reihe nach
+459	En curso	En cours	Läuft
+460	en curso	en cours	läuft
+461	En vídeos y emisiones	Dans les vidéos et les flux	In Videos und Streams
+462	Info	Infos	Info
+463	Información y créditos	Infos et crédits	Info und Mitwirkende
+464	Instalar	Installer	Installieren
+465	Instalar tras descargar	Installer après le téléchargement	Nach dem Download installieren
+466	Instalación fallida (ShellCore/etaHEN no está listo)	Échec de l'installation (ShellCore/etaHEN pas prêt)	Installation fehlgeschlagen (ShellCore/etaHEN nicht bereit)
+467	Instalación	Installation	Installation
+468	Instalación completada: 	Installation terminée : 	Installation abgeschlossen: 
+469	Instalación incompleta	Installation incomplète	Installation unvollständig
+470	instalado	installé	installiert
+471	INSTALADO	INSTALLÉ	INSTALLIERT
+472	Instalado	Installé	Installiert
+473	Juego instalado	Jeu installé	Installiertes Spiel
+474	Instalado, pero este archivo es para la v	Installé, mais ce fichier est pour la v	Installiert, aber diese Datei ist für v
+475	Instalado: 	Installé : 	Installiert: 
+476	Instalado: inícialo desde el menú de inicio de la PS5 (Cruz: volver a ejecutar el instalador)	Installé : lancez-le depuis l'écran d'accueil de la PS5 (Croix : relancer l'installateur)	Installiert: im PS5-Startbildschirm starten (Kreuz: Installer erneut ausführen)
+477	Instalando: 	Installation : 	Installiere: 
+478	Entero	Entier	Ganzzahlig
+479	Volumen de la interfaz	Volume de l'interface	Oberflächenlautstärke
+480	Falló el núcleo interno; revisa la BIOS o el formato	Échec du cœur interne ; vérifiez le BIOS ou le format	Interner Core fehlgeschlagen; BIOS/Format prüfen

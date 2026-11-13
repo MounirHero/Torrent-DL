@@ -1,1 +1,5 @@
-PTDL00000/sce_module/libc.prx
+**/libc.prx
+relnotes.md
+source/build/
+source/dist/
+source/.deps/

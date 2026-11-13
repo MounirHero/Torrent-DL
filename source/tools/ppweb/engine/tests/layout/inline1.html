@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html style="height:100%"><head><style>
+body { font: 16px 'DejaVu Serif'; margin: 8px; height: 100%; }
+.pb { padding: 4px 10px; border: 3px solid; margin: 0 6px; }
+.w300 { width: 300px; }
+.va span { font-size: 12px; }
+.top { vertical-align: top; } .mid { vertical-align: middle; } .bot { vertical-align: bottom; }
+.tt { vertical-align: text-top; } .tb { vertical-align: text-bottom; } .sub { vertical-align: sub; } .sup { vertical-align: super; }
+.v5 { vertical-align: 5px; } .vm3 { vertical-align: -3px; } .v50 { vertical-align: 50%; }
+.ib { display: inline-block; width: 60px; border: 1px solid; }
+.ibh { display: inline-block; width: 60px; height: 30px; overflow: hidden; border: 1px solid; }
+.pre { white-space: pre; } .nw { white-space: nowrap; } .pw { white-space: pre-wrap; width: 200px; }
+.ls { letter-spacing: 2px; } .ws { word-spacing: 10px; } .ti { text-indent: 40px; width: 300px; }
+.half { height: 50%; background: #eee; }
+.big { font-size: 30px; }
+.emp { border: 2px solid; padding: 0 5px; }
+</style></head><body>
+<div id="pbw" class="w300">some text <span id="pb" class="pb">an inline box with padding and border that wraps across lines</span> after it</div>
+<div id="va" class="va">base <span id="v1" class="top">top</span> <span id="v2" class="mid">mid</span> <span id="v3" class="bot">bot</span> <span id="v4" class="tt">tt</span> <span id="v5" class="tb">tb</span> <span id="v6" class="sub">sub</span> <span id="v7" class="sup">sup</span> <span id="v8" class="v5">5px</span> <span id="v9" class="vm3">-3px</span> <span id="v10" class="v50">50%</span></div>
+<div id="vab">text <span id="vb1" class="big">Big</span> <span id="vb2" class="top">top</span> <span id="vb3" class="bot">bottom</span></div>
+<div id="ibl">text <span id="ib1" class="ib">one line</span> <span id="ib2" class="ib">two lines of text</span> <span id="ib3" class="ibh">clipped box</span> end</div>
+<div id="imgv">x <img id="i1" width="20" height="20" class="mid" alt=""> <img id="i2" width="20" height="40" alt=""> <img id="i3" width="20" height="10" class="top" alt=""></div>
+<div id="pre" class="pre">pre   formatted
+  second line   with spaces</div>
+<div id="nw" class="nw w300">no wrap text that is definitely longer than three hundred pixels wide</div>
+<div id="pw" class="pw">pre wrap   keeps   spaces and wraps when the line is too long</div>
+<div id="ls" class="ls">letter spacing</div><div id="ws" class="ws">word spacing here</div>
+<div id="ti" class="ti">text indent on the first line only, the following lines start at zero again</div>
+<div id="half" class="half">half height</div>
+<p id="mix">plain <b id="mb">bold</b> <i id="mi">italic</i> <code id="mc">code</code> <small id="ms">small</small> <sub id="msb">sub</sub> <sup id="msp">sup</sup></p>
+<div id="em">a <span id="e1" class="emp"></span> b</div>
+</body></html>

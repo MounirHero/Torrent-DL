@@ -1,0 +1,27 @@
+{
+  "name": "PS5 Dns",
+  "payloads": [
+    {
+      "name": "Nanodns V0.4",
+      "filename": "nanoDNS_v0.4.elf",
+      "url": "https://nexgen999.github.io/evoX-CoreOS/payloads/ps5_dns/nanoDNS/0.4/nanoDNS_v0.4.elf",
+      "local_path": "payloads/ps5_dns/nanoDNS/0.4/nanoDNS_v0.4.elf",
+      "description": "Un serveur DNS ultra-léger et rapide idéal pour rediriger les requêtes de la console vers votre hôte local d",
+      "version": "0.4",
+      "category": "PS5 Dns",
+      "checksum": "fcfb7d47c3b295560ea1603dc015f7c4950353ef0faca16428bd425680ef1fc5",
+      "source": "https://github.com/drakmor/nanoDNS/releases"
+    },
+    {
+      "name": "Chukei Dns V0.9.0",
+      "filename": "Chukei_DNS_v0.9.0.elf",
+      "url": "https://nexgen999.github.io/evoX-CoreOS/payloads/ps5_dns/Chukei_DNS/0.9.0/Chukei_DNS_v0.9.0.elf",
+      "local_path": "payloads/ps5_dns/Chukei_DNS/0.9.0/Chukei_DNS_v0.9.0.elf",
+      "description": "Serveur DNS de redirection d",
+      "version": "0.9.0",
+      "category": "PS5 Dns",
+      "checksum": "d69081b4a68adcab517c699d8535b17830af41de635d891de4c516b43015610f",
+      "source": "https://github.com/Al-Azif/chukei-dns/releases"
+    }
+  ]
+}

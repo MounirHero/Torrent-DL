@@ -1,0 +1,32 @@
+/* Copyright (C) 2026 OnionHEN / LightningMods */
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef enum BootstrapLaunchResult {
+  BOOTSTRAP_LAUNCH_FULL = 0,
+  BOOTSTRAP_LAUNCH_USERLAND_ONLY = 1,
+} BootstrapLaunchResult;
+
+/**
+ * Launch the firmware-appropriate owned service chain. Negative values are
+ * failures; non-negative BootstrapLaunchResult values describe the active
+ * capability level.
+ */
+int bootstrap_launch_services(uint32_t firmware_version, bool kstuff_autoload);
+
+/**
+ * Consume the clean-boot Linux marker and launch the embedded MatrixLinux ELF
+ * before MatrixCore. Returns 0 when not armed, 1 after a successful handoff,
+ * and -1 when an armed request cannot be completed.
+ */
+int bootstrap_linux_boot_if_armed(uint32_t firmware_version);
+
+#ifdef __cplusplus
+}
+#endif

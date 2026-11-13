@@ -1,0 +1,21 @@
+<html><body style="background:#202124;color:#e8eaed;font-family:sans-serif;margin:20px"><p id="o">-</p>
+<video id="v" src="http://127.0.0.1:8099/prog.mp4" width="320" height="180" muted></video>
+<video id="m" width="320" height="180"></video>
+<script>
+const out = []; const v = document.getElementById('v');
+v.addEventListener('loadedmetadata', () => out.push('prog meta ' + v.videoWidth + 'x' + v.videoHeight + ' ' + v.duration.toFixed(1) + 's'));
+v.addEventListener('playing', () => out.push('prog playing'));
+v.play();
+const m = document.getElementById('m'); const ms = new MediaSource();
+out.push('isTypeSupported avc1 ' + MediaSource.isTypeSupported('video/mp4; codecs="avc1.64001f"') + ', vp9 ' + MediaSource.isTypeSupported('video/webm; codecs="vp9"') + ', bogus ' + MediaSource.isTypeSupported('video/xyz'));
+ms.addEventListener('sourceopen', async () => {
+  const vb = ms.addSourceBuffer('video/mp4; codecs="avc1.64000d"'), ab = ms.addSourceBuffer('audio/mp4; codecs="mp4a.40.2"');
+  const [vd, ad] = await Promise.all([fetch('http://127.0.0.1:8099/v_frag.mp4').then(r => r.arrayBuffer()), fetch('http://127.0.0.1:8099/a_frag.mp4').then(r => r.arrayBuffer())]);
+  vb.addEventListener('updateend', () => { ab.appendBuffer(ad); }, { once: true });
+  ab.addEventListener('updateend', () => { out.push('mse appended ' + vd.byteLength + '+' + ad.byteLength); ms.endOfStream(); m.play(); }, { once: true });
+  vb.appendBuffer(vd);
+});
+m.src = URL.createObjectURL(ms);
+m.addEventListener('loadedmetadata', () => out.push('mse meta ' + m.videoWidth + 'x' + m.videoHeight));
+setTimeout(() => { out.push('after 1.5 s: prog t=' + v.currentTime.toFixed(2) + ' mse t=' + m.currentTime.toFixed(2) + ' paused ' + v.paused + '/' + m.paused); document.getElementById('o').textContent = out.join(' | '); }, 1500);
+</script></body></html>

@@ -1,0 +1,35 @@
+<html><body style="background:#202124;color:#e8eaed;font-family:sans-serif;margin:20px"><p id="o">-</p><canvas id="c" width="480" height="270" style="border:1px solid #5f6368"></canvas>
+<script>
+const out = [];
+const gl = document.getElementById('c').getContext('webgl');
+out.push('ctx ' + !!gl + ' ' + (gl && gl.getParameter(gl.VERSION)) + ' | max tex ' + (gl && gl.getParameter(gl.MAX_TEXTURE_SIZE)) + ' | VAO ext ' + !!(gl && gl.getExtension('OES_vertex_array_object')));
+function sh(t, src) { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) out.push('shader error: ' + gl.getShaderInfoLog(s)); return s; }
+function prog(vs, fs) { const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) out.push('link: ' + gl.getProgramInfoLog(p)); return p; }
+const p1 = prog('attribute vec2 pos; attribute vec3 col; varying vec3 v; void main(){ v = col; gl_Position = vec4(pos, 0.0, 1.0); }',
+                'precision mediump float; varying vec3 v; uniform float k; void main(){ gl_FragColor = vec4(v * k, 1.0); }');
+const p2 = prog('attribute vec2 pos; varying vec2 uv; void main(){ uv = pos * 0.5 + 0.5; gl_Position = vec4(pos * 0.35 + vec2(0.55, 0.0), 0.0, 1.0); }',
+                'precision mediump float; varying vec2 uv; uniform sampler2D tex; void main(){ gl_FragColor = texture2D(tex, vec2(uv.x, 1.0 - uv.y)); }');
+gl.clearColor(0.1, 0.12, 0.2, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-0.9,-0.8, 1,0,0,  -0.1,-0.8, 0,1,0,  -0.5,0.8, 0,0,1]), gl.STATIC_DRAW);
+gl.useProgram(p1); const lp = gl.getAttribLocation(p1, 'pos'), lc = gl.getAttribLocation(p1, 'col');
+gl.enableVertexAttribArray(lp); gl.vertexAttribPointer(lp, 2, gl.FLOAT, false, 20, 0);
+gl.enableVertexAttribArray(lc); gl.vertexAttribPointer(lc, 3, gl.FLOAT, false, 20, 8);
+gl.uniform1f(gl.getUniformLocation(p1, 'k'), 1.0); gl.drawArrays(gl.TRIANGLES, 0, 3);
+gl.disableVertexAttribArray(lc);
+const img = new Image();
+img.onload = () => {
+  out.push('image loaded ' + img.naturalWidth + 'x' + img.naturalHeight);
+  const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const q = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, q); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+  gl.useProgram(p2); const l2 = gl.getAttribLocation(p2, 'pos'); gl.enableVertexAttribArray(l2); gl.vertexAttribPointer(l2, 2, gl.FLOAT, false, 0, 0);
+  gl.uniform1i(gl.getUniformLocation(p2, 'tex'), 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  out.push('gl error ' + gl.getError());
+  document.getElementById('o').textContent = out.join(' | ');
+};
+img.onerror = () => { out.push('image error'); document.getElementById('o').textContent = out.join(' | '); };
+img.src = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#fbbc04"/><circle cx="32" cy="32" r="20" fill="#ea4335"/><rect x="4" y="4" width="16" height="16" fill="#1a73e8"/></svg>');
+document.getElementById('o').textContent = out.join(' | ');
+</script></body></html>

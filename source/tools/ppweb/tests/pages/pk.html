@@ -1,0 +1,35 @@
+<html><body><script>const V = {"ecjwk": {"kty": "EC", "crv": "P-256", "x": "79LlhGSqbVxe8R4y2wP78U6U2SBYOfko5pYxajuOujI", "y": "AP6gGZfuZdAOWXznwXTcfI3YWwv5VWdLopeX-4vfXk8"}, "ecsig": [62, 120, 91, 143, 6, 142, 214, 61, 130, 43, 232, 93, 203, 117, 164, 25, 234, 148, 248, 106, 1, 72, 150, 29, 127, 82, 55, 171, 2, 3, 90, 79, 217, 25, 124, 94, 69, 132, 240, 217, 238, 161, 157, 112, 228, 10, 116, 75, 49, 189, 114, 135, 171, 38, 37, 174, 164, 36, 122, 51, 165, 136, 71, 89], "rsajwk": {"kty": "RSA", "n": "7ooZ1SFTNdw1LXvSHsNS11H68lXp_jlmI9ReEZye-kQRSbX0NihLx-Etr7TTN5TrE0yz5LFtUp3M23a4jekrZDVv0_QkC3eHVDK_5g6Kfcxs8om9kVLnvFwLTMo4Q3QL7idF-aiujKSTrk0_rV6Ov3Pn8fjhPr887vAybdSHoSUfGe72MCl9rIsNC_0BpAEkr3gCzy9oe43I3PBZLr9UPOfX7T5ByViCjFqVD367kg3xZtxI-W_Z5_g-s-EW9i4Q6uT79dna0PZeW4ku_vKxm8kEtafhfPgIqLmn1niqhspSF_wNSkW8lo-eCybTHxZy9iTYzO26nWg68te1C8oemw", "e": "AQAB"}, "rsasig": [39, 240, 148, 220, 44, 89, 222, 65, 74, 211, 115, 192, 189, 11, 11, 57, 41, 48, 244, 209, 191, 202, 210, 114, 216, 74, 104, 25, 22, 151, 170, 190, 36, 190, 35, 192, 244, 80, 157, 249, 255, 119, 243, 229, 38, 98, 1, 88, 40, 255, 219, 105, 17, 22, 206, 252, 15, 164, 45, 111, 108, 9, 253, 69, 7, 6, 163, 42, 72, 149, 127, 94, 10, 174, 249, 232, 125, 228, 73, 158, 9, 175, 31, 88, 69, 109, 182, 21, 89, 201, 19, 238, 150, 76, 62, 1, 178, 175, 237, 138, 151, 195, 23, 191, 141, 158, 196, 86, 93, 213, 68, 28, 197, 131, 138, 78, 175, 45, 206, 33, 18, 152, 83, 171, 164, 183, 18, 112, 18, 255, 231, 209, 121, 48, 26, 170, 33, 191, 182, 92, 151, 56, 86, 54, 243, 39, 108, 167, 160, 68, 83, 67, 138, 137, 128, 179, 171, 98, 241, 42, 133, 250, 59, 37, 127, 188, 122, 39, 21, 4, 70, 80, 78, 48, 94, 154, 196, 128, 140, 223, 41, 47, 167, 68, 19, 102, 217, 57, 139, 12, 32, 225, 237, 244, 36, 47, 183, 213, 105, 175, 198, 124, 184, 162, 242, 153, 24, 251, 0, 185, 193, 148, 239, 176, 161, 27, 181, 238, 44, 36, 235, 153, 119, 235, 14, 114, 202, 207, 137, 6, 141, 127, 167, 226, 115, 134, 108, 130, 229, 243, 116, 23, 116, 31, 42, 193, 91, 252, 194, 68, 247, 166, 154, 251, 137, 50]};
+const enc = (s) => new TextEncoder().encode(s);
+const S = crypto.subtle;
+(async () => {
+  const out = [];
+  try {
+    // python -> engine
+    const ek = await S.importKey('jwk', V.ecjwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify']);
+    out.push('python ECDSA verified: ' + await S.verify({ name: 'ECDSA', hash: 'SHA-256' }, ek, new Uint8Array(V.ecsig), enc('from python')));
+    const rk = await S.importKey('jwk', V.rsajwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, true, ['verify']);
+    out.push('python RSA verified: ' + await S.verify('RSASSA-PKCS1-v1_5', rk, new Uint8Array(V.rsasig), enc('from python')));
+    out.push('tampered: ' + await S.verify({ name: 'ECDSA', hash: 'SHA-256' }, ek, new Uint8Array(V.ecsig), enc('from pythoN')));
+    // engine keys
+    const ec = await S.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    const sig = await S.sign({ name: 'ECDSA', hash: 'SHA-256' }, ec.privateKey, enc('from ppweb'));
+    out.push('engine ECDSA sig bytes: ' + sig.byteLength + ', self-verify ' + await S.verify({ name: 'ECDSA', hash: 'SHA-256' }, ec.publicKey, sig, enc('from ppweb')));
+    const jwk = await S.exportKey('jwk', ec.publicKey);
+    console.log('PPVEC ' + JSON.stringify({ jwk, sig: Array.from(new Uint8Array(sig)) }));
+    const pss = await S.generateKey({ name: 'RSA-PSS', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+    const ps = await S.sign({ name: 'RSA-PSS', saltLength: 32 }, pss.privateKey, enc('pss'));
+    out.push('RSA-PSS: ' + await S.verify({ name: 'RSA-PSS', saltLength: 32 }, pss.publicKey, ps, enc('pss')) + ' (' + pss.publicKey.algorithm.modulusLength + ' bit)');
+    const oa = await S.generateKey({ name: 'RSA-OAEP', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['encrypt', 'decrypt']);
+    const ct = await S.encrypt({ name: 'RSA-OAEP' }, oa.publicKey, enc('segreto'));
+    out.push('RSA-OAEP: ' + new TextDecoder().decode(await S.decrypt({ name: 'RSA-OAEP' }, oa.privateKey, ct)));
+    const a = await S.generateKey({ name: 'ECDH', namedCurve: 'P-384' }, true, ['deriveBits']), b = await S.generateKey({ name: 'ECDH', namedCurve: 'P-384' }, true, ['deriveBits']);
+    const s1 = new Uint8Array(await S.deriveBits({ name: 'ECDH', public: b.publicKey }, a.privateKey, 384)), s2 = new Uint8Array(await S.deriveBits({ name: 'ECDH', public: a.publicKey }, b.privateKey, 384));
+    out.push('ECDH P-384 same secret: ' + (s1.join() === s2.join()) + ' (' + s1.length + ' bytes)');
+    const pj = await S.exportKey('jwk', oa.privateKey); const back = await S.importKey('jwk', pj, { name: 'RSA-OAEP', hash: 'SHA-256' }, true, ['decrypt']);
+    out.push('RSA private JWK round trip decrypts: ' + new TextDecoder().decode(await S.decrypt({ name: 'RSA-OAEP' }, back, ct)));
+    const raw = await S.exportKey('raw', ec.publicKey); const rk2 = await S.importKey('raw', raw, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify']);
+    out.push('EC raw point ' + raw.byteLength + ' bytes, re-imported verifies: ' + await S.verify({ name: 'ECDSA', hash: 'SHA-256' }, rk2, sig, enc('from ppweb')));
+  } catch (e) { out.push('ERROR ' + e + ' ' + e.stack); }
+  console.log(out.join(' || '));
+})();
+</script></body></html>

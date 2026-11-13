@@ -1,0 +1,78 @@
+# PS Play - experiment: turn librespot (Spotify Connect, Rust) into C sources with rustc_codegen_c ("rustic"),
+# so they can be compiled for the PS5 with the C toolchain PS Play already uses.
+# How to run: create a GitHub repository, put this file in .github/workflows/, open Actions > "librespot to C" > Run.
+# When it ends, download the artifact "librespot-c" and send the zip to the PS Play chat.
+# Run 2 (after the first test): TLS through rustls with built-in roots (no OpenSSL on the PS5), libmdns so the PS5 shows up in
+# the Spotify app; the archive keeps only the FreeBSD target's C sources and its Makefile.
+# Run 3: rustc_codegen_c always hides SSE/SSE2 from cfg(target_feature) (it cannot translate SIMD intrinsics to C), and
+# ring 0.17 asserts SSE2 at compile time on x86-64 (5 const asserts in src/cpu/intel.rs). The PS5 has SSE2 and ring picks
+# its accelerated routines at run time (C cpuid), so the asserts are removed in the fetched ring sources; the native
+# libraries made by build scripts are collected too.
+# Run 4: run 3 forced clang --target=x86_64-unknown-freebsd for ring's C, which then picked the runner's Linux headers and
+# failed (bits/libc-header-start.h); run 2 had built ring's C fine with the runner's default compiler - back to that.
+# Run 5: run 4 got through ring, rustls, tokio and librespot-protocol (259 crates), then rustc_codegen_c emitted invalid C
+# for num-bigint 0.4.6 ("_t1903 = 0.f0;" - a field read on a numeric constant, an optimiser-made aggregate constant) and
+# panicked. num-bigint is now built without optimisations (profile override); C files the backend rejects are collected.
+# Run 6: run 5 (opt-level 0) failed the same way; the rejected C file showed the real cause: core::arch::x86_64 intrinsics
+# _addcarry_u64/_subborrow_u64 used by num-bigint under cfg(use_addcarry). The cfg name is renamed in its build.rs so the
+# portable code is used; the opt-level override is gone.
+# Run 7: run 6 stopped in the fetch step - num-bigint 0.4.6 has no build.rs (the cfg is in its sources) and the glob made
+# sed fail. The sources that use the intrinsics are found with grep and their target_arch cfgs renamed; nullglob so a
+# missing file never stops the job.
+name: librespot to C
+on: workflow_dispatch
+jobs:
+  transpile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Rust (nightly, with the standard library sources)
+        run: |
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain nightly
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          "$HOME/.cargo/bin/rustup" component add rust-src
+      - name: rustic toolchain (rustc_codegen_c, prebuilt release)
+        run: |
+          mkdir -p rustic-sysroot
+          curl -L "https://github.com/rustic-compiler/rustc_codegen_c/releases/latest/download/rustic-toolchain-$(rustc --print=host-tuple)-gcc.tar.gz" | tar xz -C rustic-sysroot
+          rustup toolchain link rustic rustic-sysroot
+          rustup run rustic rustc --version
+      - name: librespot sources
+        run: git clone --depth 1 https://github.com/librespot-org/librespot
+      - name: Fetch the crates and drop ring's compile-time SSE2 asserts (the C backend hides SSE from cfg)
+        working-directory: librespot
+        run: |
+          cargo fetch --target x86_64-unknown-freebsd
+          shopt -s nullglob
+          for f in "$HOME"/.cargo/registry/src/*/ring-0.17.*/src/cpu/intel.rs; do
+            sed -i -E 's/assert!\(cfg!\(target_feature = "sse2?"\)( && cfg!\(target_feature = "sse2"\))?\)/()/g' "$f"
+            echo "patched $f:"; grep -nE 'target_feature = "sse' "$f" || echo "  no SSE assert left"
+          done
+          # num-bigint 0.4.6 picks the x86 intrinsics _addcarry_u64/_subborrow_u64 with cfg(target_arch = "x86_64"/"x86")
+          # in its sources (no build.rs any more); rustc_codegen_c turns them into invalid C ("_t = 0.f0;"). Rename the
+          # arch in those cfgs, only in the files that use the intrinsics: its portable code is then used.
+          shopt -s nullglob
+          for f in $(grep -rlE '_addcarry_|_subborrow_' "$HOME"/.cargo/registry/src/*/num-bigint-0.4.*/src 2>/dev/null); do
+            sed -i -E 's/target_arch = "x86_64"/target_arch = "x86_64_off"/g; s/target_arch = "x86"/target_arch = "x86_off"/g' "$f"
+            echo "patched $f:"; grep -n 'target_arch' "$f" | head -8
+          done
+      - name: Transpile to C (FreeBSD target - the PS5 libc is FreeBSD based; audio to a pipe, no ALSA/PulseAudio)
+        working-directory: librespot
+        continue-on-error: true   # linking for FreeBSD fails here on Linux; the C sources are what we need
+        run: |
+          RUSTC_BOOTSTRAP=1 rustup run rustic cargo build --release -Z build-std \
+            --target x86_64-unknown-freebsd --no-default-features \
+            --features "rustls-tls-webpki-roots with-libmdns" 2>&1 | tee ../build.log
+      - name: Collect the C sources, the Makefile and the log
+        run: |
+          mkdir -p out
+          cp build.log out/ || true
+          cd librespot/target/x86_64-unknown-freebsd/release && tar czf ../../../../out/librespot-c-sources.tar.gz Makefile csources || true
+          find build -path '*/out/*' \( -name '*.a' -o -name '*.o' \) -print0 | tar --null -T - -czf ../../../../out/native-libs.tar.gz || true
+          grep -oE 'C compiler failed for [^:]+[.]c' ../../../../build.log | sed 's/^C compiler failed for //' | sort -u > ../../../../failed.txt || true
+          [ -s ../../../../failed.txt ] && tar czf ../../../../out/failed-c.tar.gz -T ../../../../failed.txt || true
+          ls -la ../../../../out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: librespot-c
+          path: out/

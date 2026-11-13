@@ -1,0 +1,11 @@
+<!DOCTYPE html><html><body style="margin:0;background:#000"><canvas id="c" width="800" height="450"></canvas>
+<script type="module">
+import * as THREE from './three.module.js';
+import { build } from './scene.mjs';
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, preserveDrawingBuffer: true });
+const { scene, camera } = build(THREE, renderer, 800, 450);
+renderer.render(scene, camera);
+const img = document.createElement('img'); img.src = canvas.toDataURL(); img.style.cssText = 'position:absolute;left:0;top:0'; document.body.appendChild(img); canvas.style.visibility = 'hidden';
+document.title = 'done ' + renderer.getContext().getParameter(renderer.getContext().VERSION);
+</script></body></html>

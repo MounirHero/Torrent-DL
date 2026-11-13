@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html><head><style>
+body { font: 16px 'DejaVu Serif'; margin: 8px; }
+.rel { position: relative; width: 600px; height: 200px; border: 2px solid; padding: 10px; margin-bottom: 10px; }
+.abs { position: absolute; border: 1px solid; }
+.tl { top: 10px; left: 20px; } .br { bottom: 5px; right: 15px; width: 100px; height: 30px; }
+.stretch { left: 50px; right: 50px; top: 60px; } .center { width: 200px; height: 40px; top: 0; bottom: 0; left: 0; right: 0; margin: auto; }
+.pct { left: 10%; top: 50%; width: 25%; } .stat { } .vstretch { top: 20px; bottom: 20px; left: 400px; width: 30px; }
+.fixed { position: fixed; top: 5px; right: 5px; width: 50px; height: 20px; }
+.fl { float: left; width: 120px; height: 60px; border: 1px solid; margin: 0 10px 5px 0; }
+.fr { float: right; width: 80px; height: 90px; border: 1px solid; }
+.clr { clear: both; }
+.box { width: 500px; border: 1px solid; margin-bottom: 10px; }
+.bfc { overflow: hidden; border: 1px solid; }
+.contain { overflow: hidden; border: 1px solid; width: 500px; margin-bottom: 10px; }
+.inl { position: relative; }
+.flexc { display: flex; position: relative; height: 60px; width: 400px; border: 1px solid; margin-bottom: 10px; }
+</style></head><body>
+<div id="r1" class="rel">static text
+  <div id="a1" class="abs tl">top left</div><div id="a2" class="abs br">bottom right</div>
+  <div id="a3" class="abs stretch">stretched between left and right</div><div id="a4" class="abs center">centered</div>
+  <div id="a5" class="abs pct">percent</div><div id="a6" class="abs vstretch"></div>
+  <div id="a7" class="abs stat">static position</div>
+  <div id="n1" class="abs" style="top: 100px; left: 300px; width: 200px; height: 80px;"><div id="n2" class="abs" style="bottom: 0; right: 0;">nested</div></div>
+</div>
+<div id="fx" class="fixed">fixed</div>
+<div id="b1" class="box"><div id="f1" class="fl">left float</div><div id="f2" class="fr">right float</div>Text flowing next to the floats, long enough to wrap around both of them and continue below the left float once it ends, then reaching the full width of the container again at the end of the paragraph.</div>
+<div id="b2" class="box"><div id="f3" class="fl"></div><div id="f4" class="fl"></div><div id="f5" class="fl"></div><div id="f6" class="fl"></div><p id="p2">after four left floats</p></div>
+<div id="b3" class="box"><div id="f7" class="fl"></div><div id="c1" class="clr">cleared block</div></div>
+<div id="b4" class="box"><div id="f8" class="fl"></div><div id="bf" class="bfc">a BFC beside the float takes the remaining width</div></div>
+<div id="b5" class="contain"><div id="f9" class="fl"></div><div id="f10" class="fr"></div></div>
+<p id="pi">inline <span id="si" class="inl">relative span <span id="sa" class="abs" style="top: 20px; left: 0">abs in inline</span></span> end</p>
+<div id="fc" class="flexc"><div id="fca">item</div><div id="fcb" class="abs" style="right: 0; bottom: 0">abs child</div></div>
+</body></html>

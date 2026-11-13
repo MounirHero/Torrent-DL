@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html><head><style>
+body { font: 16px 'DejaVu Serif'; margin: 8px; }
+table { margin-bottom: 8px; } td, th { border: 1px solid; }
+.w500 { width: 500px; } .pct { width: 50%; } .fx { table-layout: fixed; width: 400px; }
+.sp { border-spacing: 6px 3px; } .center { margin: 0 auto 8px; }
+.col { border-collapse: collapse; } .col td { border: 3px solid; padding: 4px; }
+.top { vertical-align: top; } .bot { vertical-align: bottom; } .tall { height: 60px; }
+</style></head><body>
+<table id="t1"><tr><td id="t1a">a</td><td id="t1b">bb</td></tr><tr><td id="t1c">ccc</td><td id="t1d">d</td></tr></table>
+<table id="t2" class="w500"><tr><td id="t2a">short</td><td id="t2b">a much longer cell content</td><td id="t2c">x</td></tr></table>
+<table id="t3"><tr><td id="t3a">a long cell with many words that will need to wrap when the table is narrow enough at some point in the layout because it is really long text that keeps going beyond the width of the page for sure</td><td id="t3b">b</td></tr></table>
+<table id="t4" class="w500"><tr><td id="t4a" style="width:100px">fixed 100</td><td id="t4b">auto</td><td id="t4c" style="width:30%">30%</td></tr></table>
+<table id="t5" class="sp"><caption id="t5cap">Caption on top</caption><tr><td id="t5a" colspan="2">spanning two columns with text</td><td id="t5b" rowspan="2">rows</td></tr><tr><td id="t5c">c</td><td id="t5d">d</td></tr></table>
+<table id="t6" class="w500"><tfoot><tr><td id="t6f">footer</td></tr></tfoot><thead><tr><th id="t6h">header</th></tr></thead><tbody id="t6b"><tr id="t6r"><td id="t6d">body</td></tr></tbody></table>
+<table id="t7" class="w500 tall"><tr><td id="t7a" class="top">top</td><td id="t7b">middle</td><td id="t7c" class="bot">bottom</td><td id="t7d">two<br>lines</td></tr></table>
+<table id="t8" class="w500 center"><tr><td id="t8a">centered table</td></tr></table>
+<table id="t9" class="fx"><tr><td id="t9a" style="width:50px">50</td><td id="t9b">rest</td><td id="t9c">rest</td></tr><tr><td id="t9d">a</td><td id="t9e">b</td><td id="t9f">c</td></tr></table>
+<table id="t10" class="pct"><colgroup><col style="width:80px"><col></colgroup><tr><td id="t10a">col 80</td><td id="t10b">rest</td></tr></table>
+<table id="t11"><tr><td id="t11a"><table id="t11n"><tr><td id="t11x">nested</td></tr></table></td><td id="t11b">outer</td></tr></table>
+<table id="t12" class="col w500"><tr><td id="t12a">collapsed</td><td id="t12b">borders</td></tr><tr><td id="t12c">c</td><td id="t12d">d</td></tr></table>
+<table id="t13" class="sp"><caption id="t13cap" style="caption-side:bottom">bottom caption</caption><tr><th id="t13h">head</th><td id="t13a">a</td></tr></table>
+</body></html>

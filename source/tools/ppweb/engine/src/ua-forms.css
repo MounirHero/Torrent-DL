@@ -1,0 +1,18 @@
+/* ppengine - form control defaults. The HTML standard leaves widget appearance to the browser; these follow
+   Chromium's html.css defaults (the look most users know). */
+input, textarea, select, button { margin: 0em; font: 13.333333px sans-serif; letter-spacing: normal; word-spacing: normal; line-height: normal;
+  text-transform: none; text-indent: 0; text-shadow: none; display: inline-block; text-align: start; }
+input { background-color: field; color: fieldtext; padding: 1px 2px; border: 2px inset light-dark(rgb(118, 118, 118), rgb(133, 133, 133)); cursor: text; }
+input[type=checkbox i], input[type=radio i] { margin: 3px 3px 3px 4px; padding: initial; border: initial; box-sizing: border-box; cursor: default; background-color: initial; }
+input[type=range i] { margin: 2px; padding: initial; border: initial; cursor: default; color: light-dark(#9d9d9d, #fff); }
+input[type=color i] { width: 50px; height: 27px; padding: 1px 2px; border: 1px solid light-dark(#767676, #858585); background-color: buttonface; cursor: default; }
+input[type=file i] { padding: initial; border: initial; background-color: transparent; cursor: default; }
+button, input[type=button i], input[type=submit i], input[type=reset i], input[type=image i] {
+  padding: 1px 6px; border: 2px outset buttonborder; background-color: buttonface; color: buttontext; text-align: center; cursor: default; box-sizing: border-box; align-items: flex-start; }
+input[type=image i] { padding: initial; border: initial; background-color: initial; cursor: pointer; }
+textarea { background-color: field; color: fieldtext; border: 1px solid light-dark(#767676, #858585); padding: 2px; resize: auto; white-space: pre-wrap; overflow-wrap: break-word; font-family: monospace; cursor: text; }
+select { background-color: field; color: fieldtext; border: 1px solid light-dark(#767676, #858585); border-radius: 0; box-sizing: border-box; cursor: default; }
+input::placeholder, textarea::placeholder { color: darkgray; }
+
+/* browsers center table header cells (Chromium / WebKit: th { text-align: -internal-center }) */
+th { text-align: center; }

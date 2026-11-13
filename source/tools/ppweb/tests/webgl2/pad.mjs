@@ -1,0 +1,11 @@
+const ev = [];
+globalThis.Event = class { constructor(t) { this.type = t; } };
+globalThis.dispatchEvent = (e) => { ev.push(e.type + ':' + (e.gamepad ? e.gamepad.id.slice(0, 9) : '')); return true; };
+let state = null;
+globalThis.__N.gamepads = () => state ? [state] : [];
+print('no pad:', navigator.getGamepads().filter(Boolean).length);
+state = { buttons: [1, 0, 0, 0, 0, 0, 0.5, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0], axes: [-0.8, 0.1, 0, 0] };
+const p = navigator.getGamepads()[0];
+print('pad:', p.mapping, '| cross pressed', p.buttons[0].pressed, '| L2', p.buttons[6].value, '| dpad left', p.buttons[14].pressed, '| left stick x', p.axes[0], '| buttons', p.buttons.length, 'axes', p.axes.length);
+state = null; navigator.getGamepads();
+print('events:', ev.join(' '));
