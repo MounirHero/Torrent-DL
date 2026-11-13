@@ -1,0 +1,144 @@
+# Torrent & DL
+
+Direct downloads and torrents for the PS5, in their own app. Downloads keep going in the background, and you can add links, magnets and `.torrent` files from your phone or PC.
+
+| | |
+|---|---|
+| Title ID | `PTDL00000` |
+| Version | 1.0 beta |
+| Files | links go to `/data/download`, torrents and magnets to `/data/torrent` |
+| Web panel | `http://<PS5 address>:7777`, protected by a 4-digit PIN |
+
+> **Beta.** This first build has not been tested on a console yet. Expect rough edges and please report what you find.
+
+## Features
+
+- **Direct links**: HTTP and HTTPS downloads, including file-host pages the engine can resolve.
+- **Torrents and magnet links**, with up to 3 torrents active at once.
+- **Background downloads**: the work is done by `ptdld`, the app's own background service. Close the app and the downloads continue; open it again and you find them where they are.
+- **Web panel for phone and PC**: scan the QR code on the PS5, then paste a link or a magnet, drop `.torrent` files, follow the queue live, pause, resume, remove and change the settings.
+- **Search** in your own **Prowlarr** or **Jackett**, from the PS5 and from the web panel.
+- **Settings**: simultaneous downloads (1 to 5, default 3), active torrents at once (1 to 3), total speed limit.
+
+## Requirements
+
+- A jailbroken PS5 with an **ELF loader listening on port 9021**. The app uses it once, at its first start, to launch the background service.
+- A way to install `.ffpkg` images, for example **ShadowMountPlus**, which mounts the images it finds in `/data/homebrew`.
+
+## Installation
+
+1. Download `PTDL00000.ffpkg` from the [Releases](../../releases) page.
+2. Copy it to **`/data/homebrew/`** on the PS5, for example over FTP.
+3. ShadowMountPlus mounts it and **Torrent & DL** appears on the Home screen.
+
+The `PTDL00000` folder in this repository is the same app as a folder, except for `sce_module/libc.prx`, which is not stored here. It is inside the release image, and `PTDL00000/sce_module/README.txt` explains where to get it.
+
+## First start
+
+1. Open **Torrent & DL**. If the background service is not running, the app starts it through the ELF loader. This takes a few seconds.
+2. The queue screen shows a **QR code**, the panel address (`<PS5 address>:7777`) and a **4-digit PIN**.
+3. Scan the QR code with your phone. The panel opens already unlocked: the link carries the PIN and the browser remembers it.
+
+On a PC, open `http://<PS5 address>:7777` and type the PIN.
+
+## Controls
+
+The left stick and the D-pad move the selection everywhere.
+
+| Screen | Button | Action |
+|---|---|---|
+| Everywhere | L1 / R1 | Change tab or filter |
+| | ○ | Back / close |
+| | Touchpad | Show the QR code full screen, with address and PIN |
+| Queue | ✕ | Open the details |
+| | △ | Pause or resume the selected download |
+| | □ | Search |
+| | OPTIONS | Options menu |
+| | R2 | Pause or resume everything |
+| Details | △ | Pause or resume |
+| Search | ✕ | Download now |
+| | △ | Later: added to the queue, paused |
+| | □ | New search (on-screen keyboard) |
+| | L1 / R1 | All, torrents, direct links |
+| Options menu | ✕ | Choose |
+| | ← / → | Change a value |
+| Full-screen QR | △ | New PIN: other devices must type it again |
+
+The **queue** has four tabs: Downloads, Torrents, Completed and Settings.
+
+The **OPTIONS** menu has two parts. For the selected download: pause or resume, retry, remove from the list (the file stays), delete with the file. For all downloads: simultaneous downloads, active torrents at once, total speed limit, pause or resume everything.
+
+## Web panel
+
+Open `http://<PS5 address>:7777` on any device on the same network.
+
+- **Download**: paste a link or a magnet and press Download. Magnets go to `/data/torrent`, everything else to `/data/download`.
+- **.torrent files**: tap the drop area or drag the files onto it.
+- **Search**: type some words and press Search, then Send to PS5 on a result.
+- **On the PS5 now**: the live queue, with pause, resume and remove, and Clear finished.
+- **Settings**: simultaneous downloads, active torrents, speed limit, and your Prowlarr and Jackett.
+
+## Search with Prowlarr or Jackett
+
+Torrent & DL searches the indexers **you** run: it has no search sources of its own.
+
+1. Open the web panel, then **Settings**.
+2. Fill in the address and the API key of your Prowlarr (for example `http://192.168.1.10:9696`) or Jackett (for example `http://192.168.1.10:9117`), or both. Press **Save**.
+3. Search from the PS5 (□) or from the panel. Results are sorted by seeds.
+
+The API keys stay on the PS5, in `/data/ptdl/ptdld/settings.txt`. The panel only shows whether a key is saved.
+
+## Folders and files
+
+| Path | What it holds |
+|---|---|
+| `/data/download` | Finished and partial direct downloads |
+| `/data/torrent` | Torrent and magnet downloads |
+| `/data/ptdl/ptdld` | The service: queue, `settings.txt`, `pin.txt`, `ptdld.log`, `incoming/` (uploaded `.torrent` files), `bt/` (torrent engine state) |
+| `/data/ptdl` | The app's own data |
+
+Torrent & DL shares a few read-only things with **PS Play**: the certificate bundle, the Real-Debrid and TorBox keys, the download time window and the engine log in `/data/ps_play`. Its queue, settings, PIN, log and torrent state are its own, so the two apps never touch each other's downloads.
+
+## Ports
+
+| Port | Used for |
+|---|---|
+| 7777 | Web panel (local network) |
+| 7778 | The app talking to the service (console only) |
+| 9021 | ELF loader, used once to start the service |
+
+None of them clash with PS Play (2124 web panel, 2126 download service).
+
+## Troubleshooting
+
+- **"The download service is not running"**: the ELF loader on port 9021 is not running. Start it, then reopen the app.
+- **The panel does not open**: the phone or PC must be on the same network as the PS5. Check the address on the QR card.
+- **"Wrong PIN"**: press the touchpad on the PS5 to see the current PIN. △ there makes a new one.
+- **The search asks for Prowlarr or Jackett**: set them in the web panel, under Settings.
+- **Logs**: `/data/ptdl/ptdld/ptdld.log`.
+
+## Known limitations of this beta
+
+- At most 3 torrents at once (the engine has 3 slots).
+- No scheduled downloads and no choice of single files inside a torrent yet.
+- Prowlarr and Jackett can be set only from the web panel.
+- The app shares its executable with PS Play, so it is larger than it needs to be (about 230 MB installed).
+
+## Building
+
+Torrent & DL is built from the PS Play source tree: the same executable picks Torrent & DL when its `param.json` says `PTDL00000`.
+
+1. `make app` builds the executable.
+2. `tools/ptdld/build.sh` builds the background service. It is needed only when the service changes, and `make app` must run again afterwards.
+3. `tools/package_ptdl.sh` produces the `PTDL00000` folder, the zip and the `.ffpkg` image.
+
+## Credits and licences
+
+- **InsideMatrixDEV**: Torrent & DL and PS Play.
+- **ps5-homebrew-ui** by BlackBearReloaded (GPL-3.0-or-later): the UI kit the app is built on.
+- **libtransmission 3.00** (GPL-2.0 or GPL-3.0, some files MIT/BSD): the torrent engine.
+- **curl** (curl licence), **Mbed TLS** (Apache-2.0), **libevent** (BSD-3-Clause), **libpsl** (MIT), **zstd** (BSD), **zlib** (zlib licence).
+
+Torrent & DL is released under the **GPL-3.0-or-later**.
+
+Torrent & DL is not affiliated with or endorsed by Sony Interactive Entertainment. Download only content you have the right to download.

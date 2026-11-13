@@ -1,0 +1,2 @@
+PTDL00000/eboot.bin filter=lfs diff=lfs merge=lfs -text
+PTDL00000/assets.pak filter=lfs diff=lfs merge=lfs -text
