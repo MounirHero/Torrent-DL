@@ -11,6 +11,20 @@ Direct downloads and torrents for the PS5, in their own app. Downloads keep goin
 
 > **Beta.** This first build has not been tested on a console yet. Expect rough edges and please report what you find.
 
+## Screenshots
+
+The app's own on-screen interface, drawn by its OpenGL UI kit (the same UI code the console runs, rendered off-screen).
+
+| Downloads | Settings |
+|---|---|
+| ![Downloads](screenshots/01-downloads.png) | ![Settings](screenshots/04-settings.png) |
+| **Search (on-screen keyboard)** | **Add from phone or PC (QR)** |
+| ![Search](screenshots/05-search.png) | ![QR panel](screenshots/06-qr-panel.png) |
+| **Options** | **Torrents tab** |
+| ![Options](screenshots/07-options.png) | ![Torrents](screenshots/02-torrents.png) |
+
+All screenshots are in [`screenshots/`](screenshots).
+
 ## Features
 
 - **Direct links**: HTTP and HTTPS downloads, including file-host pages the engine can resolve.
@@ -122,7 +136,7 @@ None of them clash with PS Play (2124 web panel, 2126 download service).
 - At most 3 torrents at once (the engine has 3 slots).
 - No scheduled downloads and no choice of single files inside a torrent yet.
 - Prowlarr and Jackett can be set only from the web panel.
-- The app shares its executable with PS Play, so it is larger than it needs to be (about 230 MB installed).
+- The on-screen look and controller feel have only been checked in off-screen renders (the screenshots above), not yet on a real console.
 
 ## Source code and building
 
