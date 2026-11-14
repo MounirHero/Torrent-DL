@@ -42,6 +42,9 @@ button.small{padding:6px 12px;font-size:13px}
 .set input{background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:10px;color:var(--txt);padding:8px 10px;width:100%}
 .steps button{min-width:38px;padding:6px 0}
 .steps button.on{background:var(--acc);color:var(--accdk)}
+button.on{background:var(--acc);color:var(--accdk)}
+#srclist .item{margin-bottom:6px}
+#srclist .item .t{white-space:normal}
 #pinbox{position:fixed;inset:0;background:rgba(3,14,10,.92);display:none;align-items:center;justify-content:center;padding:20px}
 #pinbox .card{max-width:360px;width:100%;text-align:center}
 #pin{font-size:32px;letter-spacing:12px;text-align:center;width:100%;background:rgba(255,255,255,.08);border:2px solid var(--acc);border-radius:14px;color:var(--txt);padding:10px;margin:12px 0}
@@ -68,7 +71,7 @@ button.small{padding:6px 12px;font-size:13px}
         <div class="muted" style="margin-top:8px">Torrents and magnets go to /data/torrent, everything else to /data/download.</div>
       </div>
       <div class="sec"><span id="restitle">Search</span><span id="ressrc"></span></div>
-      <div id="results" class="muted">Search your Prowlarr and Jackett: type something and press Search.</div>
+      <div id="results" class="muted">Type something and press Search. Results come from every source you have switched on below.</div>
     </div>
     <div>
       <div class="card">
@@ -88,6 +91,18 @@ button.small{padding:6px 12px;font-size:13px}
           <span>Jackett API key</span><input id="jackett_key" placeholder="unchanged">
         </div>
         <div class="row"><button class="pri small" id="save">Save</button></div>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <div class="sec" style="margin-top:0"><span>Search sources</span><span class="muted">tap to switch on/off</span></div>
+        <div id="srclist" class="muted">Loading...</div>
+        <div class="sec" style="margin-top:14px"><span>Add a source</span></div>
+        <div class="set">
+          <span>Name</span><input id="c_name" placeholder="My tracker" autocomplete="off">
+          <span>URL</span><input id="c_url" placeholder="http://host:9117  or  https://api/?q={q}" autocomplete="off">
+          <span>API key (optional)</span><input id="c_key" placeholder="" autocomplete="off">
+        </div>
+        <div class="muted" style="margin:6px 2px 0;font-size:12px">A Jackett/Prowlarr-style address, or a full URL using {q} for the search text and {key} for the key.</div>
+        <div class="row"><button class="small" id="addsrc">Add source</button></div>
       </div>
     </div>
   </div>
@@ -135,8 +150,27 @@ async function refresh() {
       $('#prowlarr_key').placeholder = cfg.prowlarr_key ? 'saved - unchanged' : 'API key';
       $('#jackett_key').placeholder = cfg.jackett_key ? 'saved - unchanged' : 'API key';
     }
+    renderSources(s.sources);
   } catch (e) { if (e.message !== 'pin') $('#conn').textContent = 'offline'; }
 }
+function srcRow(label, on, toggle, del) {
+  return `<div class="item"><div class="b"><div class="t">${esc(label)}</div></div>
+    <button class="small ${on ? 'on' : ''}" onclick="${toggle}">${on ? 'On' : 'Off'}</button>
+    ${del ? `<button class="small" onclick="${del}">&#10005;</button>` : ''}</div>`;
+}
+function renderSources(src) {
+  if (!src) return;
+  const builtin = [['src_tcsv', 'Torrents-CSV', src.tcsv], ['src_tpb', 'The Pirate Bay', src.tpb], ['src_yts', 'YTS', src.yts],
+                   ['src_eztv', 'EZTV', src.eztv], ['src_nyaa', 'NYAA', src.nyaa],
+                   ['prowlarr_on', 'Prowlarr', src.prowlarr_on], ['jackett_on', 'Jackett', src.jackett_on]];
+  let h = builtin.map(([k, n, on]) => srcRow(n, on, `toggleBuiltin('${k}',${on ? 0 : 1})`, null)).join('');
+  h += (src.custom || []).map(c => srcRow(c.name + (c.key ? ' · key set' : ''), c.on,
+        `toggleCustom(${JSON.stringify(c.name)})`, `delCustom(${JSON.stringify(c.name)})`)).join('');
+  $('#srclist').innerHTML = h;
+}
+async function toggleBuiltin(key, on) { await api('/api/settings', form({[key]: on})); refresh(); }
+async function toggleCustom(name) { await api('/api/sources', form({action: 'toggle', name})); refresh(); }
+async function delCustom(name) { await api('/api/sources', form({action: 'del', name})); refresh(); }
 async function cmd(verb, id) { await api('/api/cmd', form({verb, id})); refresh(); }
 async function add(url, label) {
   const r = await api('/api/add', form({url, label: label || ''}));
@@ -145,7 +179,6 @@ async function add(url, label) {
 async function search(q) {
   $('#restitle').textContent = 'Search \u00b7 "' + q + '"'; $('#results').innerHTML = '<div class="muted">Searching...</div>';
   const r = await api('/api/search?q=' + encodeURIComponent(q));
-  if (!r.configured) { $('#results').innerHTML = '<div class="muted">Add your Prowlarr or Jackett address and API key in Settings to search torrents.</div>'; return; }
   $('#ressrc').textContent = r.results.length + ' results';
   $('#results').innerHTML = r.results.length ? r.results.map((h, k) => `<div class="item"><div class="k">${h.link.startsWith('magnet:') ? 'U' : '&#8681;'}</div><div class="b"><div class="t">${esc(h.title)}</div>
     <div class="s">${size(h.size)} \u00b7 <span class="seeds">${h.seeds}</span> / ${h.peers} \u00b7 ${esc(h.source)}</div></div>
@@ -162,6 +195,13 @@ $('#save').onclick = async () => {
   if ($('#prowlarr_key').value) o.prowlarr_key = $('#prowlarr_key').value.trim();
   if ($('#jackett_key').value) o.jackett_key = $('#jackett_key').value.trim();
   await api('/api/settings', form(o)); $('#prowlarr_key').value = ''; $('#jackett_key').value = ''; toast('Saved'); refresh();
+};
+$('#addsrc').onclick = async () => {
+  const name = $('#c_name').value.trim(), url = $('#c_url').value.trim(), key = $('#c_key').value.trim();
+  if (!name || !url) { toast('Name and URL are needed'); return; }
+  const r = await api('/api/sources', form({action: 'add', name, url, key}));
+  if (r.ok) { $('#c_name').value = ''; $('#c_url').value = ''; $('#c_key').value = ''; toast('Source added'); refresh(); }
+  else toast('Could not add (12 custom max)');
 };
 async function upload(files) {
   for (const f of files) {

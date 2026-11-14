@@ -7,11 +7,14 @@
  *   POST /api/add          url=<link or magnet>       magnets -> /data/torrent, the rest -> /data/download
  *   POST /api/torrent      body = a .torrent file (X-Filename header)
  *   POST /api/cmd          verb=pause|resume|cancel|remove|clear&id=<n or t<slot>>
- *   POST /api/settings     max_dl, max_tr, cap (kB/s, 0 = none), prowlarr, prowlarr_key, jackett, jackett_key
- *   GET  /api/search       q=<text>   (your Prowlarr and Jackett)
- * The app uses the control port (7778) for the same things: PIN, NEWPIN, SETTINGS, SET, SEARCH, ADD2, ADD2P. */
+ *   POST /api/settings     max_dl, max_tr, cap (kB/s, 0 = none), prowlarr[_key], jackett[_key], src_* on/off, prowlarr_on, jackett_on
+ *   POST /api/sources      action=add|del|toggle with name,url,key,on  (manage custom Torznab sources)
+ *   GET  /api/search       q=<text>   (every enabled source: the integrated free ones + any Torznab you add)
+ * The app uses the control port (7778) for the same things: PIN, NEWPIN, SETTINGS, SET, SRCLIST, SRCADD, SRCDEL,
+ * SRCTOGGLE, SEARCH, ADD2, ADD2P. Search ships with Torrents-CSV, The Pirate Bay, YTS, EZTV and NYAA built in. */
 #include "pp_dl_engine.h"
 #include "pp_bt_download.h"
+#include "ptdld_sources.h"
 #include <arpa/inet.h>
 #include <curl/curl.h>
 #include <errno.h>
@@ -42,8 +45,12 @@ extern const unsigned char g_ptdl_html[];
 extern const unsigned long g_ptdl_html_len;
 
 /* ------------------------------------------------------------------ settings and PIN */
-typedef struct { int max_dl, max_tr, cap; char prowlarr[256], prowlarr_key[96], jackett[256], jackett_key[96]; } ptdl_cfg;
-static ptdl_cfg g_cfg = {3, 3, 0, "", "", "", ""};
+/* Search uses the integrated free providers (Torrents-CSV, The Pirate Bay, YTS, EZTV, NYAA)
+ * out of the box; Prowlarr, Jackett and any user-added Torznab sources are optional extras.
+ * Each source carries an on/off flag so it can be enabled or disabled from the panel or the app. */
+typedef struct { int max_dl, max_tr, cap; ptdl_srccfg src; } ptdl_cfg;
+static ptdl_cfg g_cfg = {.max_dl = 3, .max_tr = 3, .cap = 0,
+                         .src = {.tcsv = 1, .tpb = 1, .yts = 1, .eztv = 1, .nyaa = 1, .prowlarr_on = 1, .jackett_on = 1}};
 static char g_pin[8] = "";
 static pthread_mutex_t g_mx = PTHREAD_MUTEX_INITIALIZER;
 
@@ -51,8 +58,13 @@ static void cfg_save(void)
 {
     FILE *f = fopen(PPDL_DIR "/settings.txt", "wb");
     if (!f) return;
+    const ptdl_srccfg *s = &g_cfg.src;
     fprintf(f, "max_dl=%d\nmax_tr=%d\ncap=%d\nprowlarr=%s\nprowlarr_key=%s\njackett=%s\njackett_key=%s\n", g_cfg.max_dl, g_cfg.max_tr,
-            g_cfg.cap, g_cfg.prowlarr, g_cfg.prowlarr_key, g_cfg.jackett, g_cfg.jackett_key);
+            g_cfg.cap, s->prowlarr, s->prowlarr_key, s->jackett, s->jackett_key);
+    fprintf(f, "src_tcsv=%d\nsrc_tpb=%d\nsrc_yts=%d\nsrc_eztv=%d\nsrc_nyaa=%d\nprowlarr_on=%d\njackett_on=%d\n",
+            s->tcsv, s->tpb, s->yts, s->eztv, s->nyaa, s->prowlarr_on, s->jackett_on);
+    for (int i = 0; i < s->custom_n && i < PTDL_CUSTOM_MAX; ++i)   /* one line per custom source: name|url|key|on */
+        fprintf(f, "custom=%s|%s|%s|%d\n", s->custom[i].name, s->custom[i].url, s->custom[i].key, s->custom[i].on);
     fclose(f);
 }
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
@@ -61,15 +73,50 @@ static void cfg_apply(void)
     pp_dl_set_max_active(g_cfg.max_dl);
     pp_dl_set_speed_cap(g_cfg.cap);
 }
+/* append a custom source from a "name|url|key|on" record (used by load and by the add endpoint) */
+static int custom_add(const char *name, const char *url, const char *key, int on)
+{
+    ptdl_srccfg *s = &g_cfg.src;
+    if (!url || !*url) return -1;
+    for (int i = 0; i < s->custom_n; ++i)             /* same name updates the existing one */
+        if (!strcasecmp(s->custom[i].name, name ? name : ""))
+        {
+            snprintf(s->custom[i].url, sizeof s->custom[i].url, "%s", url);
+            snprintf(s->custom[i].key, sizeof s->custom[i].key, "%s", key ? key : "");
+            s->custom[i].on = on;
+            return i;
+        }
+    if (s->custom_n >= PTDL_CUSTOM_MAX) return -1;
+    ptdl_custom *c = &s->custom[s->custom_n];
+    snprintf(c->name, sizeof c->name, "%s", name && *name ? name : "Custom");
+    snprintf(c->url, sizeof c->url, "%s", url);
+    snprintf(c->key, sizeof c->key, "%s", key ? key : "");
+    c->on = on;
+    return s->custom_n++;
+}
 static void cfg_set(const char *k, const char *v)
 {
+    ptdl_srccfg *s = &g_cfg.src;
     if (!strcmp(k, "max_dl")) g_cfg.max_dl = clampi(atoi(v), 1, 5);
     else if (!strcmp(k, "max_tr")) g_cfg.max_tr = clampi(atoi(v), 1, 3);   /* the torrent engine has 3 slots */
     else if (!strcmp(k, "cap")) g_cfg.cap = clampi(atoi(v), 0, 1000000);
-    else if (!strcmp(k, "prowlarr")) snprintf(g_cfg.prowlarr, sizeof g_cfg.prowlarr, "%s", v);
-    else if (!strcmp(k, "prowlarr_key")) snprintf(g_cfg.prowlarr_key, sizeof g_cfg.prowlarr_key, "%s", v);
-    else if (!strcmp(k, "jackett")) snprintf(g_cfg.jackett, sizeof g_cfg.jackett, "%s", v);
-    else if (!strcmp(k, "jackett_key")) snprintf(g_cfg.jackett_key, sizeof g_cfg.jackett_key, "%s", v);
+    else if (!strcmp(k, "prowlarr")) snprintf(s->prowlarr, sizeof s->prowlarr, "%s", v);
+    else if (!strcmp(k, "prowlarr_key")) snprintf(s->prowlarr_key, sizeof s->prowlarr_key, "%s", v);
+    else if (!strcmp(k, "jackett")) snprintf(s->jackett, sizeof s->jackett, "%s", v);
+    else if (!strcmp(k, "jackett_key")) snprintf(s->jackett_key, sizeof s->jackett_key, "%s", v);
+    else if (!strcmp(k, "src_tcsv")) s->tcsv = atoi(v) != 0;
+    else if (!strcmp(k, "src_tpb")) s->tpb = atoi(v) != 0;
+    else if (!strcmp(k, "src_yts")) s->yts = atoi(v) != 0;
+    else if (!strcmp(k, "src_eztv")) s->eztv = atoi(v) != 0;
+    else if (!strcmp(k, "src_nyaa")) s->nyaa = atoi(v) != 0;
+    else if (!strcmp(k, "prowlarr_on")) s->prowlarr_on = atoi(v) != 0;
+    else if (!strcmp(k, "jackett_on")) s->jackett_on = atoi(v) != 0;
+    else if (!strcmp(k, "custom"))
+    {   /* "name|url|key|on" */
+        char tmp[800]; snprintf(tmp, sizeof tmp, "%s", v);
+        char *p1 = strchr(tmp, '|'), *p2 = p1 ? strchr(p1 + 1, '|') : NULL, *p3 = p2 ? strchr(p2 + 1, '|') : NULL;
+        if (p1 && p2) { *p1 = *p2 = 0; if (p3) *p3 = 0; custom_add(tmp, p1 + 1, p2 + 1, p3 ? atoi(p3 + 1) != 0 : 1); }
+    }
 }
 static void cfg_load(void)
 {
@@ -153,17 +200,6 @@ static int form_get(const char *q, const char *key, char *out, size_t cap)
     if (cap) out[0] = 0;
     return 0;
 }
-static void urlenc(const char *s, char *out, size_t cap)
-{
-    static const char *hx = "0123456789ABCDEF"; size_t o = 0;
-    for (; *s && o + 4 < cap; ++s)
-    {
-        const unsigned char c = (unsigned char)*s;
-        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~') out[o++] = (char)c;
-        else { out[o++] = '%'; out[o++] = hx[c >> 4]; out[o++] = hx[c & 15]; }
-    }
-    out[o] = 0;
-}
 static const char *dl_state(int st)
 {   /* pp_dl_engine's states, as words */
     static const char *k[] = {"queued", "active", "paused", "done", "error", "canceled"};
@@ -192,9 +228,20 @@ static void state_json(sbuf *b)
     static pp_dl_info items[64];
     const int n = pp_dl_list(items, 64);
     struct statvfs vs; long long free_b = statvfs("/data", &vs) == 0 ? (long long)vs.f_bavail * (long long)(vs.f_frsize ? vs.f_frsize : vs.f_bsize) : -1;
+    const ptdl_srccfg *s = &g_cfg.src;
     sb_printf(b, "{\"pin_ok\":1,\"free\":%lld,\"settings\":{\"max_dl\":%d,\"max_tr\":%d,\"cap\":%d,\"prowlarr\":", free_b, g_cfg.max_dl, g_cfg.max_tr, g_cfg.cap);
-    sb_json_str(b, g_cfg.prowlarr); sb_puts(b, ",\"jackett\":"); sb_json_str(b, g_cfg.jackett);
-    sb_printf(b, ",\"prowlarr_key\":%d,\"jackett_key\":%d},\"items\":[", g_cfg.prowlarr_key[0] != 0, g_cfg.jackett_key[0] != 0);
+    sb_json_str(b, s->prowlarr); sb_puts(b, ",\"jackett\":"); sb_json_str(b, s->jackett);
+    sb_printf(b, ",\"prowlarr_key\":%d,\"jackett_key\":%d},", s->prowlarr_key[0] != 0, s->jackett_key[0] != 0);
+    /* the search sources, each with its on/off flag: built-ins, Prowlarr, Jackett, then the user's custom ones */
+    sb_printf(b, "\"sources\":{\"tcsv\":%d,\"tpb\":%d,\"yts\":%d,\"eztv\":%d,\"nyaa\":%d,\"prowlarr_on\":%d,\"jackett_on\":%d,\"custom\":[",
+              s->tcsv, s->tpb, s->yts, s->eztv, s->nyaa, s->prowlarr_on, s->jackett_on);
+    for (int i = 0; i < s->custom_n && i < PTDL_CUSTOM_MAX; ++i)
+    {
+        sb_printf(b, "%s{\"name\":", i ? "," : ""); sb_json_str(b, s->custom[i].name);
+        sb_puts(b, ",\"url\":"); sb_json_str(b, s->custom[i].url);
+        sb_printf(b, ",\"key\":%d,\"on\":%d}", s->custom[i].key[0] != 0, s->custom[i].on);
+    }
+    sb_puts(b, "]},\"items\":[");
     int first = 1;
     for (int i = 0; i < n; ++i)
     {
@@ -218,110 +265,15 @@ static void state_json(sbuf *b)
     sb_puts(b, "]}");
 }
 
-/* ------------------------------------------------------------------ search: your Prowlarr and Jackett */
-typedef struct { char title[256], link[2048], source[64]; long long size; int seeds, peers; } ptdl_hit;
-static size_t curl_sink(char *p, size_t s, size_t n, void *u) { sb_put((sbuf *)u, p, s * n); return s * n; }
-static int http_get(const char *url, sbuf *out)
-{
-    CURL *c = curl_easy_init();
-    if (!c) return -1;
-    curl_easy_setopt(c, CURLOPT_URL, url); curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, curl_sink); curl_easy_setopt(c, CURLOPT_WRITEDATA, out);
-    curl_easy_setopt(c, CURLOPT_TIMEOUT, 25L); curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L); curl_easy_setopt(c, CURLOPT_SSL_VERIFYPEER, 0L);
-    curl_easy_setopt(c, CURLOPT_USERAGENT, "TorrentDL/1.0");
-    const CURLcode rc = curl_easy_perform(c); long code = 0; curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &code); curl_easy_cleanup(c);
-    return rc == CURLE_OK ? (int)code : -1;
-}
-/* a minimal JSON reader for the two answers: walks the objects of the array that holds the results */
-static const char *skip_str(const char *p) { for (++p; *p && *p != '"'; ++p) if (*p == '\\' && p[1]) ++p; return *p ? p + 1 : p; }
-static const char *obj_end(const char *p)
-{
-    int d = 0;
-    for (; *p; ++p)
-    {
-        if (*p == '"') { p = skip_str(p) - 1; continue; }
-        if (*p == '{' || *p == '[') ++d;
-        else if ((*p == '}' || *p == ']') && --d == 0) return p + 1;
-    }
-    return p;
-}
-static int obj_field(const char *o, const char *e, const char *key, char *out, size_t cap)
-{   /* the value of "key" in the object [o, e): a string (unescaped) or a number, at the object's top level */
-    const size_t kl = strlen(key);
-    int d = 0;
-    for (const char *p = o; p < e; ++p)
-    {
-        if (*p == '{' || *p == '[') { ++d; continue; }
-        if (*p == '}' || *p == ']') { --d; continue; }
-        if (*p != '"') continue;
-        const char *q = skip_str(p);
-        if (d == 1 && (size_t)(q - p - 2) == kl && !strncmp(p + 1, key, kl))
-        {
-            while (q < e && (*q == ' ' || *q == ':')) ++q;
-            size_t n = 0;
-            if (*q == '"')
-            {
-                for (++q; q < e && *q != '"' && n + 1 < cap; ++q)
-                {
-                    if (*q == '\\' && q[1]) { ++q; out[n++] = *q == 'n' ? ' ' : *q == '/' ? '/' : *q; if (*q == 'u') { q += 4; n--; out[n++] = '?'; } }
-                    else out[n++] = *q;
-                }
-            }
-            else while (q < e && n + 1 < cap && (*q == '-' || *q == '.' || (*q >= '0' && *q <= '9'))) out[n++] = *q++;
-            out[n] = 0;
-            return 1;
-        }
-        p = q - 1;
-    }
-    if (cap) out[0] = 0;
-    return 0;
-}
-static int parse_hits(const char *json, const char *arr_key, const char *k_title, const char *k_size, const char *k_seed, const char *k_peer,
-                      const char *k_magnet, const char *k_link, const char *k_src, const char *src_default, ptdl_hit *out, int max)
-{
-    const char *p = json;
-    if (arr_key) { const char *k = strstr(json, arr_key); if (!k) return 0; p = strchr(k, '['); if (!p) return 0; }
-    else { while (*p && *p != '[') ++p; if (!*p) return 0; }
-    int n = 0; ++p;
-    while (*p && n < max)
-    {
-        while (*p && *p != '{' && *p != ']') ++p;
-        if (*p != '{') break;
-        const char *e = obj_end(p);
-        ptdl_hit *h = &out[n]; char num[32];
-        obj_field(p, e, k_title, h->title, sizeof h->title);
-        obj_field(p, e, k_size, num, sizeof num); h->size = atoll(num);
-        obj_field(p, e, k_seed, num, sizeof num); h->seeds = atoi(num);
-        obj_field(p, e, k_peer, num, sizeof num); h->peers = atoi(num);
-        if (!obj_field(p, e, k_magnet, h->link, sizeof h->link) || !h->link[0]) obj_field(p, e, k_link, h->link, sizeof h->link);
-        if (!obj_field(p, e, k_src, h->source, sizeof h->source) || !h->source[0]) snprintf(h->source, sizeof h->source, "%s", src_default);
-        if (h->title[0] && h->link[0]) ++n;
-        p = e;
-    }
-    return n;
-}
-static int cmp_seeds(const void *a, const void *b) { return ((const ptdl_hit *)b)->seeds - ((const ptdl_hit *)a)->seeds; }
+/* ------------------------------------------------------------------ search: integrated sources (+ optional Torznab) */
+/* The providers and their JSON/RSS parsing live in ptdld_sources.c; this just
+ * snapshots the current source settings and runs the shared engine over them. */
 int ptdl_search(const char *q, ptdl_hit *out, int max)
 {
-    char enc[512]; urlenc(q, enc, sizeof enc);
-    int n = 0;
-    ptdl_cfg c; pthread_mutex_lock(&g_mx); c = g_cfg; pthread_mutex_unlock(&g_mx);
-    if (c.prowlarr[0])
-    {
-        char url[1024]; snprintf(url, sizeof url, "%s/api/v1/search?query=%s&type=search&apikey=%s", c.prowlarr, enc, c.prowlarr_key);
-        sbuf b = {0}; const int code = http_get(url, &b);
-        if (code == 200 && b.p) n += parse_hits(b.p, NULL, "title", "size", "seeders", "leechers", "magnetUrl", "downloadUrl", "indexer", "Prowlarr", out + n, max - n);
-        ppdl_log("search prowlarr: HTTP %d, %d results", code, n);
-        free(b.p);
-    }
-    if (c.jackett[0] && n < max)
-    {
-        char url[1024]; snprintf(url, sizeof url, "%s/api/v2.0/indexers/all/results?apikey=%s&Query=%s", c.jackett, c.jackett_key, enc);
-        sbuf b = {0}; const int code = http_get(url, &b); const int before = n;
-        if (code == 200 && b.p) n += parse_hits(b.p, "\"Results\"", "Title", "Size", "Seeders", "Peers", "MagnetUri", "Link", "Tracker", "Jackett", out + n, max - n);
-        ppdl_log("search jackett: HTTP %d, %d results", code, n - before);
-        free(b.p);
-    }
-    qsort(out, (size_t)n, sizeof *out, cmp_seeds);
+    ptdl_srccfg s;
+    pthread_mutex_lock(&g_mx); s = g_cfg.src; pthread_mutex_unlock(&g_mx);
+    const int n = ptdl_sources_search(q, &s, out, max);
+    ppdl_log("search: %d results for \"%s\"", n, q ? q : "");
     return n;
 }
 
@@ -424,11 +376,42 @@ static void *serve(void *arg)
     }
     else if (!strcmp(target, "/api/settings") && !strcmp(method, "POST"))
     {
-        static const char *keys[] = {"max_dl", "max_tr", "cap", "prowlarr", "prowlarr_key", "jackett", "jackett_key"};
+        static const char *keys[] = {"max_dl", "max_tr", "cap", "prowlarr", "prowlarr_key", "jackett", "jackett_key",
+                                     "src_tcsv", "src_tpb", "src_yts", "src_eztv", "src_nyaa", "prowlarr_on", "jackett_on"};
         pthread_mutex_lock(&g_mx);
-        for (int i = 0; i < 7; ++i) { char v[300]; if (form_get(body ? body : "", keys[i], v, sizeof v)) cfg_set(keys[i], v); }
+        for (int i = 0; i < (int)(sizeof keys / sizeof keys[0]); ++i) { char v[300]; if (form_get(body ? body : "", keys[i], v, sizeof v)) cfg_set(keys[i], v); }
         cfg_save(); cfg_apply(); pthread_mutex_unlock(&g_mx);
         json_reply(fd, "{\"ok\":1}");
+    }
+    else if (!strcmp(target, "/api/sources") && !strcmp(method, "POST"))
+    {   /* manage custom search sources: action=add (name,url,key) | del (name) | toggle (name,on) */
+        char act[16], nm[64], url[512], key[96], on[8];
+        form_get(body ? body : "", "action", act, sizeof act);
+        form_get(body ? body : "", "name", nm, sizeof nm);
+        form_get(body ? body : "", "url", url, sizeof url);
+        form_get(body ? body : "", "key", key, sizeof key);
+        form_get(body ? body : "", "on", on, sizeof on);
+        int ok = 0;
+        pthread_mutex_lock(&g_mx);
+        ptdl_srccfg *s = &g_cfg.src;
+        if (!strcmp(act, "add")) { ok = custom_add(nm, url, key, 1) >= 0; }
+        else if (!strcmp(act, "del"))
+        {
+            for (int i = 0; i < s->custom_n; ++i)
+                if (!strcasecmp(s->custom[i].name, nm))
+                {
+                    for (int j = i; j + 1 < s->custom_n; ++j) s->custom[j] = s->custom[j + 1];
+                    s->custom_n--; ok = 1; break;
+                }
+        }
+        else if (!strcmp(act, "toggle"))
+        {
+            for (int i = 0; i < s->custom_n; ++i)
+                if (!strcasecmp(s->custom[i].name, nm)) { s->custom[i].on = on[0] ? atoi(on) != 0 : !s->custom[i].on; ok = 1; break; }
+        }
+        if (ok) cfg_save();
+        pthread_mutex_unlock(&g_mx);
+        json_reply(fd, ok ? "{\"ok\":1}" : "{\"ok\":0}");
     }
     else if (!strcmp(target, "/api/search"))
     {
@@ -436,7 +419,7 @@ static void *serve(void *arg)
         static ptdl_hit hits[80]; static pthread_mutex_t smx = PTHREAD_MUTEX_INITIALIZER;
         pthread_mutex_lock(&smx);
         const int nh = q[0] ? ptdl_search(q, hits, 80) : 0;
-        sbuf b = {0}; sb_printf(&b, "{\"ok\":1,\"configured\":%d,\"results\":[", g_cfg.prowlarr[0] || g_cfg.jackett[0]);
+        sbuf b = {0}; sb_printf(&b, "{\"ok\":1,\"configured\":1,\"results\":[");
         for (int i = 0; i < nh; ++i)
         {
             sb_printf(&b, "%s{\"size\":%lld,\"seeds\":%d,\"peers\":%d,\"title\":", i ? "," : "", hits[i].size, hits[i].seeds, hits[i].peers);
@@ -486,12 +469,52 @@ int ptdl_control(int fd, const char *line, void (*reply)(int, const char *))
     if (!strcmp(line, "NEWPIN")) { ptdl_pin_new(); snprintf(out, sizeof out, "%s\n", g_pin); reply(fd, out); return 1; }
     if (!strcmp(line, "SETTINGS"))
     {
-        snprintf(out, sizeof out, "%d\t%d\t%d\t%s\t%s\t%d\t%d\n", g_cfg.max_dl, g_cfg.max_tr, g_cfg.cap, g_cfg.prowlarr, g_cfg.jackett,
-                 g_cfg.prowlarr_key[0] != 0, g_cfg.jackett_key[0] != 0);
+        snprintf(out, sizeof out, "%d\t%d\t%d\t%s\t%s\t%d\t%d\n", g_cfg.max_dl, g_cfg.max_tr, g_cfg.cap, g_cfg.src.prowlarr, g_cfg.src.jackett,
+                 g_cfg.src.prowlarr_key[0] != 0, g_cfg.src.jackett_key[0] != 0);
         reply(fd, out); return 1;
     }
+    if (!strcmp(line, "SRCLIST"))
+    {   /* the search sources for the app's Settings: kind \t key/name \t detail \t on, then "." */
+        const ptdl_srccfg *s = &g_cfg.src;
+        struct { const char *key, *name; int on; } bi[] = {
+            {"src_tcsv", "Torrents-CSV", s->tcsv}, {"src_tpb", "The Pirate Bay", s->tpb}, {"src_yts", "YTS", s->yts},
+            {"src_eztv", "EZTV", s->eztv}, {"src_nyaa", "NYAA", s->nyaa},
+            {"prowlarr_on", "Prowlarr", s->prowlarr_on && s->prowlarr[0]}, {"jackett_on", "Jackett", s->jackett_on && s->jackett[0]},
+        };
+        for (size_t i = 0; i < sizeof bi / sizeof bi[0]; ++i)
+        {   /* the two Torznab rows show whether an address is set, so the app can grey them out */
+            const char *det = i < 5 ? "builtin" : (i == 5 ? (s->prowlarr[0] ? "set" : "unset") : (s->jackett[0] ? "set" : "unset"));
+            snprintf(out, sizeof out, "builtin\t%s\t%s\t%s\t%d\n", bi[i].key, bi[i].name, det, bi[i].on); reply(fd, out);
+        }
+        for (int i = 0; i < s->custom_n && i < PTDL_CUSTOM_MAX; ++i)
+        { snprintf(out, sizeof out, "custom\t%s\t%s\t%d\n", s->custom[i].name, s->custom[i].url[0] ? "set" : "unset", s->custom[i].on); reply(fd, out); }
+        reply(fd, ".\n"); return 1;
+    }
+    if (!strncmp(line, "SRCADD\t", 7))
+    {   /* SRCADD\t<name>\t<url>\t<key> */
+        char nm[64] = "", url[512] = "", key[96] = ""; sscanf(line + 7, "%63[^\t]\t%511[^\t]\t%95[^\n]", nm, url, key);
+        pthread_mutex_lock(&g_mx); const int r = custom_add(nm, url, key, 1); if (r >= 0) cfg_save(); pthread_mutex_unlock(&g_mx);
+        reply(fd, r >= 0 ? "OK\n" : "ERR\n"); return 1;
+    }
+    if (!strncmp(line, "SRCDEL\t", 7))
+    {   /* SRCDEL\t<name> */
+        int ok = 0; pthread_mutex_lock(&g_mx); ptdl_srccfg *s = &g_cfg.src;
+        for (int i = 0; i < s->custom_n; ++i) if (!strcasecmp(s->custom[i].name, line + 7))
+        { for (int j = i; j + 1 < s->custom_n; ++j) s->custom[j] = s->custom[j + 1]; s->custom_n--; ok = 1; break; }
+        if (ok) cfg_save();
+        pthread_mutex_unlock(&g_mx);
+        reply(fd, ok ? "OK\n" : "ERR\n"); return 1;
+    }
+    if (!strncmp(line, "SRCTOGGLE\t", 10))
+    {   /* SRCTOGGLE\t<custom name> - flips a custom source on/off */
+        int ok = 0; pthread_mutex_lock(&g_mx); ptdl_srccfg *s = &g_cfg.src;
+        for (int i = 0; i < s->custom_n; ++i) if (!strcasecmp(s->custom[i].name, line + 10)) { s->custom[i].on = !s->custom[i].on; ok = 1; break; }
+        if (ok) cfg_save();
+        pthread_mutex_unlock(&g_mx);
+        reply(fd, ok ? "OK\n" : "ERR\n"); return 1;
+    }
     if (!strncmp(line, "SET\t", 4))
-    {   /* SET\t<key>\t<value> */
+    {   /* SET\t<key>\t<value> - also toggles built-in sources, e.g. SET\tsrc_tpb\t0 */
         char k[32] = "", v[300] = ""; sscanf(line + 4, "%31[^\t]\t%299[^\n]", k, v);
         pthread_mutex_lock(&g_mx); cfg_set(k, v); cfg_save(); cfg_apply(); pthread_mutex_unlock(&g_mx);
         reply(fd, "OK\n"); return 1;
