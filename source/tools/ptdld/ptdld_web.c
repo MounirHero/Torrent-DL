@@ -4,8 +4,9 @@
  * closed. Every /api/ call needs the PIN shown on the PS5 (cookie "ptdlpin", or ?pin= in the QR's link).
  *   GET  /                 the panel (web/index.html, embedded at build time)
  *   GET  /api/state        the queue (direct links and torrents), settings, free space
- *   POST /api/add          url=<link or magnet>       magnets -> /data/torrent, the rest -> /data/download
- *   POST /api/torrent      body = a .torrent file (X-Filename header)
+ *   POST /api/add          url=<link or magnet>       magnets -> /data/torrent, the rest -> /data/download (any file type)
+ *   POST /api/torrent      body = a .torrent file (X-Filename header, percent-encoded)
+ *   POST /api/upload       body = any file, any size (X-Filename): streamed to /data/download, listed as finished
  *   POST /api/cmd          verb=pause|resume|cancel|remove|clear&id=<n or t<slot>>
  *   POST /api/settings     max_dl, max_tr, cap (kB/s, 0 = none), prowlarr[_key], jackett[_key], src_* on/off, prowlarr_on, jackett_on
  *   POST /api/sources      action=add|del|toggle with name,url,key,on  (manage custom Torznab sources)
@@ -17,6 +18,7 @@
 #include "ptdld_sources.h"
 #include <arpa/inet.h>
 #include <curl/curl.h>
+#include <dirent.h>
 #include <errno.h>
 #include <netinet/in.h>
 #include <pthread.h>
@@ -29,6 +31,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#include <sys/time.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -307,6 +310,108 @@ static void respond(int fd, int code, const char *type, const char *body, size_t
 }
 static void json_reply(int fd, const char *s) { respond(fd, 200, "application/json", s, strlen(s), NULL); }
 
+/* ------------------------------------------------------------------ files sent from the panel: any type, any size */
+/* The name comes in the X-Filename header, percent-encoded by the panel (a header cannot carry every character).
+ * It is decoded and kept a plain file name: no folders, nothing exFAT refuses, and its extension survives a cut. */
+static void upload_name(const char *req, char *out, size_t cap, const char *fallback)
+{
+    char raw[900] = "", dec[600]; size_t o = 0;
+    const char *xf = strcasestr(req, "\r\nX-Filename:");
+    if (xf) sscanf(xf + 13, " %899[^\r\n]", raw);
+    for (size_t i = 0; raw[i] && o + 1 < sizeof dec; ++i)
+    {
+        if (raw[i] == '%' && hexv(raw[i + 1]) >= 0 && hexv(raw[i + 2]) >= 0) { dec[o++] = (char)(hexv(raw[i + 1]) * 16 + hexv(raw[i + 2])); i += 2; }
+        else dec[o++] = raw[i];
+    }
+    while (o > 0 && (dec[o - 1] == ' ' || dec[o - 1] == '.')) --o;   /* exFAT: no name ends with a dot or a space */
+    dec[o] = 0;
+    for (char *c = dec; *c; ++c)
+        if (*c == '/' || *c == '\\' || *c == '<' || *c == '>' || *c == ':' || *c == '"' || *c == '|' || *c == '?' || *c == '*' || (unsigned char)*c < 32) *c = '_';
+    const size_t max = cap - 1 < 200 ? cap - 1 : 200;   /* room for " (N)" in front of the extension, under the 255 of a name */
+    if (o > max)
+    {   /* too long: cut the middle, on a UTF-8 boundary, and keep the extension */
+        char ext[20] = ""; const char *dot = strrchr(dec, '.');
+        if (dot && dot != dec && strlen(dot) < sizeof ext) snprintf(ext, sizeof ext, "%s", dot);
+        size_t keep = max - strlen(ext);
+        while (keep > 0 && ((unsigned char)dec[keep] & 0xC0) == 0x80) --keep;
+        dec[keep] = 0;
+        snprintf(out, cap, "%s%s", dec, ext);
+    }
+    else snprintf(out, cap, "%s", dec);
+    if (!out[0]) snprintf(out, cap, "%s", fallback);
+}
+/* dir/name, or dir/"name (N).ext" when that name is taken: a file sent twice never overwrites the first */
+static void unique_path(const char *dir, const char *name, char *out, size_t cap)
+{
+    struct stat st;
+    snprintf(out, cap, "%s/%s", dir, name);
+    if (stat(out, &st) != 0) return;
+    const char *dot = strrchr(name, '.'); if (dot == name) dot = NULL;
+    const int bl = dot ? (int)(dot - name) : (int)strlen(name);
+    for (int k = 1; k < 1000; ++k)
+    {
+        snprintf(out, cap, "%s/%.*s (%d)%s", dir, bl, name, k, dot ? dot : "");
+        if (stat(out, &st) != 0) return;
+    }
+}
+/* POST /api/upload: the body is the file. It goes from the socket to /data/download as it arrives - never through
+ * memory, so its size does not matter - under a temporary name, and takes its own name only once it is complete. */
+static void web_upload(int fd, const char *req, const char *first, size_t first_n, long long total)
+{
+    char name[256]; upload_name(req, name, sizeof name, "upload.bin");
+    if (total <= 0) { json_reply(fd, "{\"ok\":0,\"err\":\"the file is empty\"}"); return; }
+    mkdir(DIR_DL, 0777);
+    struct statvfs vs;
+    if (statvfs(DIR_DL, &vs) == 0)
+    {
+        const long long fr = (long long)vs.f_bavail * (long long)(vs.f_frsize ? vs.f_frsize : vs.f_bsize);
+        if (fr < total + (64LL << 20))
+        { ppdl_log("web: file %s refused: %lld bytes, %lld free", name, total, fr); json_reply(fd, "{\"ok\":0,\"err\":\"not enough free space on the PS5\"}"); return; }
+    }
+    static int seq; int mine;
+    pthread_mutex_lock(&g_mx); mine = ++seq; pthread_mutex_unlock(&g_mx);
+    char part[128]; snprintf(part, sizeof part, DIR_DL "/.ptdl-upload-%d.part", mine);
+    FILE *f = fopen(part, "wb");
+    if (!f) { ppdl_log("web: file %s: cannot write %s (errno %d)", name, part, errno); json_reply(fd, "{\"ok\":0,\"err\":\"the PS5 could not create the file\"}"); return; }
+    struct timeval tv = {120, 0}; setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);   /* a stalled sender does not hold the file open for ever */
+    const size_t cap = 256 * 1024; char *buf = malloc(cap);
+    long long got = 0; int werr = buf ? 0 : 1;
+    if (!werr && first_n)
+    {
+        const size_t n = (long long)first_n > total ? (size_t)total : first_n;
+        if (fwrite(first, 1, n, f) != n) werr = 1;
+        got = (long long)n;
+    }
+    while (!werr && got < total)
+    {
+        const size_t want = total - got > (long long)cap ? cap : (size_t)(total - got);
+        const ssize_t r = recv(fd, buf, want, 0);
+        if (r <= 0) break;
+        if (fwrite(buf, 1, (size_t)r, f) != (size_t)r) { werr = 1; break; }
+        got += r;
+    }
+    free(buf);
+    if (fclose(f) != 0) werr = 1;
+    if (werr || got != total)
+    {
+        remove(part);
+        ppdl_log("web: file %s not received (%lld of %lld bytes%s)", name, got, total, werr ? ", write error" : "");
+        if (werr) json_reply(fd, "{\"ok\":0,\"err\":\"the PS5 could not write the file (is the disk full?)\"}");
+        return;   /* the sender went away: there is nobody to answer */
+    }
+    char final[600];
+    pthread_mutex_lock(&g_mx);
+    unique_path(DIR_DL, name, final, sizeof final);
+    const int rr = rename(part, final);
+    pthread_mutex_unlock(&g_mx);
+    if (rr != 0) { remove(part); ppdl_log("web: file %s: rename failed (errno %d)", name, errno); json_reply(fd, "{\"ok\":0,\"err\":\"the PS5 could not save the file\"}"); return; }
+    const char *shown = strrchr(final, '/') + 1;
+    pp_dl_add_finished(final, shown, "UPLOAD");   /* listed with the finished downloads, on the console and in the panel */
+    ppdl_log("web: file %s (%lld bytes) -> %s", name, total, final);
+    sbuf b = {0}; sb_puts(&b, "{\"ok\":1,\"name\":"); sb_json_str(&b, shown); sb_printf(&b, ",\"size\":%lld}", total);
+    respond(fd, 200, "application/json", b.p ? b.p : "{\"ok\":1}", b.p ? b.n : 8, NULL); free(b.p);
+}
+
 typedef struct { int fd; } conn;
 static void *serve(void *arg)
 {
@@ -319,7 +424,10 @@ static void *serve(void *arg)
     char method[8] = "", target[2048] = "";
     sscanf(req, "%7s %2047s", method, target);
     char *query = strchr(target, '?'); if (query) *query++ = 0; else query = "";
-    long clen = 0; const char *cl = strcasestr(req, "\r\nContent-Length:"); if (cl) clen = atol(cl + 17);
+    long long clen_raw = 0; const char *cl = strcasestr(req, "\r\nContent-Length:"); if (cl) clen_raw = atoll(cl + 17);
+    /* a file sent from the panel is streamed to disk further down (web_upload): its body is not read into memory here */
+    const int is_upload = !strcmp(method, "POST") && !strcmp(target, "/api/upload");
+    long clen = is_upload ? 0 : (long)clen_raw;
     if (clen < 0 || clen > 8 * 1024 * 1024) clen = 0;
     char *body = malloc((size_t)clen + 1); size_t bn = got_body < (size_t)clen ? got_body : (size_t)clen;
     if (body) { memcpy(body, body0, bn); while ((long)bn < clen) { const ssize_t r = recv(fd, body + bn, (size_t)clen - bn, 0); if (r <= 0) break; bn += (size_t)r; } body[bn] = 0; }
@@ -339,6 +447,7 @@ static void *serve(void *arg)
         else respond(fd, 401, "application/json", "{\"ok\":0}", 8, NULL);
     }
     else if (!ok) respond(fd, 401, "application/json", "{\"pin_ok\":0}", 12, NULL);
+    else if (is_upload) web_upload(fd, req, body0, got_body, clen_raw);
     else if (!strcmp(target, "/api/state"))
     { sbuf b = {0}; state_json(&b); respond(fd, 200, "application/json", b.p ? b.p : "{}", b.p ? b.n : 2, setck); free(b.p); }
     else if (!strcmp(target, "/api/add") && !strcmp(method, "POST"))
@@ -349,8 +458,7 @@ static void *serve(void *arg)
     }
     else if (!strcmp(target, "/api/torrent") && !strcmp(method, "POST") && body && bn > 0)
     {
-        char name[200] = "upload.torrent"; const char *xf = strcasestr(req, "\r\nX-Filename:");
-        if (xf) { sscanf(xf + 13, " %199[^\r\n]", name); for (char *c = name; *c; ++c) if (*c == '/' || *c == '\\') *c = '_'; }
+        char name[200]; upload_name(req, name, sizeof name, "upload.torrent");
         char path[400]; pp_mkdir_p(PPDL_DIR "/incoming"); snprintf(path, sizeof path, PPDL_DIR "/incoming/%s", name);
         FILE *f = fopen(path, "wb"); int sl = -1;
         if (f) { fwrite(body, 1, bn, f); fclose(f); mkdir(DIR_TR, 0777); sl = pp_bt_dl_start_torrent_file(path, DIR_TR); }
@@ -439,7 +547,16 @@ static void *web_main(void *arg)
     const int ls = socket(AF_INET, SOCK_STREAM, 0); const int one = 1;
     setsockopt(ls, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
     struct sockaddr_in a; memset(&a, 0, sizeof a); a.sin_family = AF_INET; a.sin_port = htons(WEB_PORT); a.sin_addr.s_addr = htonl(INADDR_ANY);
-    if (ls < 0 || bind(ls, (struct sockaddr *)&a, sizeof a) != 0 || listen(ls, 16) != 0) { ppdl_log("web panel: port %d not available (errno %d)", WEB_PORT, errno); return NULL; }
+    /* A service that is being replaced holds the port until its process ends, a moment after the new one starts: wait
+     * for it. Giving up at the first refusal left the new service without its panel until the console restarted. */
+    int bound = ls >= 0 && bind(ls, (struct sockaddr *)&a, sizeof a) == 0;
+    for (int i = 0; ls >= 0 && !bound && i < 90; ++i)
+    {
+        if (i == 0) ppdl_log("web panel: port %d busy (errno %d), waiting for it", WEB_PORT, errno);
+        sleep(2);
+        bound = bind(ls, (struct sockaddr *)&a, sizeof a) == 0;
+    }
+    if (!bound || listen(ls, 16) != 0) { ppdl_log("web panel: port %d not available (errno %d)", WEB_PORT, errno); return NULL; }
     ppdl_log("web panel on port %d", WEB_PORT);
     for (;;)
     {
@@ -451,10 +568,51 @@ static void *web_main(void *arg)
     }
     return NULL;
 }
+/* The service this one replaces holds the panel's port from its first moment to its last: while the port is taken, that
+ * service is still there - closing, with the queue file in its hands. main() waits here before it reads the queue, so
+ * two services never work on it together. The port is free at once on an ordinary start. */
+void ptdl_web_wait_port(void)
+{
+    for (int i = 0; i < 80; ++i)   /* 20 s at most: a port someone else took for good does not keep the downloads from starting */
+    {
+        const int s = socket(AF_INET, SOCK_STREAM, 0); const int one = 1;
+        if (s < 0) return;
+        setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+        struct sockaddr_in a; memset(&a, 0, sizeof a); a.sin_family = AF_INET; a.sin_port = htons(WEB_PORT); a.sin_addr.s_addr = htonl(INADDR_ANY);
+        const int is_free = bind(s, (struct sockaddr *)&a, sizeof a) == 0;
+        close(s);
+        if (is_free) return;
+        if (i == 0) ppdl_log("the service before this one is still closing: waiting for it");
+        usleep(250 * 1000);
+    }
+    ppdl_log("port %d is still taken: going on without waiting for it", WEB_PORT);
+}
+/* A file that was still arriving when the service last stopped (the console went off, the service was replaced) left
+ * its temporary copy behind: hidden, and as big as what had arrived. Nothing can be using one when the service starts. */
+static void upload_sweep(void)
+{
+    DIR *d = opendir(DIR_DL);
+    if (!d) return;
+    char gone[16][64]; int n = 0;   /* collected first: the folder is not changed while it is being read */
+    for (struct dirent *e; n < 16 && (e = readdir(d));)
+    {
+        const size_t len = strlen(e->d_name);
+        if (len > 18 && len < sizeof gone[0] && !strncmp(e->d_name, ".ptdl-upload-", 13) && !strcmp(e->d_name + len - 5, ".part"))
+            snprintf(gone[n++], sizeof gone[0], "%s", e->d_name);
+    }
+    closedir(d);
+    for (int i = 0; i < n; ++i)
+    {
+        char p[128]; snprintf(p, sizeof p, DIR_DL "/%s", gone[i]);
+        if (remove(p) == 0) ppdl_log("web: removed what was left of an unfinished upload (%s)", gone[i]);
+    }
+}
 void ptdl_web_start(void)
 {
     pp_mkdir_p(PPDL_DIR); mkdir(DIR_DL, 0777); mkdir(DIR_TR, 0777);
+    upload_sweep();
     curl_global_init(CURL_GLOBAL_DEFAULT);
+    pp_dl_set_accept_any(1);   /* Torrent & DL downloads every link, whatever the file's name or type (pp_dl_engine.h) */
     cfg_load(); pin_load();
     pthread_t t;
     if (pthread_create(&t, NULL, web_main, NULL) == 0) pthread_detach(t);

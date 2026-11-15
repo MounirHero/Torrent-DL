@@ -78,6 +78,12 @@ static volatile int g_thread_run = 0;
 static volatile int g_dl_speed_cap_kbps = 0;
 static volatile int g_dl_max_active = PP_DL_WORKERS;
 void pp_dl_set_speed_cap(int kbps) { g_dl_speed_cap_kbps = kbps > 0 ? kbps : 0; }
+/* Torrent & DL (ptdld turns it on): every link is a download, whatever its name or type. What a link is, is decided
+ * by what the server answers and not by the extension in the URL; a page nobody can turn into a file is saved as the
+ * page it is; and a full list drops its oldest finished entry instead of refusing a new one.
+ * Off (the default, PS Play) the engine behaves exactly as before. */
+static volatile int g_dl_accept_any = 0;
+void pp_dl_set_accept_any(int on) { g_dl_accept_any = on ? 1 : 0; }
 
 /* ---- v8.13: download hours + speed limit from /data/ps_play/config/dl_schedule.txt ---- */
 static volatile int g_sched_open = 1;
@@ -332,6 +338,13 @@ static int dl_is_file_ext(const char *name) {
         ".ttf", ".otf", ".woff", ".woff2",
         /* torrent */
         ".torrent",
+        /* PS5 images, installers and packages of other systems, ROMs, books and office files: all plain files
+         * (the list is only a shortcut - with accept-any on, an extension that is not here asks the server) */
+        ".ffpkg", ".ffpfsc", ".ffufsc", ".self", ".sprx", ".prx",
+        ".exe", ".msi", ".dmg", ".deb", ".rpm", ".jar", ".ipa", ".appimage", ".cab", ".tgz", ".tbz2", ".txz",
+        ".nsp", ".xci", ".nro", ".cia", ".3ds", ".nds", ".gba", ".gbc", ".nes", ".sfc", ".n64", ".z64",
+        ".wad", ".rom", ".cso", ".wbfs", ".rvz",
+        ".epub", ".mobi", ".cbz", ".cbr", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".odt", ".rtf",
         NULL
     };
     if (!name) return 0;
@@ -342,6 +355,28 @@ static int dl_is_file_ext(const char *name) {
     for (size_t i = 0; i <= el; i++) e[i] = (char)tolower((unsigned char)dot[i]);
     for (int i = 0; exts[i]; i++) if (strcmp(e, exts[i]) == 0) return 1;
     return 0;
+}
+
+/* accept-any: on a web page, the link worth following is the file the page offers (an archive, a disc image, a
+ * video), never the page's own furniture. Its pictures, fonts, feeds and manifests come first in the HTML, so
+ * without this a page with no file on it "resolved" into its own logo. */
+static int dl_is_page_asset_ext(const char *name) {
+    static const char *exts[] = {
+        ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg", ".avif",
+        ".ttf", ".otf", ".woff", ".woff2",
+        ".json", ".xml", ".txt", ".md", ".csv", ".ini", ".nfo",
+        ".srt", ".ass", ".ssa", ".vtt", ".sub", ".idx",
+        NULL
+    };
+    const char *dot = name ? strrchr(name, '.') : NULL;
+    if (!dot) return 0;
+    for (int i = 0; exts[i]; i++) if (strcasecmp(dot, exts[i]) == 0) return 1;
+    return 0;
+}
+
+/* accept-any: 1 if the answer is a web page to look at, not a file to keep */
+static int dl_ctype_is_page(const char *ctype) {
+    return ctype && (!strncasecmp(ctype, "text/html", 9) || !strncasecmp(ctype, "application/xhtml", 17));
 }
 
 /* v101.118: 1 se il nome di destinazione e' "sintetico" (nessuna info
@@ -398,6 +433,28 @@ static const char *dl_ext_for_ctype(const char *ctype) {
         { "image/avif", ".avif" }, { "image/tiff", ".tiff" },
         /* torrent */
         { "application/x-bittorrent", ".torrent" },
+        /* installers and packages, books, office files, web files, fonts: a file the URL does not name still
+         * gets the right extension instead of ".bin" */
+        { "application/vnd.android.package-archive", ".apk" },
+        { "application/x-msdownload", ".exe" }, { "application/x-msdos-program", ".exe" },
+        { "application/vnd.microsoft.portable-executable", ".exe" }, { "application/x-msi", ".msi" },
+        { "application/x-apple-diskimage", ".dmg" }, { "application/java-archive", ".jar" },
+        { "application/vnd.debian.binary-package", ".deb" }, { "application/x-debian-package", ".deb" },
+        { "application/x-rpm", ".rpm" }, { "application/x-redhat-package-manager", ".rpm" },
+        { "application/vnd.ms-cab-compressed", ".cab" }, { "application/x-gzip", ".gz" },
+        { "application/x-lz4", ".lz4" },
+        { "application/epub+zip", ".epub" }, { "application/x-mobipocket-ebook", ".mobi" },
+        { "application/msword", ".doc" }, { "application/vnd.ms-excel", ".xls" },
+        { "application/vnd.ms-powerpoint", ".ppt" }, { "application/rtf", ".rtf" }, { "text/rtf", ".rtf" },
+        { "application/vnd.openxmlformats-officedocument.wordprocessingml", ".docx" },
+        { "application/vnd.openxmlformats-officedocument.spreadsheetml", ".xlsx" },
+        { "application/vnd.openxmlformats-officedocument.presentationml", ".pptx" },
+        { "application/vnd.oasis.opendocument.text", ".odt" },
+        { "text/css", ".css" }, { "text/javascript", ".js" }, { "application/javascript", ".js" },
+        { "application/x-javascript", ".js" }, { "application/wasm", ".wasm" },
+        { "image/x-icon", ".ico" }, { "image/vnd.microsoft.icon", ".ico" }, { "image/heic", ".heic" },
+        { "font/ttf", ".ttf" }, { "font/otf", ".otf" }, { "font/woff2", ".woff2" }, { "font/woff", ".woff" },
+        { "audio/x-m4a", ".m4a" }, { "audio/midi", ".mid" }, { "video/x-m4v", ".m4v" }, { "video/ogg", ".ogv" },
         { NULL, NULL }
     };
     if (!ctype) return NULL;
@@ -576,7 +633,7 @@ static int dl_extract_direct(const char *html, long len, char *out, size_t osz) 
         snprintf(pathpart, sizeof(pathpart), "%s", cand);
         char *q = strchr(pathpart, '?'); if (q) *q = 0;
         q = strchr(pathpart, '#'); if (q) *q = 0;
-        if (dl_is_file_ext(pathpart)) {
+        if (dl_is_file_ext(pathpart) && !(g_dl_accept_any && dl_is_page_asset_ext(pathpart))) {
             snprintf(out, osz, "%s", cand);
             return 0;
         }
@@ -1091,6 +1148,103 @@ static int dl_resolve_direct(const char *page_url, char *out, size_t osz) {
     return rc;
 }
 
+/* accept-any: a download nobody gave a title to is labelled with its file name, so the label follows that name when
+ * the server gives the real one. Before, the list went on showing "12345.bin" for a file saved as "real name.dat".
+ * old_base = the file name before the change. Call with g_lock held, after s->dest has its new value. */
+static void dl_relabel_locked(pp_dl_slot *s, const char *old_base) {
+    if (!g_dl_accept_any || !old_base || strncmp(s->label, old_base, sizeof(s->label) - 1) != 0) return;
+    const char *nb = strrchr(s->dest, '/');
+    snprintf(s->label, sizeof(s->label), "%s", nb ? nb + 1 : s->dest);
+}
+
+/* A link that is not obviously a file turned out to be a hosting page (or its server refused the request): turn it
+ * into the direct link to the file. Ritorna:
+ *    0 = risolto: s->url e s->dest aggiornati, url = link diretto (si riparte da zero)
+ *   -1 = non risolto, s->err dice perche'
+ *    1 = (solo accept-any) non risolto, ma la pagina e' cio' che il link offre: si scarica cosi' com'e'
+ * status / is_page describe the answer that brought us here (accept-any asks the link before resolving it). */
+static int dl_slot_resolve(pp_dl_slot *s, char *url, size_t usz, int status, int is_page) {
+    char page_url[1024];
+    snprintf(page_url, sizeof(page_url), "%s", s->url);   /* the link as it was given, before any redirect */
+    DL_STEP("resolve");
+    pp_dl_elog("RESOLVE try label=%s url=%s", s->label, page_url);
+    char direct[1024];
+    if (dl_resolve_direct(page_url, direct, sizeof(direct)) == 0) {
+        pthread_mutex_lock(&g_lock);
+        snprintf(s->url, sizeof(s->url), "%s", direct);
+        /* aggiorna anche il nome file di destinazione */
+        char fn2[256];
+        url_filename(direct, fn2, sizeof(fn2));
+        char *slash = strrchr(s->dest, '/');
+        if (slash && fn2[0]) {
+            char dir[512], was[256];
+            snprintf(was, sizeof(was), "%s", slash + 1);
+            size_t dl2 = (size_t)(slash - s->dest);
+            if (dl2 >= sizeof(dir)) dl2 = sizeof(dir) - 1;
+            memcpy(dir, s->dest, dl2); dir[dl2] = 0;
+            snprintf(s->dest, sizeof(s->dest), "%s/%s", dir, fn2);
+            dl_relabel_locked(s, was);
+        }
+        pthread_mutex_unlock(&g_lock);
+        snprintf(url, usz, "%s", direct);
+        pp_dl_elog("RESOLVE OK label=%s direct=%s", s->label, direct);
+        return 0;
+    }
+    pp_dl_elog("RESOLVE FAIL label=%s url=%s", s->label, page_url);
+    if (g_resolve_blocked) {
+        /* v7.21: pagina dietro captcha/Cloudflare: non la si scarica (su console
+         * questo passaggio mandava in crash il motore) e non si riprova */
+        pthread_mutex_lock(&g_lock);
+        snprintf(s->err, sizeof(s->err), "%s",
+                 "verification needed (Cloudflare): X to pass it");
+        pthread_mutex_unlock(&g_lock);
+        return -1;
+    }
+    if (g_dl_accept_any) {
+        /* nothing to resolve: a page is downloaded as the page it is, a refusal is reported as what it was */
+        if (is_page) return 1;
+        snprintf(s->err, sizeof(s->err), "HTTP %d", status);
+        return -1;
+    }
+    /* v101.118: invece di un errore cieco, scarica la pagina che
+     * l'host ha restituito e salvala come <nome>.html: l'utente
+     * puo' ispezionarla dal file manager (captcha, link morto,
+     * limiti dell'host). Niente piu' download "fantasma". */
+    char *page = NULL;
+    long plen = dl_fetch_page(page_url,
+        "text/html,application/xhtml+xml,*/*", NULL, &page);
+    if (plen > 0 && page) {
+        pthread_mutex_lock(&g_lock);
+        char hd[200];
+        snprintf(hd, sizeof(hd), "%s", strrchr(s->dest, '/')
+                 ? strrchr(s->dest, '/') + 1 : s->dest);
+        char *hdot = strrchr(hd, '.');
+        if (hdot) *hdot = 0;
+        if (strlen(hd) + 6 < sizeof(hd)) strcat(hd, ".html");
+        else { hd[sizeof(hd) - 6] = 0; strcat(hd, ".html"); }
+        char hdir[512]; const char *hsl = strrchr(s->dest, '/');
+        size_t hdl2 = hsl ? (size_t)(hsl - s->dest) : 0;
+        if (hdl2 >= sizeof(hdir)) hdl2 = sizeof(hdir) - 1;
+        memcpy(hdir, s->dest, hdl2); hdir[hdl2] = 0;
+        snprintf(s->dest, sizeof(s->dest), "%s/%s", hdir, hd);
+        pthread_mutex_unlock(&g_lock);
+        FILE *hf = fopen(s->dest, "wb");
+        if (hf) {
+            fwrite(page, 1, (size_t)plen, hf);
+            fclose(hf); sync();
+            s->have = plen;   /* il file resta (no cleanup 0-byte) */
+        }
+        free(page);
+        snprintf(s->err, sizeof(s->err),
+                 "HTML page saved as .html (captcha/link morto?)");
+    } else {
+        if (page) free(page);
+        snprintf(s->err, sizeof(s->err),
+                 "hosting page blocked (captcha/browser) — usa il tunnel dallo shop");
+    }
+    return -1;
+}
+
 /* Scarica un slot. Ritorna 0 ok / -1 errore / 1 pausa / 2 cancel. */
 static int download_slot(pp_dl_slot *s) {
     char url[1024];
@@ -1098,81 +1252,20 @@ static int download_slot(pp_dl_slot *s) {
     long offset = s->have;
 
     /* v71: se lo slot punta a una pagina di hosting, risolvila nel link
-     * diretto prima di iniziare (salta se l'URL e' gia' un file noto). */
+     * diretto prima di iniziare (salta se l'URL e' gia' un file noto).
+     * accept-any: the name in the URL decides nothing. The link is asked first, and only an answer that is a web
+     * page (or a refusal) makes it a hosting page to resolve: any other answer is the file, whatever its type.
+     * Before, a file whose extension was not in the list above went to the resolver and failed as "an HTML page". */
+    int ask_first = 0;
     if (s->resolve_page) {
         char cur_fn[256];
         url_filename(url, cur_fn, sizeof(cur_fn));
         /* v101.118: anche la query puo' dichiarare un file ("?f=nome.mp4") */
         if (!dl_is_file_ext(cur_fn) && !dl_url_query_file_ext(url)) {
-            DL_STEP("resolve");
-            pp_dl_elog("RESOLVE try label=%s url=%s", s->label, url);
-            char direct[1024];
-            if (dl_resolve_direct(url, direct, sizeof(direct)) == 0) {
-                pthread_mutex_lock(&g_lock);
-                snprintf(s->url, sizeof(s->url), "%s", direct);
-                /* aggiorna anche il nome file di destinazione */
-                char fn2[256];
-                url_filename(direct, fn2, sizeof(fn2));
-                char *slash = strrchr(s->dest, '/');
-                if (slash && fn2[0]) {
-                    char dir[512];
-                    size_t dl2 = (size_t)(slash - s->dest);
-                    if (dl2 >= sizeof(dir)) dl2 = sizeof(dir) - 1;
-                    memcpy(dir, s->dest, dl2); dir[dl2] = 0;
-                    snprintf(s->dest, sizeof(s->dest), "%s/%s", dir, fn2);
-                }
-                pthread_mutex_unlock(&g_lock);
-                snprintf(url, sizeof(url), "%s", direct);
+            if (g_dl_accept_any) ask_first = 1;
+            else {
+                if (dl_slot_resolve(s, url, sizeof(url), 0, 1) != 0) return -1;
                 offset = 0;
-                pp_dl_elog("RESOLVE OK label=%s direct=%s", s->label, direct);
-            } else {
-                pp_dl_elog("RESOLVE FAIL label=%s url=%s", s->label, url);
-                if (g_resolve_blocked) {
-                    /* v7.21: pagina dietro captcha/Cloudflare: non la si scarica (su console
-                     * questo passaggio mandava in crash il motore) e non si riprova */
-                    pthread_mutex_lock(&g_lock);
-                    snprintf(s->err, sizeof(s->err), "%s",
-                             "verification needed (Cloudflare): X to pass it");
-                    pthread_mutex_unlock(&g_lock);
-                    return -1;
-                }
-                /* v101.118: invece di un errore cieco, scarica la pagina che
-                 * l'host ha restituito e salvala come <nome>.html: l'utente
-                 * puo' ispezionarla dal file manager (captcha, link morto,
-                 * limiti dell'host). Niente piu' download "fantasma". */
-                char *page = NULL;
-                long plen = dl_fetch_page(url,
-                    "text/html,application/xhtml+xml,*/*", NULL, &page);
-                if (plen > 0 && page) {
-                    pthread_mutex_lock(&g_lock);
-                    char hd[200];
-                    snprintf(hd, sizeof(hd), "%s", strrchr(s->dest, '/')
-                             ? strrchr(s->dest, '/') + 1 : s->dest);
-                    char *hdot = strrchr(hd, '.');
-                    if (hdot) *hdot = 0;
-                    if (strlen(hd) + 6 < sizeof(hd)) strcat(hd, ".html");
-                    else { hd[sizeof(hd) - 6] = 0; strcat(hd, ".html"); }
-                    char hdir[512]; const char *hsl = strrchr(s->dest, '/');
-                    size_t hdl2 = hsl ? (size_t)(hsl - s->dest) : 0;
-                    if (hdl2 >= sizeof(hdir)) hdl2 = sizeof(hdir) - 1;
-                    memcpy(hdir, s->dest, hdl2); hdir[hdl2] = 0;
-                    snprintf(s->dest, sizeof(s->dest), "%s/%s", hdir, hd);
-                    pthread_mutex_unlock(&g_lock);
-                    FILE *hf = fopen(s->dest, "wb");
-                    if (hf) {
-                        fwrite(page, 1, (size_t)plen, hf);
-                        fclose(hf); sync();
-                        s->have = plen;   /* il file resta (no cleanup 0-byte) */
-                    }
-                    free(page);
-                    snprintf(s->err, sizeof(s->err),
-                             "HTML page saved as .html (captcha/link morto?)");
-                } else {
-                    if (page) free(page);
-                    snprintf(s->err, sizeof(s->err),
-                             "hosting page blocked (captcha/browser) — usa il tunnel dallo shop");
-                }
-                return -1;
             }
         }
     }
@@ -1243,6 +1336,7 @@ redirect:;
     long content_len = -1; int chunked = 0;
     char location[1024]; location[0] = 0;
     char ctype[96]; ctype[0] = 0;
+    int attachment = 0;   /* accept-any: the server says "save this", so it is a file even when it is HTML */
     for (;;) {
         int l = read_line(&conn, line, sizeof(line));
         if (l <= 0) break;
@@ -1257,6 +1351,7 @@ redirect:;
                  strstr(line + 18, "chunked")) chunked = 1;
         else if (strncasecmp(line, "Content-Disposition:", 20) == 0) {
             const char *v = line + 20;
+            if (dl_str_contains_ci(v, "attachment")) attachment = 1;
             const char *fnm = strstr(v, "filename*=UTF-8");
             if (fnm) { fnm = strchr(fnm, 39); if (fnm) fnm += 3; }
             else { fnm = strstr(v, "filename="); if (fnm) { fnm += 9; if (*fnm == 34) fnm++; } }
@@ -1285,11 +1380,13 @@ redirect:;
                      * dichiarato dal server. Ora coprono tutti i placeholder. */
                     if (dl_placeholder_name(base)) {
                         pthread_mutex_lock(&g_lock);
-                        char dir[512]; const char *sl = strrchr(s->dest, '/');
+                        char dir[512], was[256]; const char *sl = strrchr(s->dest, '/');
+                        snprintf(was, sizeof(was), "%s", base);
                         size_t dl2 = sl ? (size_t)(sl - s->dest) : 0;
                         if (dl2 >= sizeof(dir)) dl2 = sizeof(dir) - 1;
                         memcpy(dir, s->dest, dl2); dir[dl2] = 0;
                         snprintf(s->dest, sizeof(s->dest), "%s/%s", dir, dec);
+                        dl_relabel_locked(s, was);
                         pthread_mutex_unlock(&g_lock);
                     }
                 }
@@ -1314,6 +1411,22 @@ redirect:;
         redirects++;
         goto redirect;
     }
+    /* accept-any: the link has answered. A file of any type goes straight on to the download below; a web page
+     * (not sent as an attachment) or a refusal is the hosting-page case, resolved now - once. */
+    if (ask_first) {
+        ask_first = 0;
+        const int answered = status == 200 || status == 206;
+        const int is_page = answered && !attachment && dl_ctype_is_page(ctype);
+        if (is_page || !answered) {
+            if (conn.ssl) { pp_tls_end(conn.ssl); free(conn.ssl); }
+            close(fd);
+            const int r = dl_slot_resolve(s, url, sizeof(url), status, is_page);
+            if (r < 0) return -1;
+            if (r == 0) offset = 0;   /* another link: from its first byte */
+            redirects = 0;
+            goto redirect;            /* r == 1: the same link again, this time keeping what it sends */
+        }
+    }
     if (status == 200 && offset > 0) offset = 0; /* server senza Range: ricomincia */
     if (status != 200 && status != 206) {
         if (conn.ssl) { pp_tls_end(conn.ssl); free(conn.ssl); }
@@ -1337,9 +1450,11 @@ redirect:;
             const char *ext = dl_ext_for_ctype(ctype);
             if (ext) {
                 pthread_mutex_lock(&g_lock);
+                char was[256]; snprintf(was, sizeof(was), "%s", base);
                 size_t bl = strlen(s->dest);
                 if (bin_ph) s->dest[bl - strlen(dot)] = 0;   /* togli .bin/.exfat */
                 strncat(s->dest, ext, sizeof(s->dest) - strlen(s->dest) - 1);
+                dl_relabel_locked(s, was);
                 pthread_mutex_unlock(&g_lock);
             }
         }
@@ -1678,6 +1793,49 @@ static void url_filename(const char *url, char *out, size_t osz) {
     snprintf(out, osz, "%s", dec);
 }
 
+/* accept-any: the list has PP_DL_MAX_ITEMS places and the finished entries keep theirs until someone clears them, so
+ * after a dozen downloads every new one was refused. With no place left, the oldest finished entry leaves the list
+ * (its file stays where it is). Call with g_lock held. */
+static void dl_make_room_locked(void) {
+    if (!g_dl_accept_any) return;
+    int oldest = -1;
+    for (int i = 0; i < PP_DL_MAX_ITEMS; i++) {
+        if (!g_slots[i].used) return;   /* there is room */
+        if (g_slots[i].state != PP_DL_DONE && g_slots[i].state != PP_DL_CANCELED) continue;
+        if (oldest < 0 || g_slots[i].id < g_slots[oldest].id) oldest = i;
+    }
+    if (oldest >= 0) g_slots[oldest].used = 0;
+}
+
+/* A file that reached the console another way (sent from the web panel): listed as finished, like a download, so the
+ * app and the panel show it. dest is the file, already complete. Ritorna id >= 0, -1 se la lista e' piena. */
+int pp_dl_add_finished(const char *dest, const char *label, const char *source) {
+    if (!dest || !*dest) return -1;
+    struct stat st;
+    const long size = stat(dest, &st) == 0 ? (long)st.st_size : 0;
+    int id = -1;
+    pthread_mutex_lock(&g_lock);
+    dl_make_room_locked();
+    for (int i = 0; i < PP_DL_MAX_ITEMS; i++) {
+        if (g_slots[i].used) continue;
+        pp_dl_slot *s = &g_slots[i];
+        memset(s, 0, sizeof(*s));
+        s->used = 1; s->id = g_next_id++;
+        s->state = PP_DL_DONE;
+        snprintf(s->dest, sizeof(s->dest), "%s", dest);
+        const char *base = strrchr(dest, '/');
+        snprintf(s->label, sizeof(s->label), "%s", (label && *label) ? label : (base ? base + 1 : dest));
+        snprintf(s->source, sizeof(s->source), "%s", (source && *source) ? source : "");
+        s->total = size; s->have = size;
+        id = s->id;
+        break;
+    }
+    pthread_mutex_unlock(&g_lock);
+    pp_dl_elog("ADD finished id=%d label=%s src=%s dest=%s", id, (label && *label) ? label : "-",
+               (source && *source) ? source : "-", dest);
+    return id;
+}
+
 int pp_dl_add_ex(const char *url, const char *dest_dir, const char *fname,
                  const char *label, const char *source, int resolve_page) {
     if (!url || !*url) return -1;
@@ -1705,6 +1863,7 @@ int pp_dl_add_ex(const char *url, const char *dest_dir, const char *fname,
         }
     }
     int id = -1;
+    dl_make_room_locked();
     for (int i = 0; i < PP_DL_MAX_ITEMS; i++) {
         if (g_slots[i].used) continue;
         pp_dl_slot *s = &g_slots[i];
@@ -1731,7 +1890,12 @@ int pp_dl_add_ex(const char *url, const char *dest_dir, const char *fname,
             const char *q = strchr(url, '?');
             const char *end = q ? q : url + strlen(url);
             const char *udot = NULL;
-            for (const char *p = url; p < end; p++) if (*p == '.') udot = p;
+            /* only a dot in the LAST segment of the path is an extension. The scan used to cover the whole URL, so a
+             * short link (https://bit.ly/abc) got ".ly/abc" appended: a name with a slash in it, that no fopen()
+             * could create ("could not write file"). */
+            const char *sch = strstr(url, "://");
+            const char *pstart = sch ? strchr(sch + 3, '/') : NULL;
+            for (const char *p = pstart; p && p < end; p++) { if (*p == '/') udot = NULL; else if (*p == '.') udot = p; }
             if (udot && (end - udot) >= 2 && (end - udot) < 8)
                 strncat(fn, udot, sizeof(fn) - strlen(fn) - 1);
             else

@@ -58,6 +58,15 @@ int  pp_dl_add_named(const char *url, const char *dest_dir, const char *fname, c
 int  pp_dl_add_ex(const char *url, const char *dest_dir, const char *fname,
                   const char *label, const char *source, int resolve_page);
 
+/* Torrent & DL: every link is a download, whatever its name or type. With this on, a link is a hosting page to
+ * resolve only when its server answers with a web page (the extension in the URL decides nothing), a page nobody
+ * can turn into a file is saved as the page it is, and a full list drops its oldest finished entry instead of
+ * refusing a new download. Off by default: PS Play keeps its behaviour. */
+void pp_dl_set_accept_any(int on);
+/* A file that reached the console another way (sent from the web panel), listed as a finished download.
+ * dest = the complete file. Returns its id, or -1 when the list has no place. */
+int  pp_dl_add_finished(const char *dest, const char *label, const char *source);
+
 void pp_dl_pause(int id);
 void pp_dl_resume(int id);
 void pp_dl_cancel(int id);   /* ferma ed elimina il file parziale */

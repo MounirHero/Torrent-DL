@@ -8,14 +8,15 @@
  * sua (/data/ps_play/ppdl/queue.db): app e servizio non lavorano mai sugli stessi file.
  *
  * Controllo: TCP su 127.0.0.1:2126, un comando per connessione, risposta a righe.
- *   PING                                   -> PONG ppdl <versione>
+ *   PING                                   -> PONG ptdld <versione> <build>
  *   ADD\t<url>\t<cartella>\t<nome>\t<etichetta>  -> OK <id> | ERR <motivo>
  *   LIST                                   -> una riga per download, poi "."
  *       id \t stato \t scaricati \t totale \t kB/s \t destinazione \t etichetta \t errore
  *   PAUSE|RESUME|CANCEL|REMOVE <id>        -> OK
  *   CLEAR                                  -> OK (toglie i finiti)
  *   QUIT                                   -> OK, poi il servizio si chiude
- * Una sola istanza: se la porta e' occupata, il servizio e' gia' attivo e questo esce. */
+ * Una sola istanza: se la porta e' occupata, il servizio e' gia' attivo e questo esce - dopo una breve attesa, perche'
+ * l'app di una build piu' nuova avvia questo servizio prima di chiedere al vecchio di chiudersi (vedi main). */
 #include "pp_browser_cookie.h"
 #include <ps5/kernel.h>  /* v1.004: elevate so mdbg can read the system browser */
 #include "pp_dl_engine.h"
@@ -32,6 +33,12 @@
 #include <unistd.h>
 
 #define PPDL_VERSION "1.0" /* v8.07: torrent engine; v8.45: browser scan (BSCAN/BSTAT/BSTOP) */
+/* The build this service belongs to (tools/ptdld/build.sh stamps it, and writes the same stamp next to the blob the
+ * app carries). The service stays up with the app closed, so a newer app can find an older service still running:
+ * it tells them apart by this, and replaces the old one (src/concepts/torrentdl.cpp, update_service). */
+#ifndef PTDLD_BUILD
+#define PTDLD_BUILD "dev"
+#endif
 #include "pp_bt_download.h"
 #include <pthread.h>
 #include <unistd.h>
@@ -89,7 +96,7 @@ static int handle(int fd)
     if (ptdl_control(fd, line, reply)) /* ptdld: PIN, NEWPIN, SETTINGS, SET, ADD2, ADD2P, SEARCH */
         return 0;
     if (strcmp(line, "PING") == 0)
-        reply(fd, "PONG ptdld " PPDL_VERSION "\n");
+        reply(fd, "PONG ptdld " PPDL_VERSION " " PTDLD_BUILD "\n");
     else if (strcmp(line, "BSCAN") == 0) /* v8.45: scan the browser for cookies and the download link */
     {
         pp_bck_stop();
@@ -146,11 +153,12 @@ static int handle(int fd)
         const int n = pp_dl_list(items, PP_DL_MAX_ITEMS);
         for (int i = 0; i < n; ++i)
         {
-            char row[1024];
-            /* v8.08: l'URL in fondo (serve all'app per aprire il browser sul captcha) */
-            snprintf(row, sizeof(row), "%d\t%d\t%ld\t%ld\t%.0f\t%s\t%s\t%s\t%s\n", items[i].id, items[i].state,
+            char row[2048]; /* every field at its longest fits: a cut row lost its newline and swallowed the next one */
+            /* v8.08: l'URL in fondo (serve all'app per aprire il browser sul captcha); after it, where the item came
+             * from (PHONE = a link, UPLOAD = a file sent from the web panel) */
+            snprintf(row, sizeof(row), "%d\t%d\t%ld\t%ld\t%.0f\t%s\t%s\t%s\t%s\t%s\n", items[i].id, items[i].state,
                      items[i].have, items[i].total, (double)items[i].kbps, items[i].dest, items[i].label,
-                     items[i].err, items[i].url);
+                     items[i].err, items[i].url, items[i].source);
             reply(fd, row);
         }
         reply(fd, ".\n");
@@ -277,20 +285,50 @@ int main(void)
         ppdl_log("elevated for the browser scan: uid=%d authid=0x%llx", (int)getuid(),
                  (unsigned long long)kernel_get_ucred_authid(getpid()));
     }
-    const int ls = socket(AF_INET, SOCK_STREAM, 0);
-    /* dopo una chiusura la porta resta qualche secondo in TIME_WAIT: senza questo il servizio
-     * riavviato si credeva gia' attivo. Non permette comunque due servizi in ascolto insieme. */
-    int one = 1;
-    if (ls >= 0)
-        setsockopt(ls, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
     struct sockaddr_in a;
     memset(&a, 0, sizeof(a));
     a.sin_family = AF_INET;
     a.sin_port = htons(PPDL_PORT);
     a.sin_addr.s_addr = htonl(INADDR_LOOPBACK); /* solo dalla console stessa */
-    if (ls < 0 || bind(ls, (struct sockaddr *)&a, sizeof(a)) != 0 || listen(ls, 8) != 0)
+    /* An app of a newer build starts this service FIRST and asks the old one to leave only then, so that the old one
+     * is never stopped for a replacement that did not start (src/concepts/torrentdl.cpp, update_service). The old one
+     * lets go of the port at once: wait for it. A service that is simply already running keeps the port, and this one
+     * gives up after the wait (20 s) - one service at a time, as before. */
+    int ls = -1, bind_errno = 0;
+    for (int i = 0; ls < 0 && i <= 80; ++i)
     {
-        ppdl_log("porta %d occupata (errno %d): servizio gia' attivo, esco", PPDL_PORT, errno);
+        if (i)
+            usleep(250 * 1000);
+        const int s = socket(AF_INET, SOCK_STREAM, 0); /* a new socket for each try: nothing is assumed about a refused one */
+        if (s < 0)
+        {
+            bind_errno = errno;
+            break;
+        }
+        /* dopo una chiusura la porta resta qualche secondo in TIME_WAIT: senza questo il servizio
+         * riavviato si credeva gia' attivo. Non permette comunque due servizi in ascolto insieme. */
+        int one = 1;
+        setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+        if (bind(s, (struct sockaddr *)&a, sizeof(a)) == 0)
+            ls = s;
+        else
+        {
+            bind_errno = errno;
+            close(s);
+        }
+    }
+    if (ls < 0)
+    {
+        ppdl_log("porta %d occupata (errno %d): servizio gia' attivo, esco", PPDL_PORT, bind_errno);
+        return 0;
+    }
+    /* The one before closes this port first and puts its queue away after: the queue is read only when it has gone.
+     * Nobody is answered meanwhile (the port does not listen yet), so the app goes on asking until this one is ready. */
+    extern void ptdl_web_wait_port(void);
+    ptdl_web_wait_port();
+    if (listen(ls, 8) != 0)
+    {
+        ppdl_log("porta %d: listen fallita (errno %d), esco", PPDL_PORT, errno);
         return 0;
     }
     pp_dl_engine_init(); /* ricarica la coda e riprende i download interrotti */

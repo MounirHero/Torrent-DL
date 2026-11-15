@@ -1,6 +1,6 @@
 # Torrent & DL
 
-Direct downloads and torrents for the PS5, in their own app. Downloads keep going in the background, and you can add links, magnets and `.torrent` files from your phone or PC.
+Direct downloads and torrents for the PS5, in their own app. Downloads keep going in the background, and you can add links, magnets, `.torrent` files and any other file from your phone or PC.
 
 | | |
 |---|---|
@@ -9,34 +9,37 @@ Direct downloads and torrents for the PS5, in their own app. Downloads keep goin
 | Files | links go to `/data/download`, torrents and magnets to `/data/torrent` |
 | Web panel | `http://<PS5 address>:7777`, protected by a 4-digit PIN |
 
-> **Beta.** This first build has not been tested on a console yet. Expect rough edges and please report what you find.
+> **Beta.** Still being tested on a real console. Expect rough edges and please report what you find.
 
 ## Screenshots
 
-The app's own on-screen interface, drawn by its OpenGL UI kit (the same UI code the console runs, rendered off-screen).
+The app's own on-screen interface, drawn by its OpenGL UI kit (the same UI code the console runs, rendered off-screen), and the web panel as a phone shows it. What they show comes from the real download service at work on a PC, with invented files and sites.
 
-| Downloads | Settings |
+| Downloads | Completed (a link, and a file sent from the panel) |
 |---|---|
-| ![Downloads](screenshots/01-downloads.png) | ![Settings](screenshots/04-settings.png) |
+| ![Downloads](screenshots/01-downloads.png) | ![Completed](screenshots/03-completed.png) |
+| **Torrents tab** | **Settings and search sources** |
+| ![Torrents](screenshots/02-torrents.png) | ![Settings](screenshots/04-settings.png) |
 | **Search (on-screen keyboard)** | **Add from phone or PC (QR)** |
 | ![Search](screenshots/05-search.png) | ![QR panel](screenshots/06-qr-panel.png) |
-| **Options** | **Torrents tab** |
-| ![Options](screenshots/07-options.png) | ![Torrents](screenshots/02-torrents.png) |
+| **Options** | **Web panel on a phone, sending a file** |
+| ![Options](screenshots/07-options.png) | <img src="screenshots/08-web-panel.png" alt="Web panel" width="300"> |
 
 All screenshots are in [`screenshots/`](screenshots).
 
 ## Features
 
-- **Direct links**: HTTP and HTTPS downloads, including file-host pages the engine can resolve.
+- **Direct links of any kind**: HTTP and HTTPS downloads of any file type. What a link is, is decided by what the server answers and not by the extension in its address; file-host pages the engine can resolve are followed to the file.
 - **Torrents and magnet links**, with up to 3 torrents active at once.
 - **Background downloads**: the work is done by `ptdld`, the app's own background service. Close the app and the downloads continue; open it again and you find them where they are.
-- **Web panel for phone and PC**: scan the QR code on the PS5, then paste a link or a magnet, drop `.torrent` files, follow the queue live, pause, resume, remove and change the settings.
-- **Search** in your own **Prowlarr** or **Jackett**, from the PS5 and from the web panel.
+- **Web panel for phone and PC**: scan the QR code on the PS5, then paste a link or a magnet, send `.torrent` files or **any other file of any size** (it is copied to `/data/download`), follow the queue live, pause, resume, remove and change the settings.
+- **Search** with five built-in sources (Torrents-CSV, The Pirate Bay, YTS, EZTV, NYAA) and, if you run them, your own **Prowlarr**, **Jackett** or other Torznab indexers. Every source can be switched on or off, from the PS5 and from the web panel.
+- **Updates itself**: a new build of the app replaces the service of the old one on its own, and the downloads that were running go on from where they were.
 - **Settings**: simultaneous downloads (1 to 5, default 3), active torrents at once (1 to 3), total speed limit.
 
 ## Requirements
 
-- A jailbroken PS5 with an **ELF loader listening on port 9021**. The app uses it once, at its first start, to launch the background service.
+- A jailbroken PS5 with an **ELF loader listening on port 9021**. The app uses it to launch the background service, and to replace it after an update of the app.
 - A way to install `.ffpkg` images, for example **ShadowMountPlus**, which mounts the images it finds in `/data/homebrew`.
 
 ## Installation
@@ -76,6 +79,8 @@ The left stick and the D-pad move the selection everywhere.
 | | L1 / R1 | All, torrents, direct links |
 | Options menu | ✕ | Choose |
 | | ← / → | Change a value |
+| Settings | ← / → | Change a value, switch a search source on or off |
+| | OPTIONS | Remove a source you added |
 | Full-screen QR | △ | New PIN: other devices must type it again |
 
 The **queue** has four tabs: Downloads, Torrents, Completed and Settings.
@@ -86,19 +91,21 @@ The **OPTIONS** menu has two parts. For the selected download: pause or resume, 
 
 Open `http://<PS5 address>:7777` on any device on the same network.
 
-- **Download**: paste a link or a magnet and press Download. Magnets go to `/data/torrent`, everything else to `/data/download`.
-- **.torrent files**: tap the drop area or drag the files onto it.
+- **Download**: paste a link or a magnet and press Download. Magnets go to `/data/torrent`, everything else to `/data/download`. An address without `https://` and a bare info-hash are understood too.
+- **Files**: tap the drop area or drag files onto it. `.torrent` files start as torrents; any other file, whatever its type and size, is copied to `/data/download` and listed with the finished downloads.
 - **Search**: type some words and press Search, then Send to PS5 on a result.
 - **On the PS5 now**: the live queue, with pause, resume and remove, and Clear finished.
-- **Settings**: simultaneous downloads, active torrents, speed limit, and your Prowlarr and Jackett.
+- **Settings**: simultaneous downloads, active torrents, speed limit, your Prowlarr and Jackett, and the search sources.
 
-## Search with Prowlarr or Jackett
+## Search sources
 
-Torrent & DL searches the indexers **you** run: it has no search sources of its own.
+Search works as it is, with five built-in sources: **Torrents-CSV**, **The Pirate Bay**, **YTS**, **EZTV** and **NYAA**. Switch each one on or off under **Settings** on the PS5 (← / →), or under **Search sources** in the web panel.
+
+To add the indexers you run yourself:
 
 1. Open the web panel, then **Settings**.
-2. Fill in the address and the API key of your Prowlarr (for example `http://192.168.1.10:9696`) or Jackett (for example `http://192.168.1.10:9117`), or both. Press **Save**.
-3. Search from the PS5 (□) or from the panel. Results are sorted by seeds.
+2. Fill in the address and the API key of your Prowlarr (for example `http://192.168.1.10:9696`) or Jackett (for example `http://192.168.1.10:9117`), or both, and press **Save**. Any other Torznab source goes under **Add a source**: a name, its address (or a full URL with `{q}` for the search text and `{key}` for the key) and, if it needs one, the API key.
+3. Search from the PS5 (□) or from the panel. The results of every source that is on come together, sorted by seeds.
 
 The API keys stay on the PS5, in `/data/ptdl/ptdld/settings.txt`. The panel only shows whether a key is saved.
 
@@ -108,10 +115,10 @@ The API keys stay on the PS5, in `/data/ptdl/ptdld/settings.txt`. The panel only
 |---|---|
 | `/data/download` | Finished and partial direct downloads |
 | `/data/torrent` | Torrent and magnet downloads |
-| `/data/ptdl/ptdld` | The service: queue, `settings.txt`, `pin.txt`, `ptdld.log`, `incoming/` (uploaded `.torrent` files), `bt/` (torrent engine state) |
+| `/data/ptdl/ptdld` | The service: `settings.txt`, `pin.txt`, `ptdld.log`, `incoming/` (uploaded `.torrent` files), `bt/` (torrent engine state) |
 | `/data/ptdl` | The app's own data |
 
-Torrent & DL shares a few read-only things with **PS Play**: the certificate bundle, the Real-Debrid and TorBox keys, the download time window and the engine log in `/data/ps_play`. Its queue, settings, PIN, log and torrent state are its own, so the two apps never touch each other's downloads.
+Torrent & DL shares a few things with **PS Play**, in `/data/ps_play`: the certificate bundle, the Real-Debrid and TorBox keys, the download time window, the engine log and, in this beta, the file that remembers the unfinished direct downloads (`logs/queue.db`). Its settings, PIN, log and torrent state are its own.
 
 ## Ports
 
@@ -119,7 +126,7 @@ Torrent & DL shares a few read-only things with **PS Play**: the certificate bun
 |---|---|
 | 7777 | Web panel (local network) |
 | 7778 | The app talking to the service (console only) |
-| 9021 | ELF loader, used once to start the service |
+| 9021 | ELF loader, used to start the service and to replace it after an update |
 
 None of them clash with PS Play (2124 web panel, 2126 download service).
 
@@ -128,15 +135,19 @@ None of them clash with PS Play (2124 web panel, 2126 download service).
 - **"The download service is not running"**: the ELF loader on port 9021 is not running. Start it, then reopen the app.
 - **The panel does not open**: the phone or PC must be on the same network as the PS5. Check the address on the QR card.
 - **"Wrong PIN"**: press the touchpad on the PS5 to see the current PIN. △ there makes a new one.
-- **The search asks for Prowlarr or Jackett**: set them in the web panel, under Settings.
+- **The search finds nothing**: check that at least one source is on (Settings on the PS5, or Search sources in the panel).
+- **"Service update waits for the torrents to finish"**: a new build of the app found the service of the old one still running, with a torrent that is not finished. It goes on using it and replaces it by itself as soon as the torrents are finished or removed.
+- **"Old download service in use: no ELF loader on port 9021"**: the same, but the ELF loader is not running, so the new service could not be started. Start the loader, then reopen the app.
 - **Logs**: `/data/ptdl/ptdld/ptdld.log`.
 
 ## Known limitations of this beta
 
 - At most 3 torrents at once (the engine has 3 slots).
 - No scheduled downloads and no choice of single files inside a torrent yet.
-- Prowlarr and Jackett can be set only from the web panel.
-- The on-screen look and controller feel have only been checked in off-screen renders (the screenshots above), not yet on a real console.
+- A torrent that is not finished is not carried over a restart of the console or of the service: its data stays in `/data/torrent`, and it has to be added again.
+- Prowlarr, Jackett and your own sources can be set only from the web panel.
+- Links are HTTP and HTTPS only (no `ftp://`).
+- The screenshots above are off-screen renders of the app's own interface, not photos of a console.
 
 ## Source code and building
 

@@ -16,8 +16,8 @@ header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14p
 h1{font-size:20px;margin:0}
 .pill{padding:4px 10px;border-radius:999px;background:rgba(52,211,153,.18);color:var(--accl);font-size:12px;font-weight:600}
 .stats{margin-left:auto;color:var(--sub);font-weight:600;font-size:13px}
-.grid{display:grid;grid-template-columns:1fr;gap:16px}
-@media(min-width:900px){.grid{grid-template-columns:1.3fr 1fr}}
+.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+@media(min-width:900px){.grid{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
 .input{display:flex;gap:8px;align-items:center;background:rgba(255,255,255,.08);border:2px solid rgba(52,211,153,.7);border-radius:14px;padding:4px 6px 4px 12px}
 .input input{flex:1;background:none;border:0;color:var(--txt);font-size:16px;padding:10px 0;outline:none;min-width:0}
@@ -66,9 +66,10 @@ button.on{background:var(--acc);color:var(--accdk)}
         <div class="row">
           <button class="pri" id="go">Download</button>
           <button id="find">Search</button>
-          <label class="btn drop" id="drop">Drop .torrent files here or tap<input type="file" id="file" accept=".torrent" multiple hidden></label>
+          <label class="btn drop" id="drop">Drop any file here or tap to send it<input type="file" id="file" multiple hidden></label>
         </div>
-        <div class="muted" style="margin-top:8px">Torrents and magnets go to /data/torrent, everything else to /data/download.</div>
+        <div id="ups"></div>
+        <div class="muted" style="margin-top:8px">Any link and any file, whatever its type. Torrents and magnets go to /data/torrent, everything else to /data/download.</div>
       </div>
       <div class="sec"><span id="restitle">Search</span><span id="ressrc"></span></div>
       <div id="results" class="muted">Type something and press Search. Results come from every source you have switched on below.</div>
@@ -121,7 +122,7 @@ async function api(path, body) {
   return r.json();
 }
 const form = o => Object.entries(o).map(([k, v]) => encodeURIComponent(k) + '=' + encodeURIComponent(v)).join('&');
-let cfg = null;
+let cfg = null, freeNow = -1;
 function steps(id, val, max, key) {
   const el = $(id); el.innerHTML = '';
   for (let i = 1; i <= max; i++) { const b = document.createElement('button'); b.textContent = i; if (i === val) b.className = 'on';
@@ -133,12 +134,14 @@ async function refresh() {
     $('#conn').textContent = 'connected';
     const items = s.items || [];
     const speed = items.reduce((a, i) => a + (i.state === 'active' && i.kbps ? i.kbps : 0), 0);
+    freeNow = s.free;
     $('#stats').textContent = (speed > 0 ? '\u2193 ' + (speed >= 1024 ? (speed / 1024).toFixed(1) + ' MB/s' : Math.round(speed) + ' kB/s') + '   ' : '') + (s.free > 0 ? size(s.free) + ' free' : '');
     $('#queue').innerHTML = items.length ? items.map(i => {
       const pct = i.kind === 'bt' ? i.progress : (i.total > 0 ? Math.floor(100 * i.have / i.total) : 0);
-      const sub = i.kind === 'bt' ? `Torrent \u00b7 ${i.state} \u00b7 ${i.peers} peers` : `${i.state}${i.kbps > 0 && i.state === 'active' ? ' \u00b7 ' + Math.round(i.kbps) + ' kB/s' : ''}${i.total > 0 ? ' \u00b7 ' + size(i.have) + ' / ' + size(i.total) : ''}`;
+      const sent = i.kind !== 'bt' && i.src === 'UPLOAD';
+      const sub = i.kind === 'bt' ? `Torrent \u00b7 ${i.state} \u00b7 ${i.peers} peers` : sent ? 'Sent from the panel' + (i.total > 0 ? ' \u00b7 ' + size(i.total) : '') : `${i.state}${i.kbps > 0 && i.state === 'active' ? ' \u00b7 ' + Math.round(i.kbps) + ' kB/s' : ''}${i.total > 0 ? ' \u00b7 ' + size(i.have) + ' / ' + size(i.total) : ''}`;
       const act = i.state === 'paused' ? 'resume' : (i.state === 'active' || i.state === 'queued') ? 'pause' : null;
-      return `<div class="item"><div class="k">${i.kind === 'bt' ? 'U' : '&#8681;'}</div><div class="b"><div class="t">${esc(i.label)}</div>
+      return `<div class="item"><div class="k">${i.kind === 'bt' ? 'U' : sent ? '&#8679;' : '&#8681;'}</div><div class="b"><div class="t">${esc(i.label)}</div>
         <div class="s ${i.err ? 'err' : ''}">${esc(i.err || sub)}</div>${i.state !== 'done' ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ''}</div>
         ${act ? `<button class="small" onclick="cmd('${act}','${i.id}')">${act === 'pause' ? 'Pause' : 'Resume'}</button>` : ''}
         <button class="small" onclick="cmd('${i.state === 'done' ? 'remove' : 'cancel'}','${i.id}')">&#10005;</button></div>`; }).join('') : '<div class="muted">Nothing yet: paste a link or search.</div>';
@@ -186,7 +189,20 @@ async function search(q) {
   window.hits = r.results;
 }
 function sendHit(k) { const h = window.hits[k]; add(h.link, h.title); }
-$('#go').onclick = () => { const v = $('#q').value.trim(); if (!v) return; if (/^(https?|ftp|magnet):/i.test(v)) { add(v); $('#q').value = ''; } else search(v); };
+// the link in what was typed, or '' when it is words to search for
+function linkOf(v) {
+  if (/^(https?|magnet):/i.test(v)) return v;
+  if (/^[a-f0-9]{40}$/i.test(v)) return 'magnet:?xt=urn:btih:' + v;                                   // a bare info-hash
+  if (/\s/.test(v)) return '';
+  if (/^([a-z0-9-]+\.)+[a-z]{2,}(:\d+)?\/\S+$/i.test(v)) return 'https://' + v;                         // a link without its "https://"
+  if (/^\d{1,3}(\.\d{1,3}){3}(:\d+)?\/\S+$/.test(v)) return 'http://' + v;                              // ...or an address on the home network
+  return '';
+}
+const otherScheme = v => /^[a-z][a-z0-9+.-]*:\/\//i.test(v);
+$('#go').onclick = () => { const v = $('#q').value.trim(); if (!v) return; const l = linkOf(v);
+  if (l) { add(l); $('#q').value = ''; }
+  else if (otherScheme(v)) toast('Only http and https links, magnets and files can be sent');
+  else search(v); };
 $('#find').onclick = () => { const v = $('#q').value.trim(); if (v) search(v); };
 $('#q').onkeydown = e => { if (e.key === 'Enter') $('#go').click(); };
 $('#clear').onclick = () => cmd('clear', '0');
@@ -203,18 +219,57 @@ $('#addsrc').onclick = async () => {
   if (r.ok) { $('#c_name').value = ''; $('#c_url').value = ''; $('#c_key').value = ''; toast('Source added'); refresh(); }
   else toast('Could not add (12 custom max)');
 };
-async function upload(files) {
+// files on their way to the PS5 (any type, any size: the browser streams them from the disk, nothing is read into memory)
+const ups = []; let upSeq = 0;
+function drawUps() {
+  $('#ups').innerHTML = ups.map(u => `<div class="item" style="margin:8px 0 0"><div class="k">&#8679;</div><div class="b"><div class="t">${esc(u.name)}</div>
+    <div class="s ${u.state === 'error' ? 'err' : ''}">${esc(u.msg)}</div>${u.state === 'sending' ? `<div class="bar"><i style="width:${u.total ? Math.floor(100 * u.sent / u.total) : 0}%"></i></div>` : ''}</div>
+    ${u.state === 'sending' ? `<button class="small" onclick="stopUp(${u.id})">&#10005;</button>` : ''}</div>`).join('');
+}
+function stopUp(id) { const u = ups.find(x => x.id === id); if (u && u.xhr) u.xhr.abort(); }
+function sendFile(f) {
+  return new Promise(done => {
+    const u = {id: ++upSeq, name: f.name, sent: 0, total: f.size, state: 'sending', msg: 'Sending...', t0: Date.now(), drawn: 0};
+    ups.push(u);
+    const end = (ok, msg) => { u.state = ok ? 'done' : 'error'; u.msg = msg; drawUps();
+      setTimeout(() => { const k = ups.indexOf(u); if (k >= 0) ups.splice(k, 1); drawUps(); }, ok ? 4000 : 9000); refresh(); done(ok); };
+    if (freeNow > 0 && f.size + 64 * 1048576 > freeNow) { end(false, 'Not enough free space on the PS5 (' + size(freeNow) + ' free)'); return; }
+    if (!f.size) { end(false, 'The file is empty'); return; }
+    const x = new XMLHttpRequest(); u.xhr = x;
+    x.open('POST', '/api/upload');
+    x.setRequestHeader('X-Filename', encodeURIComponent(f.name));          // a header cannot carry every character: the PS5 decodes it
+    x.upload.onprogress = e => { u.sent = e.loaded; const now = Date.now(), dt = (now - u.t0) / 1000;
+      u.msg = size(e.loaded) + ' / ' + size(f.size) + (dt > 0.5 && e.loaded ? ' \u00b7 ' + size(e.loaded / dt) + '/s' : '');
+      if (now - u.drawn > 250) { u.drawn = now; drawUps(); } };              // not at every event: the Stop button must stay tappable
+    x.onload = () => {
+      if (x.status === 401) { $('#pinbox').style.display = 'flex'; end(false, 'The PIN is needed: type it, then send the file again'); return; }
+      let j = {}; try { j = JSON.parse(x.responseText); } catch (e) {}
+      end(!!j.ok, j.ok ? 'On the PS5: /data/download/' + j.name : (j.err || 'The PS5 did not take the file')); };
+    x.onerror = () => end(false, 'The connection was lost while sending');
+    x.onabort = () => end(false, 'Stopped');
+    drawUps();
+    x.send(f);
+  });
+}
+async function upload(list) {
+  const files = Array.from(list || []);
   for (const f of files) {
-    const r = await fetch('/api/torrent', {method: 'POST', headers: {'X-Filename': f.name}, body: await f.arrayBuffer()});
-    const j = await r.json().catch(() => ({})); toast(j.ok ? f.name + ' sent to the PS5' : f.name + ': not added');
+    if (/\.torrent$/i.test(f.name) && f.size <= 8 * 1048576) {                // a torrent starts; anything else is saved as it is
+      const r = await fetch('/api/torrent', {method: 'POST', headers: {'X-Filename': encodeURIComponent(f.name)}, body: await f.arrayBuffer()});
+      if (r.status === 401) { $('#pinbox').style.display = 'flex'; break; }
+      const j = await r.json().catch(() => ({})); toast(j.ok ? f.name + ': torrent started' : f.name + ': not a valid torrent');
+    } else await sendFile(f);
   }
+  $('#file').value = '';                                                      // the same file can be chosen again
   refresh();
 }
 $('#file').onchange = e => upload(e.target.files);
 const drop = $('#drop');
 ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
 ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
-drop.addEventListener('drop', e => upload(e.dataTransfer.files));
+drop.addEventListener('drop', e => {
+  if (e.dataTransfer.files.length) { upload(e.dataTransfer.files); return; }
+  const l = linkOf((e.dataTransfer.getData('text') || '').trim()); if (l) add(l); });
 $('#pinok').onclick = async () => { const r = await fetch('/api/login', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: 'pin=' + $('#pin').value});
   if (r.ok) { $('#pinbox').style.display = 'none'; refresh(); } else toast('Wrong PIN'); };
 refresh(); setInterval(refresh, 2000);

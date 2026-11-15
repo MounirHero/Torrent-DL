@@ -20,6 +20,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -34,6 +35,7 @@
 extern "C" {
 extern const unsigned char g_ptdld_elf[];
 extern const unsigned long g_ptdld_elf_len;
+extern const char g_ptdld_build[]; // the build of that service: what it answers to PING (tools/ptdld/build.sh)
 }
 
 namespace hui::concepts
@@ -92,6 +94,17 @@ std::vector<std::string> split(const std::string &s, char sep)
     for (;;) { const std::size_t b = s.find(sep, a); v.push_back(s.substr(a, b == std::string::npos ? std::string::npos : b - a)); if (b == std::string::npos) break; a = b + 1; }
     return v;
 }
+bool unfinished_torrents(const std::string &tlist)
+{   // TLIST: slot status progress ...   status 1-3 = on its way (paused or not), 4 = finished, 5 = error
+    for (const auto &ln : split(tlist, '\n'))
+    {
+        const auto f = split(ln, '\t');
+        if (ln == "." || f.size() < 3) continue;
+        const int st = std::atoi(f[1].c_str());
+        if (st >= 1 && st <= 3 && std::atoi(f[2].c_str()) < 100) return true;
+    }
+    return false;
+}
 std::string human(long long b)
 {
     char t[32];
@@ -108,6 +121,34 @@ std::string speed(float kbps)
     else std::snprintf(t, sizeof t, "%.0f KB/s", static_cast<double>(kbps));
     return t;
 }
+// Names come from anywhere now (any file, any link), so a cut must fall between two characters, never inside one:
+// the first n bytes and "...", or "..." and the last n bytes.
+std::string clip(const std::string &s, std::size_t n)
+{
+    if (s.size() <= n + 2) return s;
+    std::size_t k = n;
+    while (k > 0 && (static_cast<unsigned char>(s[k]) & 0xC0) == 0x80) --k;
+    return s.substr(0, k) + "...";
+}
+std::string clip_tail(const std::string &s, std::size_t n)
+{
+    if (s.size() <= n + 2) return s;
+    std::size_t k = s.size() - n;
+    while (k < s.size() && (static_cast<unsigned char>(s[k]) & 0xC0) == 0x80) ++k;
+    return "..." + s.substr(k);
+}
+// The site a link points to ("https://cdn.example.org/a/b.iso" -> "cdn.example.org"). A row of the list has room for
+// that, not for the whole link: a long one ran into the speed and the size on its right.
+std::string site_of(const std::string &url)
+{
+    std::size_t a = url.find("://");
+    a = a == std::string::npos ? 0 : a + 3;
+    const std::size_t b = url.find_first_of("/?#", a);
+    std::string host = url.substr(a, b == std::string::npos ? std::string::npos : b - a);
+    const std::size_t at = host.rfind('@');
+    if (at != std::string::npos) host = host.substr(at + 1); // a link's user and password stay off the screen
+    return clip(host, 34);
+}
 
 struct Item
 {
@@ -118,6 +159,7 @@ struct Item
     float kbps = 0.0f;
     int progress = 0, peers = 0;
     std::string label, dest, err, src;
+    std::string origin; // PHONE = a link, UPLOAD = a file sent from the web panel (ptdld's LIST, after the URL)
 };
 struct Hit
 {
@@ -174,6 +216,7 @@ class TorrentDl final : public app::Concept
     std::vector<Src> srcs_; // the search sources and their on/off state
     bool online_ = false, searching_ = false, search_ok_ = false;
     std::string pin_, ip_, status_;
+    std::string svc_note_; // why the service of an older build is still the one running (in the header while it lasts)
     int max_dl_ = 3, max_tr_ = 3, cap_ = 0;
     bool idx_set_ = false;
     long long free_ = -1;
@@ -190,6 +233,8 @@ class TorrentDl final : public app::Concept
     void push(const std::string &c) { std::lock_guard<std::mutex> lk(mx_); pending_.push_back(c); }
     void notify(const std::string &s) { note_ = s; note_t_ = 3.0f; }
     void loop();
+    enum class Update { done, no_loader, failed }; // the new service answers / the old one stays / neither is there
+    Update update_service();
     void start_search() { std::lock_guard<std::mutex> lk(mx_); search_q_ = query_; searching_ = !query_.empty(); hits_.clear(); hit_sel_ = 0; }
     std::vector<Item> tab_items(int tab) const;
     void act_on(const Item &it, const char *verb);
@@ -208,14 +253,90 @@ class TorrentDl final : public app::Concept
     void draw_qr_overlay(gfx::DrawList &l) const;
 };
 
+// The service stays up with the app closed, so a new build of the app can find the service of an older build still
+// running - and would go on talking to it, with none of what the new build brings. That one is replaced by the service
+// this app carries, in an order that loses nothing on the way:
+//  - what is coming down is paused first (the old service leaves only when none of its downloads is writing) and
+//    started again in the new one, which loads its queue paused;
+//  - the new service goes to the ELF loader BEFORE the old one is asked to leave, and waits for the old one's port
+//    (tools/ptdld/ptdld_main.c): with no loader to take it, the old service is left alone and its downloads go on;
+//  - torrents do not survive a restart of the service, so loop() comes here only when the old one has none unfinished.
+TorrentDl::Update TorrentDl::update_service()
+{
+    { std::lock_guard<std::mutex> lk(mx_); status_ = "Updating the download service..."; }
+    const auto rows = [](const std::string &out)
+    {   // LIST: id state have total kbps dest label err url ...   state 0 = queued, 1 = active, 2 = paused
+        std::vector<std::vector<std::string>> v;
+        for (const auto &ln : split(out, '\n'))
+        {
+            auto f = split(ln, '\t');
+            if (ln != "." && f.size() >= 7) v.push_back(std::move(f));
+        }
+        return v;
+    };
+    // what tells a download from the others across the restart: its link (ids start again, and a file can still take
+    // its real name while it starts), or the file for a service too old to give the link
+    const auto key = [](const std::vector<std::string> &f) { return f.size() > 8 && !f[8].empty() ? f[8] : f[5]; };
+    std::string out;
+    std::vector<std::string> running, ids; // what was coming down: for the new service, and for the old one if it stays
+    if (ctl("LIST", &out))
+        for (const auto &f : rows(out))
+            if (f[1] == "0" || f[1] == "1") { ctl("PAUSE " + f[0], nullptr); running.push_back(key(f)); ids.push_back(f[0]); }
+    for (int i = 0; i < 20 && !quit_; ++i)
+    {   // until none of them is writing any more
+        out.clear();
+        bool active = false;
+        if (ctl("LIST", &out))
+            for (const auto &f : rows(out)) active |= f[1] == "1";
+        if (!active) break;
+        ::usleep(250000);
+    }
+    if (!send_to_loader(g_ptdld_elf, g_ptdld_elf_len))
+    {   // no ELF loader to start the new one: the old service stays, with its downloads running again
+        for (const auto &id : ids) ctl("RESUME " + id, nullptr);
+        return Update::no_loader;
+    }
+    ctl("QUIT", nullptr);
+    bool up = false;
+    for (int i = 0; i < 60 && !quit_ && !up; ++i)
+    {   // the new one takes the port the old one lets go of, and answers once the old one has gone
+        ::usleep(250000);
+        std::string pong;
+        up = ctl("PING", &pong, 500) && pong.find(g_ptdld_build) != std::string::npos;
+    }
+    out.clear();
+    if (up && !running.empty() && ctl("LIST", &out))
+        for (const auto &f : rows(out))
+            if (f[1] == "2" && std::find(running.begin(), running.end(), key(f)) != running.end()) ctl("RESUME " + f[0], nullptr);
+    return up ? Update::done : Update::failed;
+}
+
 void TorrentDl::loop()
 {
     int tick = 0;
-    bool tried_start = false;
+    bool tried_start = false, build_settled = false, old_kept = false;
     while (!quit_)
     {
-        std::string pong;
+        std::string pong, svc;
         bool up = ctl("PING", &pong) && pong.find("ptdld") != std::string::npos;
+        if (up && !build_settled)
+        {
+            std::string tl;
+            if (pong.find(g_ptdld_build) != std::string::npos) build_settled = true; // this app's own service
+            else if (ctl("TLIST", &tl)) // the service of another build (no answer: look again on the next pass)
+            {
+                if (unfinished_torrents(tl)) svc = "Service update waits for the torrents to finish";
+                else
+                {   // nothing it would take away with it: this app's own takes its place (once: whatever answers after, stays)
+                    build_settled = true;
+                    const Update r = update_service();
+                    old_kept = r == Update::no_loader;
+                    up = r != Update::failed;
+                    tried_start = up; // the old one left and the new one did not come: the start below has its one go
+                }
+            }
+        }
+        if (old_kept && up) svc = "Old download service in use: no ELF loader on port 9021";
         if (!up && !tried_start)
         {   // start ptdld: send it to the ELF loader, then wait for it
             tried_start = true;
@@ -263,6 +384,7 @@ void TorrentDl::loop()
                 it.dest = f[5]; it.label = f[6].empty() ? f[5].substr(f[5].rfind('/') + 1) : f[6];
                 if (f.size() > 7) it.err = f[7];
                 if (f.size() > 8) it.src = f[8];
+                if (f.size() > 9) it.origin = f[9];
                 it.progress = it.total > 0 ? static_cast<int>(100 * it.have / it.total) : 0;
                 items.push_back(std::move(it));
             }
@@ -320,6 +442,7 @@ void TorrentDl::loop()
             }
             if (have_srcs) srcs_ = std::move(srcs);
             status_ = up ? "" : "The download service is not running: is the ELF loader (port 9021) on?";
+            svc_note_ = svc;
         }
         ++tick;
         for (int i = 0; i < 10 && !quit_; ++i) ::usleep(100000);
@@ -549,10 +672,12 @@ void TorrentDl::header(gfx::DrawList &l) const
     ui::text(l, f.regular, "Search links and torrents", 680, 92, 21, kSub);
     ui::draw_button(l, f, ui::GlyphStyle::dark(), ui::Button::square, 1066, 84, 20);
     float total = 0.0f; long long fr;
+    std::string svc;
     {
         std::lock_guard<std::mutex> lk(mx_);
         for (const auto &it : items_) if (it.state == "active") total += it.kbps;
         fr = free_;
+        svc = svc_note_;
     }
     l.rounded_rect({1330, 58, 292, 52}, 26, kWhite.with_alpha(0.07f));
     ui::text(l, f.semibold, "\xE2\x86\x93 " + speed(total), 1476, 92, 23, kWhite, gfx::Align::center);
@@ -570,6 +695,13 @@ void TorrentDl::header(gfx::DrawList &l) const
         l.rounded_rect({x, 136, w, 48}, 24, on ? kAcc : kWhite.with_alpha(0.07f));
         ui::text(l, f.semibold, lab, x + w / 2, 168, 22, on ? kAccDk : kSub, gfx::Align::center);
         x += w + 14;
+    }
+    if (!svc.empty())
+    {   // the service of an older build is still the one running, and why: beside the tabs for as long as it lasts
+        const float w = f.regular.measure(svc, 18) + 58;
+        l.bordered_rect({x + 12, 140, w, 40}, 20, kAcc.with_alpha(0.08f), 1.5f, kAcc.with_alpha(0.40f));
+        l.rounded_rect({x + 30, 155, 10, 10}, 5, kAccL);
+        ui::text(l, f.regular, svc, x + 52, 166, 18, kAccL);
     }
     char fs[64]; std::snprintf(fs, sizeof fs, "/data  \xC2\xB7  %s free", fr >= 0 ? human(fr).c_str() : "?");
     ui::text(l, f.regular, fs, 1840, 168, 20, kSub, gfx::Align::right);
@@ -615,7 +747,7 @@ void TorrentDl::draw_queue(gfx::DrawList &l) const
     {
         l.rounded_rect({80, 214, 1140, 300}, 22, kWhite.with_alpha(0.04f));
         ui::text(l, f.semibold, status.empty() ? (tab_ == 2 ? "Nothing finished yet" : "Nothing here yet") : status, 650, 340, 28, kWhite, gfx::Align::center);
-        ui::text(l, f.regular, "Add links, magnets and .torrent files from your phone or PC: scan the QR code", 650, 386, 20, kSub, gfx::Align::center);
+        ui::text(l, f.regular, "Add links, magnets, torrents or any file from your phone or PC: scan the QR code", 650, 386, 20, kSub, gfx::Align::center);
     }
     for (int k = first; k < static_cast<int>(list.size()) && k < first + 5; ++k)
     {
@@ -627,13 +759,12 @@ void TorrentDl::draw_queue(gfx::DrawList &l) const
         const Color col = it.state == "active" ? kAcc : it.state == "seeding" || it.state == "done" ? kLime : it.state == "error" ? kRed : kDim;
         l.rounded_rect({106, y + 26, 76, 76}, 18, col.with_alpha(0.17f));
         glyph(l, it, 144, y + 64, col);
-        std::string name = it.label;
-        if (name.size() > 52) name = name.substr(0, 50) + "...";
-        ui::text(l, f.semibold, name, 210, y + 50, 27, kWhite);
-        std::string sub = (it.bt ? "Torrent" : "Direct link") + std::string("  \xC2\xB7  ");
+        ui::text(l, f.semibold, clip(it.label, 50), 210, y + 50, 27, kWhite);
+        const bool sent = !it.bt && it.origin == "UPLOAD"; // a file sent from the web panel, not a link
+        std::string sub = (it.bt ? "Torrent" : sent ? "Sent from the web panel" : "Direct link") + std::string("  \xC2\xB7  ");
         if (!it.err.empty() && it.state == "error") sub += it.err;
         else if (it.bt) sub += std::to_string(it.peers) + " peers  \xE2\x86\x92  /data/torrent";
-        else sub += (it.src.empty() ? std::string() : it.src + "  \xE2\x86\x92  ") + "/data/download";
+        else sub += (it.src.empty() ? std::string() : site_of(it.src) + "  \xE2\x86\x92  ") + "/data/download";
         ui::text(l, f.regular, sub, 210, y + 84, 19, it.state == "error" ? kRed : kSub);
         if (it.state != "done")
         {
@@ -655,8 +786,7 @@ void TorrentDl::draw_queue(gfx::DrawList &l) const
     if (!list.empty())
     {
         const Item &it = list[static_cast<std::size_t>(sel)];
-        std::string name = it.label; if (name.size() > 38) name = name.substr(0, 36) + "...";
-        ui::text(l, f.semibold, name, 1296, 300, 22, kWhite);
+        ui::text(l, f.semibold, clip(it.label, 36), 1296, 300, 22, kWhite);
         l.ring(1386, 410, 72, 13, kWhite.with_alpha(0.11f));
         l.arc(1386, 410, 72, 13, -1.5708f, 6.2832f * std::clamp(static_cast<float>(it.progress) / 100.0f, 0.0f, 1.0f), kAcc);
         ui::text(l, f.semibold, std::to_string(it.progress) + "%", 1386, 420, 32, kWhite, gfx::Align::center);
@@ -664,7 +794,7 @@ void TorrentDl::draw_queue(gfx::DrawList &l) const
         ui::text(l, f.regular, "Speed / state", 1490, 360, 16, kDim); ui::text(l, f.semibold, a, 1490, 388, 22, kWhite);
         ui::text(l, f.regular, it.bt ? "Peers" : "Downloaded", 1490, 424, 16, kDim);
         ui::text(l, f.semibold, it.bt ? std::to_string(it.peers) : (it.total > 0 ? human(it.have) + " / " + human(it.total) : human(it.have)), 1490, 452, 22, kWhite);
-        std::string dest = it.dest; if (dest.size() > 52) dest = "..." + dest.substr(dest.size() - 50);
+        const std::string dest = clip_tail(it.dest, 50);
         ui::text(l, f.regular, dest, 1296, 560, 15, kSub);
     }
     // the QR card
@@ -672,8 +802,8 @@ void TorrentDl::draw_queue(gfx::DrawList &l) const
     draw_qr(l, 1286, 642, 256);
     ui::text(l, f.title.font ? f.title : f.semibold, "ADD FROM YOUR", 1566, 682, 28, kAccL);
     ui::text(l, f.title.font ? f.title : f.semibold, "PHONE OR PC", 1566, 714, 28, kAccL);
-    ui::text(l, f.regular, "Scan, then paste a link,", 1566, 752, 17, kSub);
-    ui::text(l, f.regular, "a magnet, or search.", 1566, 776, 17, kSub);
+    ui::text(l, f.regular, "Paste a link or magnet,", 1566, 752, 17, kSub);
+    ui::text(l, f.regular, "send any file, or search.", 1566, 776, 17, kSub);
     std::string pin, ip;
     { std::lock_guard<std::mutex> lk(mx_); pin = pin_; ip = ip_; }
     l.rounded_rect({1566, 790, 250, 36}, 18, Color::rgb(0x000000, 0.28f));
@@ -737,8 +867,8 @@ void TorrentDl::draw_details(gfx::DrawList &l) const
     if (list.empty()) return;
     const Item &it = list[static_cast<std::size_t>(std::clamp(sel_[tab_], 0, static_cast<int>(list.size()) - 1))];
     l.rounded_rect({80, 150, 1760, 820}, 30, kWhite.with_alpha(0.06f));
-    ui::text(l, f.title.font ? f.title : f.semibold, it.bt ? "TORRENT" : "DIRECT LINK", 130, 220, 40, kAccL);
-    ui::text(l, f.semibold, it.label, 130, 280, 32, kWhite);
+    ui::text(l, f.title.font ? f.title : f.semibold, it.bt ? "TORRENT" : it.origin == "UPLOAD" ? "SENT FROM THE WEB PANEL" : "DIRECT LINK", 130, 220, 40, kAccL);
+    ui::text(l, f.semibold, clip(it.label, 96), 130, 280, 32, kWhite);
     l.ring(330, 520, 150, 22, kWhite.with_alpha(0.11f));
     l.arc(330, 520, 150, 22, -1.5708f, 6.2832f * std::clamp(static_cast<float>(it.progress) / 100.0f, 0.0f, 1.0f), kAcc);
     ui::text(l, f.semibold, std::to_string(it.progress) + "%", 330, 540, 56, kWhite, gfx::Align::center);
@@ -747,13 +877,12 @@ void TorrentDl::draw_details(gfx::DrawList &l) const
         {"Speed", it.state == "active" ? speed(it.kbps) : std::string("-")},
         {it.bt ? "Peers" : "Downloaded", it.bt ? std::to_string(it.peers) : human(it.have) + (it.total > 0 ? " of " + human(it.total) : std::string())},
         {"Saved to", it.dest},
-        {"Source", it.src.empty() ? std::string(it.bt ? "torrent" : "link") : it.src},
+        {"Source", !it.src.empty() ? it.src : std::string(it.bt ? "torrent" : it.origin == "UPLOAD" ? "a file sent from the web panel" : "link")},
         {"Error", it.err.empty() ? std::string("none") : it.err}};
     for (int i = 0; i < 6; ++i)
     {
         ui::text(l, f.regular, rows[i].first, 600, 380 + i * 80, 20, kDim);
-        std::string v = rows[i].second; if (v.size() > 80) v = "..." + v.substr(v.size() - 78);
-        ui::text(l, f.semibold, v, 600, 412 + i * 80, 26, i == 5 && !it.err.empty() ? kRed : kWhite);
+        ui::text(l, f.semibold, clip_tail(rows[i].second, 78), 600, 412 + i * 80, 26, i == 5 && !it.err.empty() ? kRed : kWhite);
     }
 }
 void TorrentDl::draw_search(gfx::DrawList &l) const
@@ -792,7 +921,7 @@ void TorrentDl::draw_search(gfx::DrawList &l) const
         l.bordered_rect({80, y, 1140, 80}, 18, kWhite.with_alpha(focus ? 0.12f : 0.05f), focus ? 3.0f : 0.0f, focus ? Color::rgb(0xecfdf5) : kWhite.with_alpha(0.0f));
         Item fake; fake.bt = h.link.rfind("magnet:", 0) == 0;
         glyph(l, fake, 120, y + 40, kAcc);
-        std::string t = h.title; if (t.size() > 60) t = t.substr(0, 58) + "...";
+        const std::string t = clip(h.title, 58);
         ui::text(l, f.semibold, t, 150, y + 34, 21, kWhite);
         ui::text(l, f.regular, std::string(fake.bt ? "Torrent" : "Direct link") + "  \xC2\xB7  " + h.source, 150, y + 62, 15, kAccL);
         ui::text(l, f.regular, human(h.size), 880, y + 46, 19, kSub);
@@ -805,7 +934,7 @@ void TorrentDl::draw_search(gfx::DrawList &l) const
         Item fake; fake.bt = h.link.rfind("magnet:", 0) == 0;
         l.rounded_rect({1290, 180, 520, 170}, 22, kAcc.with_alpha(0.12f));
         glyph(l, fake, 1550, 265, kAcc);
-        std::string t = h.title; if (t.size() > 36) t = t.substr(0, 34) + "...";
+        const std::string t = clip(h.title, 34);
         ui::text(l, f.semibold, t, 1296, 400, 22, kWhite);
         ui::text(l, f.regular, std::string(fake.bt ? "Torrent" : "Direct link") + "  \xC2\xB7  " + h.source, 1296, 432, 17, kSub);
         ui::text(l, f.regular, "Size", 1296, 490, 16, kDim); ui::text(l, f.semibold, human(h.size), 1296, 518, 24, kWhite);
