@@ -6,7 +6,7 @@ Direct downloads and torrents for the PS5, in their own app. Downloads keep goin
 |---|---|
 | Title ID | `PTDL00000` |
 | Version | 1.0 beta |
-| Files | links go to `/data/download`, torrents and magnets to `/data/torrent` |
+| Files | to the folder you choose for each download, or by default links to `/data/download`, torrents and magnets to `/data/torrent` |
 | Web panel | `http://<PS5 address>:7777`, protected by a 4-digit PIN |
 
 > **Beta.** Still being tested on a real console. Expect rough edges and please report what you find.
@@ -23,7 +23,9 @@ The app's own on-screen interface, drawn by its OpenGL UI kit (the same UI code 
 | **Search (on-screen keyboard)** | **Add from phone or PC (QR)** |
 | ![Search](screenshots/05-search.png) | ![QR panel](screenshots/06-qr-panel.png) |
 | **Options** | **Web panel on a phone, sending a file** |
-| ![Options](screenshots/07-options.png) | <img src="screenshots/08-web-panel.png" alt="Web panel" width="300"> |
+| ![Options](screenshots/07-options.png) | ![Choose the folder](screenshots/08-choose-folder.png) |
+| **Places and recent folders** | **Web panel on a phone: sending a file, choosing a folder** |
+| ![Places](screenshots/09-folder-places.png) | <img src="screenshots/10-web-panel.png" alt="Web panel" width="220"> <img src="screenshots/11-panel-folders.png" alt="Choosing a folder in the web panel" width="220"> |
 
 All screenshots are in [`screenshots/`](screenshots).
 
@@ -31,6 +33,7 @@ All screenshots are in [`screenshots/`](screenshots).
 
 - **Direct links of any kind**: HTTP and HTTPS downloads of any file type. What a link is, is decided by what the server answers and not by the extension in its address; file-host pages the engine can resolve are followed to the file.
 - **Torrents and magnet links**, with up to 3 torrents active at once.
+- **You choose where each download goes**: before a download starts, a folder picker opens on the PS5 (console storage, USB drives, extended storage, the folders used last, and new folders). In the web panel, "Save to" does the same for everything you send. It can be switched off, and the default folders changed, in Settings.
 - **Background downloads**: the work is done by `ptdld`, the app's own background service. Close the app and the downloads continue; open it again and you find them where they are.
 - **Web panel for phone and PC**: scan the QR code on the PS5, then paste a link or a magnet, send `.torrent` files or **any other file of any size** (it is copied to `/data/download`), follow the queue live, pause, resume, remove and change the settings.
 - **Search** with five built-in sources (Torrents-CSV, The Pirate Bay, YTS, EZTV, NYAA) and, if you run them, your own **Prowlarr**, **Jackett** or other Torznab indexers. Every source can be switched on or off, from the PS5 and from the web panel.
@@ -73,13 +76,18 @@ The left stick and the D-pad move the selection everywhere.
 | | OPTIONS | Options menu |
 | | R2 | Pause or resume everything |
 | Details | △ | Pause or resume |
-| Search | ✕ | Download now |
+| Search | ✕ | Download now (first choose the folder, if asked) |
 | | △ | Later: added to the queue, paused |
 | | □ | New search (on-screen keyboard) |
 | | L1 / R1 | All, torrents, direct links |
 | Options menu | ✕ | Choose |
 | | ← / → | Change a value |
+| Folder picker | ✕ | Open a folder, or download here |
+| | △ | Up one folder; from a drive, the places and recent folders |
+| | □ | New folder (on-screen keyboard) |
+| | ○ | Cancel |
 | Settings | ← / → | Change a value, switch a search source on or off |
+| | ✕ | Ask where to save on or off; change a default folder |
 | | OPTIONS | Remove a source you added |
 | Full-screen QR | △ | New PIN: other devices must type it again |
 
@@ -91,11 +99,12 @@ The **OPTIONS** menu has two parts. For the selected download: pause or resume, 
 
 Open `http://<PS5 address>:7777` on any device on the same network.
 
-- **Download**: paste a link or a magnet and press Download. Magnets go to `/data/torrent`, everything else to `/data/download`. An address without `https://` and a bare info-hash are understood too.
-- **Files**: tap the drop area or drag files onto it. `.torrent` files start as torrents; any other file, whatever its type and size, is copied to `/data/download` and listed with the finished downloads.
+- **Download**: paste a link or a magnet and press Download. An address without `https://` and a bare info-hash are understood too.
+- **Files**: tap the drop area or drag files onto it. `.torrent` files start as torrents; any other file, whatever its type and size, is copied to the PS5 and listed with the finished downloads.
+- **Save to**: where what you send goes. *Default folders* (magnets and torrents to the torrents' folder, the rest to the links' folder), or any folder on the console's storage or a USB drive; you can make new folders there. Your browser remembers the choice.
 - **Search**: type some words and press Search, then Send to PS5 on a result.
 - **On the PS5 now**: the live queue, with pause, resume and remove, and Clear finished.
-- **Settings**: simultaneous downloads, active torrents, speed limit, your Prowlarr and Jackett, and the search sources.
+- **Settings**: simultaneous downloads, active torrents, speed limit, whether the PS5 asks for the folder, the two default folders, your Prowlarr and Jackett, and the search sources.
 
 ## Search sources
 
@@ -113,8 +122,9 @@ The API keys stay on the PS5, in `/data/ptdl/ptdld/settings.txt`. The panel only
 
 | Path | What it holds |
 |---|---|
-| `/data/download` | Finished and partial direct downloads |
-| `/data/torrent` | Torrent and magnet downloads |
+| `/data/download` | Direct downloads, unless you choose another folder (the default can be changed) |
+| `/data/torrent` | Torrent and magnet downloads, unless you choose another folder (the default can be changed) |
+| Any folder you choose | In `/data`, on a USB drive (`/mnt/usb0`…) or on extended storage (`/mnt/ext0`…); nothing else is accepted |
 | `/data/ptdl/ptdld` | The service: `settings.txt`, `pin.txt`, `ptdld.log`, `incoming/` (uploaded `.torrent` files), `bt/` (torrent engine state) |
 | `/data/ptdl` | The app's own data |
 

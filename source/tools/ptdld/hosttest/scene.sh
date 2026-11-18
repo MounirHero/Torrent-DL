@@ -1,7 +1,8 @@
 #!/bin/bash
 # The scene for the screenshots: the REAL service (build.sh host) with invented downloads from shotsrv.py, a file sent
 # through the web panel's own upload, real settings and sources, one torrent played by stubs.c. Then the pictures:
-#   scene.sh <output folder>      01..07 = the app (PC preview), 08 = the web panel on a phone-sized screen (panel.js)
+#   scene.sh <output folder>      01..10 = the app (PC preview: pages, then the folder picker), 11 = the web panel on a
+#                                 phone-sized screen (panel.js), p1..p5 = the panel's folder chooser (panel-folders.js)
 # Needs root: three example host names go into /etc/hosts for the run (reset.sh puts the file back) and the file
 # server listens on port 80. Needs the app's PC preview (tools/host-ptdl.sh) and, for 08, Playwright and Chrome.
 . "$(dirname "$0")/env.sh"
@@ -13,6 +14,7 @@ echo "127.0.0.1 files.example.org cdn.example.net mirror.example.com" >> /etc/ho
 (setsid "$W/ptdld_host" >/dev/null 2>&1 &)
 sleep 1.2
 PIN=$(cat /data/ptdl/ptdld/pin.txt); echo "PIN $PIN  $(ctl PING)"
+mkdir -p /data/download/Games /data/download/Movies "/data/download/Music 2026" /data/Backups   # folders for the picker
 ctl 'SET\tsrc_eztv\t0' >/dev/null
 ctl 'SET\tjackett\thttp://192.168.1.20:9117' >/dev/null
 ctl 'SET\tjackett_key\tdemo' >/dev/null
@@ -34,8 +36,10 @@ ctl LIST
 bash "$H/app.sh" 40 "$OUT"
 if command -v node >/dev/null; then
     head -c $((29 * 1048576)) /dev/urandom > "$W/My Game.ffpkg"
-    node "$H/panel.js" "$PIN" "$OUT/08-web-panel.png" "$W/My Game.ffpkg" 1010
+    node "$H/panel.js" "$PIN" "$OUT/11-web-panel.png" "$W/My Game.ffpkg" 1010
     rm -f "$W/My Game.ffpkg"
+    (setsid python3 "$H/srv.py" 8099 2000000 >/dev/null 2>&1 &); sleep 0.5
+    node "$H/panel-folders.js" "$PIN" "$OUT"
 fi
 bash "$H/reset.sh" stop
 ls "$OUT"

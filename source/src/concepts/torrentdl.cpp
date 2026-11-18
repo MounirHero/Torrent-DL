@@ -2,7 +2,8 @@
 // The same eboot as PS Play: concept_registry() picks this concept when /app0/sce_sys/param.json says PTDL00000.
 // The work is done by ptdld, its own background ELF (downloads, torrents, the web panel on port 7777): the app is
 // its controller - control port 7778, one command per connection - and starts it through the ELF loader (9021)
-// when it does not answer. Files go to /data/download (links) and /data/torrent (torrents and magnets).
+// when it does not answer. Files go to /data/download (links) and /data/torrent (torrents and magnets), or to the folder
+// chosen for each download: with "Ask where to save" on (Settings), a folder picker opens before a download starts.
 #include "app/concept.hpp"
 #include "concepts/concepts.hpp"
 #include "psplay/qr.hpp"
@@ -45,6 +46,7 @@ namespace
 using gfx::Color;
 using gfx::Rect;
 
+constexpr int kSetRows = 6; // Settings: the rows above the search sources
 const Color kBg0 = Color::rgb(0x03120d), kBg1 = Color::rgb(0x0a2a20), kAcc = Color::rgb(0x34d399), kAccL = Color::rgb(0xa7f3d0),
             kAccDk = Color::rgb(0x022c22), kLime = Color::rgb(0x86efac), kWhite = Color::rgb(0xffffff), kSub = Color::rgb(0xb8d2c7),
             kDim = Color::rgb(0x7a9a8e), kRed = Color::rgb(0xfca5a5);
@@ -139,6 +141,12 @@ std::string clip_tail(const std::string &s, std::size_t n)
 }
 // The site a link points to ("https://cdn.example.org/a/b.iso" -> "cdn.example.org"). A row of the list has room for
 // that, not for the whole link: a long one ran into the speed and the size on its right.
+// the folder a file is in ("/data/download/a.iso" -> "/data/download")
+std::string folder_of(const std::string &path)
+{
+    const std::size_t k = path.rfind('/');
+    return k == std::string::npos || k == 0 ? path : path.substr(0, k);
+}
 std::string site_of(const std::string &url)
 {
     std::size_t a = url.find("://");
@@ -167,6 +175,14 @@ struct Hit
     int seeds = 0, peers = 0;
     std::string source, title, link;
 };
+// a row of the folder picker
+struct DirRow
+{
+    enum Kind { here, make, up, folder, place, recent } kind = folder;
+    std::string path;  // where the row leads (here: the folder shown)
+    std::string label; // what it says
+    std::string sub;   // the line under it
+};
 struct Src
 {
     std::string key;         // built-in: the setting key (src_tpb, prowlarr_on...); custom: its name
@@ -184,9 +200,16 @@ class TorrentDl final : public app::Concept
         // not ppapp_set_base(): the UI kit's unpacked assets stay where PS Play put them (same eboot, same files);
         // Torrent & DL's own data is ptdld's (/data/ptdl/ptdld)
         ::mkdir("/data/ptdl", 0777);
-        kbd_.on_text = [this](std::string_view t) { query_.append(t.data(), t.size()); };
-        kbd_.on_backspace = [this] { if (!query_.empty()) { do query_.pop_back(); while (!query_.empty() && (static_cast<unsigned char>(query_.back()) & 0xC0) == 0x80); } };
-        kbd_.on_done = [this] { kbd_open_ = false; start_search(); };
+        // the keyboard types a search, or the name of a new folder in the folder picker
+        kbd_.on_text = [this](std::string_view t) { kbd_text().append(t.data(), t.size()); };
+        kbd_.on_backspace = [this] { std::string &q = kbd_text(); if (!q.empty()) { do q.pop_back(); while (!q.empty() && (static_cast<unsigned char>(q.back()) & 0xC0) == 0x80); } };
+        kbd_.on_done = [this]
+        {
+            kbd_open_ = false;
+            if (!kbd_folder_) { start_search(); return; }
+            kbd_folder_ = false;
+            if (!folder_name_.empty()) list_dir(pick_.path, folder_name_);
+        };
         kbd_.set_bounds({300, 260, 1320, 700});
         worker_ = std::thread([this] { loop(); });
     }
@@ -218,6 +241,14 @@ class TorrentDl final : public app::Concept
     std::string pin_, ip_, status_;
     std::string svc_note_; // why the service of an older build is still the one running (in the header while it lasts)
     int max_dl_ = 3, max_tr_ = 3, cap_ = 0;
+    bool ask_dir_ = true;                                            // a folder picker before each download
+    std::string dir_dl_ = "/data/download", dir_tr_ = "/data/torrent"; // the default folders (links / torrents)
+    // folder listings: the UI asks (a path, and maybe a folder to make in it first), the worker answers with the lines
+    // of ptdld's DIRS; a request number keeps an old answer from landing on a newer view
+    bool dir_req_ = false;
+    std::string dir_req_path_, dir_req_mk_;
+    int dir_seq_ = 0, dir_done_ = 0;
+    std::string dir_out_, dir_err_;
     bool idx_set_ = false;
     long long free_ = -1;
     std::vector<std::string> pending_; // commands for the worker
@@ -227,6 +258,20 @@ class TorrentDl final : public app::Concept
     int tab_ = 0, sel_[4] = {0, 0, 0, 0}, opt_sel_ = 0, set_sel_ = 0, hit_sel_ = 0, filter_ = 0;
     bool opt_open_ = false, qr_open_ = false, kbd_open_ = false;
     std::string query_, note_;
+    bool kbd_folder_ = false;  // the keyboard is naming a new folder
+    std::string folder_name_;
+    // the folder picker: where a download goes (mode add), or a default folder (dl / tr)
+    struct Picker
+    {
+        bool open = false;
+        enum Mode { add, dl, tr } mode = add;
+        std::string link, title; // what is being downloaded (mode add)
+        bool paused = false;     // added paused (Triangle in the search)
+        std::string path;        // the folder shown; empty = the places
+        std::vector<DirRow> rows;
+        int sel = 0, asked = 0;  // asked: the request whose answer is awaited (0 = none)
+        long long free = -1;
+    } pick_;
     float note_t_ = 0.0f, clock_ = 0.0f;
     ui::Keyboard kbd_;
 
@@ -236,6 +281,14 @@ class TorrentDl final : public app::Concept
     enum class Update { done, no_loader, failed }; // the new service answers / the old one stays / neither is there
     Update update_service();
     void start_search() { std::lock_guard<std::mutex> lk(mx_); search_q_ = query_; searching_ = !query_.empty(); hits_.clear(); hit_sel_ = 0; }
+    std::string &kbd_text() { return kbd_folder_ ? folder_name_ : query_; }
+    // the folder picker
+    void open_picker(Picker::Mode mode, const std::string &start, const std::string &link = {}, const std::string &title = {}, bool paused = false);
+    void list_dir(const std::string &path, const std::string &make = {});
+    void take_listing();
+    void picker_input(const InputFrame &in, app::Feedback &fb);
+    void serve_dirs(); // the worker's side
+    void draw_picker(gfx::DrawList &l) const;
     std::vector<Item> tab_items(int tab) const;
     void act_on(const Item &it, const char *verb);
     void pause_all();
@@ -403,7 +456,8 @@ void TorrentDl::loop()
                 const bool paused = std::atoi(f[6].c_str()) != 0;
                 it.state = paused ? "paused" : st == 5 ? "error" : st == 4 ? "seeding" : "active";
                 it.progress = std::atoi(f[2].c_str()); it.peers = std::atoi(f[3].c_str()); it.kbps = static_cast<float>(std::atof(f[5].c_str()));
-                it.label = f[7].empty() ? "Torrent" : f[7]; it.dest = "/data/torrent";
+                it.label = f[7].empty() ? "Torrent" : f[7];
+                it.dest = f[8]; // where its file is written, once the torrent knows its files
                 if (f.size() > 9) it.err = f[9];
                 items.push_back(std::move(it));
             }
@@ -439,13 +493,161 @@ void TorrentDl::loop()
             {
                 const auto f = split(sets.substr(0, sets.find('\n')), '\t');
                 if (f.size() >= 3) { max_dl_ = std::atoi(f[0].c_str()); max_tr_ = std::atoi(f[1].c_str()); cap_ = std::atoi(f[2].c_str()); idx_set_ = f.size() >= 5 && (!f[3].empty() || !f[4].empty()); }
+                if (f.size() >= 10) { ask_dir_ = std::atoi(f[7].c_str()) != 0; if (!f[8].empty()) dir_dl_ = f[8]; if (!f[9].empty()) dir_tr_ = f[9]; }
             }
             if (have_srcs) srcs_ = std::move(srcs);
             status_ = up ? "" : "The download service is not running: is the ELF loader (port 9021) on?";
             svc_note_ = svc;
         }
         ++tick;
-        for (int i = 0; i < 10 && !quit_; ++i) ::usleep(100000);
+        for (int i = 0; i < 10 && !quit_; ++i) { serve_dirs(); ::usleep(100000); } // a folder listing is answered at once, not on the next pass
+    }
+}
+
+// ------------------------------------------------------------------ the folder picker
+void TorrentDl::serve_dirs()
+{
+    std::string path, mk;
+    int seq;
+    {
+        std::lock_guard<std::mutex> lk(mx_);
+        if (!dir_req_) return;
+        dir_req_ = false; path = dir_req_path_; mk = dir_req_mk_; seq = dir_seq_;
+    }
+    std::string err, out;
+    if (!mk.empty())
+    {   // a new folder first, then its (empty) listing
+        std::string r;
+        if (ctl("MKDIR\t" + path + "\t" + mk, &r) && r.rfind("OK ", 0) == 0) path = r.substr(3, r.find('\n') - 3);
+        else err = "The folder could not be made";
+    }
+    if (!ctl("DIRS\t" + path, &out, 4000)) err = "The download service did not answer";
+    std::lock_guard<std::mutex> lk(mx_);
+    if (seq != dir_seq_) return; // the user has moved on: a newer request is waiting
+    dir_out_ = out; dir_err_ = err; dir_done_ = seq;
+}
+void TorrentDl::list_dir(const std::string &path, const std::string &make)
+{
+    std::lock_guard<std::mutex> lk(mx_);
+    dir_req_ = true; dir_req_path_ = path; dir_req_mk_ = make;
+    pick_.asked = ++dir_seq_;
+}
+void TorrentDl::open_picker(Picker::Mode mode, const std::string &start, const std::string &link, const std::string &title, bool paused)
+{
+    pick_.open = true; pick_.mode = mode; pick_.link = link; pick_.title = title; pick_.paused = paused;
+    pick_.path = start; pick_.rows.clear(); pick_.sel = 0; pick_.free = -1;
+    list_dir(start);
+}
+// the answer to the last request, turned into rows
+void TorrentDl::take_listing()
+{
+    std::string out, err;
+    {
+        std::lock_guard<std::mutex> lk(mx_);
+        if (!pick_.asked || dir_done_ != pick_.asked) return;
+        pick_.asked = 0; out.swap(dir_out_); err.swap(dir_err_);
+    }
+    std::vector<DirRow> rows;
+    std::string path, why;
+    long long fr = -1;
+    bool places = false;
+    for (const auto &ln : split(out, '\n'))
+    {
+        const auto f = split(ln, '\t');
+        if (ln == "." || f.empty()) continue;
+        if (f[0] == "err" && f.size() > 1) why = f[1];
+        else if (f[0] == "ok" && f.size() > 2) { path = f[1]; fr = std::atoll(f[2].c_str()); }
+        else if (f[0] == "dir" && f.size() > 1) { DirRow r; r.kind = DirRow::folder; r.label = f[1]; rows.push_back(std::move(r)); }
+        else if (f[0] == "place" && f.size() > 3)
+        {
+            places = true;
+            DirRow r; r.kind = DirRow::place; r.path = f[1]; r.label = f[2];
+            const long long pf = std::atoll(f[3].c_str());
+            r.sub = f[1] + (pf >= 0 ? "  \xC2\xB7  " + human(pf) + " free" : std::string());
+            rows.push_back(std::move(r));
+        }
+        else if (f[0] == "recent" && f.size() > 1)
+        {
+            places = true;
+            DirRow r; r.kind = DirRow::recent; r.path = f[1]; r.label = f[1].substr(f[1].rfind('/') + 1); r.sub = f[1];
+            rows.push_back(std::move(r));
+        }
+    }
+    if (!why.empty() || (!places && path.empty()))
+    {   // back to the places, with the reason
+        notify(!why.empty() ? "This folder: " + why : !err.empty() ? err : "The download service did not answer");
+        if (!pick_.path.empty()) { pick_.path.clear(); list_dir({}); }
+        return;
+    }
+    if (!err.empty()) notify(err); // a new folder that could not be made: the folder it was for is shown again
+    if (places) { pick_.path.clear(); pick_.rows = std::move(rows); pick_.sel = 0; pick_.free = -1; return; }
+    for (auto &r : rows) r.path = path + "/" + r.label;
+    std::vector<DirRow> head(3);
+    head[0].kind = DirRow::here; head[0].path = path;
+    head[0].label = pick_.mode == Picker::add ? (pick_.paused ? "Add it here (paused)" : "Download here") : "Use this folder";
+    head[0].sub = path;
+    head[1].kind = DirRow::make; head[1].label = "New folder"; head[1].sub = "Make a folder inside this one";
+    const bool drive = path == "/data" || ((path.rfind("/mnt/usb", 0) == 0 || path.rfind("/mnt/ext", 0) == 0) && path.size() == 9);
+    head[2].kind = DirRow::up; head[2].path = drive ? std::string() : folder_of(path);
+    head[2].label = drive ? "Places and recent folders" : "Up"; head[2].sub = drive ? "Console storage, USB drives, the folders used last" : folder_of(path);
+    rows.insert(rows.begin(), head.begin(), head.end());
+    const std::string was = pick_.path;
+    int sel = 0;
+    if (was == path) sel = std::clamp(pick_.sel, 0, static_cast<int>(rows.size()) - 1);
+    else
+        for (std::size_t i = 3; i < rows.size(); ++i)
+            if (rows[i].path == was) sel = static_cast<int>(i); // coming back up, the folder just left stays selected
+    pick_.path = path; pick_.free = fr;
+    pick_.rows = std::move(rows);
+    pick_.sel = sel;
+}
+void TorrentDl::picker_input(const InputFrame &in, app::Feedback &fb)
+{
+    take_listing();
+    Picker &p = pick_;
+    const int n = static_cast<int>(p.rows.size());
+    if (in.is_pressed(Action::back))
+    {
+        p.open = false;
+        notify(p.mode == Picker::add ? "Not downloaded" : "Unchanged");
+        fb.play(audio::Cue::modal_close, 0.8f);
+        return;
+    }
+    if (p.asked) return; // a listing is on its way
+    if (in.is_pressed(Action::down) && n) { if (p.sel + 1 < n) { ++p.sel; fb.play(audio::Cue::select, 0.4f); } }
+    if (in.is_pressed(Action::up) && n) { if (p.sel > 0) { --p.sel; fb.play(audio::Cue::select, 0.4f); } }
+    if (in.is_pressed(Action::north))
+    {   // Triangle: one folder up; from a drive, the places
+        if (p.path.empty()) return;
+        const bool drive = p.path == "/data" || ((p.path.rfind("/mnt/usb", 0) == 0 || p.path.rfind("/mnt/ext", 0) == 0) && p.path.size() == 9);
+        list_dir(drive ? std::string() : folder_of(p.path));
+        fb.play(audio::Cue::select, 0.6f);
+        return;
+    }
+    if (in.is_pressed(Action::west) && !p.path.empty())
+    {   // Square: a new folder here
+        folder_name_.clear(); kbd_folder_ = true; kbd_open_ = true; kbd_.enter();
+        fb.play(audio::Cue::modal_open, 0.8f);
+        return;
+    }
+    if (!in.is_pressed(Action::confirm) || !n) return;
+    const DirRow &r = p.rows[static_cast<std::size_t>(std::clamp(p.sel, 0, n - 1))];
+    fb.play(audio::Cue::select, 0.9f);
+    if (r.kind == DirRow::make) { folder_name_.clear(); kbd_folder_ = true; kbd_open_ = true; kbd_.enter(); return; }
+    if (r.kind != DirRow::here) { list_dir(r.path); return; }
+    p.open = false;
+    const std::string where = r.path;
+    if (p.mode == Picker::add)
+    {
+        push((p.paused ? "ADD3P\t" : "ADD3\t") + where + "\t" + p.link);
+        notify(clip((p.paused ? "Added, paused \xE2\x86\x92 " : "Downloading \xE2\x86\x92 ") + clip_tail(where, 30), 52));
+    }
+    else
+    {
+        std::lock_guard<std::mutex> lk(mx_);
+        (p.mode == Picker::dl ? dir_dl_ : dir_tr_) = where;
+        pending_.push_back(std::string("SET\t") + (p.mode == Picker::dl ? "dir_dl" : "dir_tr") + "\t" + where);
+        note_ = "Default folder: " + clip_tail(where, 34); note_t_ = 3.0f;
     }
 }
 
@@ -499,10 +701,11 @@ void TorrentDl::update(const InputFrame &in, float dt, app::Feedback &fb)
     }
     if (kbd_open_)
     {
-        if (in.is_pressed(Action::back) && query_.empty()) { kbd_open_ = false; return; }
+        if (in.is_pressed(Action::back) && kbd_text().empty()) { kbd_open_ = false; kbd_folder_ = false; return; }
         kbd_.handle(in, fb);
         return;
     }
+    if (pick_.open) { picker_input(in, fb); return; }
     if (in.is_pressed(Action::touch)) { qr_open_ = true; fb.play(audio::Cue::modal_open, 0.8f); return; }
     std::vector<Item> list = tab_items(tab_);
     int &sel = sel_[tab_];
@@ -562,6 +765,9 @@ void TorrentDl::update(const InputFrame &in, float dt, app::Feedback &fb)
         {
             const Hit &h = shown[static_cast<std::size_t>(hit_sel_)];
             const bool later = in.is_pressed(Action::north);
+            bool ask; std::string start;
+            { std::lock_guard<std::mutex> lk(mx_); ask = ask_dir_; start = h.link.rfind("magnet:", 0) == 0 ? dir_tr_ : dir_dl_; }
+            if (ask) { open_picker(Picker::add, start, h.link, h.title, later); fb.play(audio::Cue::modal_open, 0.8f); return; }
             push((later ? "ADD2P\t" : "ADD2\t") + h.link); // ADD2P: added paused (ptdld)
             notify(later ? "Added to the queue, paused: Triangle starts it" : "Downloading: " + h.title);
             fb.play(audio::Cue::select, 0.9f);
@@ -580,11 +786,34 @@ void TorrentDl::update(const InputFrame &in, float dt, app::Feedback &fb)
     if (in.is_pressed(Action::west)) { page_ = Page::search; if (query_.empty()) { kbd_open_ = true; kbd_.enter(); } fb.play(audio::Cue::modal_open, 0.8f); return; }
     if (in.is_pressed(Action::jump_next)) { pause_all(); fb.play(audio::Cue::select, 0.9f); return; }
     if (tab_ == 3)
-    {   // settings: 0-2 are the number rows, 3+ are the search sources (toggle on/off, Options removes a custom one)
+    {   // settings: 0-2 are the number rows, 3-5 where downloads go, 6+ the search sources (toggle on/off, Options
+        // removes a custom one)
         int nsrc; { std::lock_guard<std::mutex> lk(mx_); nsrc = static_cast<int>(srcs_.size()); }
         const int d = in.is_pressed(Action::right) ? 1 : in.is_pressed(Action::left) ? -1 : 0;
-        if (in.is_pressed(Action::down)) set_sel_ = std::min(set_sel_ + 1, 2 + nsrc);
+        if (in.is_pressed(Action::down)) set_sel_ = std::min(set_sel_ + 1, kSetRows - 1 + nsrc);
         if (in.is_pressed(Action::up)) set_sel_ = std::max(set_sel_ - 1, 0);
+        if (set_sel_ == 3)
+        {   // ask where to save: Left = off, Right = on, Cross = flip
+            std::lock_guard<std::mutex> lk(mx_);
+            const bool want = in.is_pressed(Action::confirm) ? !ask_dir_ : d > 0 ? true : d < 0 ? false : ask_dir_;
+            if (want != ask_dir_)
+            {
+                ask_dir_ = want;
+                pending_.push_back(std::string("SET\task_dir\t") + (want ? "1" : "0"));
+                fb.play(audio::Cue::select, 0.6f);
+            }
+            return;
+        }
+        if (set_sel_ == 4 || set_sel_ == 5)
+        {   // a default folder: Cross opens the picker on it
+            if (in.is_pressed(Action::confirm))
+            {
+                std::string start; { std::lock_guard<std::mutex> lk(mx_); start = set_sel_ == 4 ? dir_dl_ : dir_tr_; }
+                open_picker(set_sel_ == 4 ? Picker::dl : Picker::tr, start);
+                fb.play(audio::Cue::modal_open, 0.8f);
+            }
+            return;
+        }
         if (set_sel_ <= 2)
         {
             if (d)
@@ -599,7 +828,7 @@ void TorrentDl::update(const InputFrame &in, float dt, app::Feedback &fb)
         }
         else
         {   // a source row: Left = off, Right = on, Cross = flip, Options = remove (custom only)
-            const int si = set_sel_ - 3;
+            const int si = set_sel_ - kSetRows;
             std::lock_guard<std::mutex> lk(mx_);
             if (si < static_cast<int>(srcs_.size()))
             {
@@ -609,7 +838,7 @@ void TorrentDl::update(const InputFrame &in, float dt, app::Feedback &fb)
                     pending_.push_back("SRCDEL\t" + s.key);
                     const std::string nm = s.name;
                     srcs_.erase(srcs_.begin() + si);
-                    set_sel_ = std::min(set_sel_, 2 + static_cast<int>(srcs_.size()));
+                    set_sel_ = std::min(set_sel_, kSetRows - 1 + static_cast<int>(srcs_.size()));
                     note_ = "Removed " + nm; note_t_ = 3.0f;
                     fb.play(audio::Cue::select, 0.8f);
                 }
@@ -763,8 +992,8 @@ void TorrentDl::draw_queue(gfx::DrawList &l) const
         const bool sent = !it.bt && it.origin == "UPLOAD"; // a file sent from the web panel, not a link
         std::string sub = (it.bt ? "Torrent" : sent ? "Sent from the web panel" : "Direct link") + std::string("  \xC2\xB7  ");
         if (!it.err.empty() && it.state == "error") sub += it.err;
-        else if (it.bt) sub += std::to_string(it.peers) + " peers  \xE2\x86\x92  /data/torrent";
-        else sub += (it.src.empty() ? std::string() : site_of(it.src) + "  \xE2\x86\x92  ") + "/data/download";
+        else if (it.bt) sub += std::to_string(it.peers) + " peers" + (it.dest.empty() ? std::string() : "  \xE2\x86\x92  " + clip_tail(folder_of(it.dest), 40));
+        else sub += (it.src.empty() ? std::string() : site_of(it.src) + "  \xE2\x86\x92  ") + clip_tail(folder_of(it.dest), 40);
         ui::text(l, f.regular, sub, 210, y + 84, 19, it.state == "error" ? kRed : kSub);
         if (it.state != "done")
         {
@@ -816,39 +1045,48 @@ void TorrentDl::draw_queue(gfx::DrawList &l) const
 void TorrentDl::draw_settings(gfx::DrawList &l) const
 {
     const ui::Fonts &f = context_.fonts;
-    int md, mt, cp; std::string ip, pin; std::vector<Src> srcs;
-    { std::lock_guard<std::mutex> lk(mx_); md = max_dl_; mt = max_tr_; cp = cap_; ip = ip_; pin = pin_; srcs = srcs_; }
+    int md, mt, cp; bool ask; std::string ip, pin, ddl, dtr; std::vector<Src> srcs;
+    { std::lock_guard<std::mutex> lk(mx_); md = max_dl_; mt = max_tr_; cp = cap_; ask = ask_dir_; ddl = dir_dl_; dtr = dir_tr_; ip = ip_; pin = pin_; srcs = srcs_; }
     const std::string capt = cp <= 0 ? std::string("No limit") : cp >= 1024 ? std::to_string(cp / 1024) + " MB/s" : std::to_string(cp) + " KB/s";
-    const std::pair<std::string, std::string> rows[] = {{"Simultaneous downloads", std::to_string(md)}, {"Active torrents at once", std::to_string(mt)}, {"Total speed limit", capt}};
-    for (int i = 0; i < 3; ++i)
+    // the numbers (Left/Right), then where downloads go: ask each time (on/off), and the two default folders (Cross)
+    const std::pair<std::string, std::string> rows[kSetRows] = {{"Simultaneous downloads", std::to_string(md)}, {"Active torrents at once", std::to_string(mt)},
+        {"Total speed limit", capt}, {"Ask where to save each download", ask ? "On" : "Off"}, {"Default folder for links", ddl}, {"Default folder for torrents", dtr}};
+    for (int i = 0; i < kSetRows; ++i)
     {
-        const float y = 214 + i * 98; const bool on = i == set_sel_;
-        l.bordered_rect({80, y, 1140, 84}, 20, kWhite.with_alpha(on ? 0.12f : 0.06f), on ? 3.0f : 0.0f, on ? Color::rgb(0xecfdf5) : kWhite.with_alpha(0.0f));
-        ui::text(l, f.semibold, rows[i].first, 112, y + 52, 25, kWhite);
-        ui::text(l, f.semibold, "<  " + rows[i].second + "  >", 1190, y + 52, 25, on ? kAcc : kSub, gfx::Align::right);
+        const float y = 214 + i * 68; const bool on = i == set_sel_;
+        l.bordered_rect({80, y, 1140, 58}, 18, kWhite.with_alpha(on ? 0.12f : 0.06f), on ? 3.0f : 0.0f, on ? Color::rgb(0xecfdf5) : kWhite.with_alpha(0.0f));
+        ui::text(l, f.semibold, rows[i].first, 112, y + 38, 23, kWhite);
+        if (i <= 2) ui::text(l, f.semibold, "<  " + rows[i].second + "  >", 1190, y + 38, 23, on ? kAcc : kSub, gfx::Align::right);
+        else if (i == 3) ui::text(l, f.semibold, rows[i].second, 1190, y + 38, 23, ask ? kAcc : kDim, gfx::Align::right);
+        else
+        {   // a folder: its path, and how to change it
+            float x = 1190;
+            if (on) { x -= ui::text(l, f.regular, "Change", x, y + 37, 18, kAccL, gfx::Align::right) + 8; ui::draw_button(l, f, ui::GlyphStyle::dark(), ui::Button::cross, x - 12, y + 30, 20); x -= 40; }
+            ui::text(l, f.regular, clip_tail(rows[i].second, on ? 34 : 44), x, y + 38, 20, on ? kWhite : kSub, gfx::Align::right);
+        }
     }
     // the search sources: every row toggles on/off; a custom row is removed with Options
     const int nsrc = static_cast<int>(srcs.size());
-    const int sel_src = set_sel_ >= 3 ? set_sel_ - 3 : -1;
-    const int kRows = 8;
+    const int sel_src = set_sel_ >= kSetRows ? set_sel_ - kSetRows : -1;
+    const int kRows = 6;
     int top = 0;
     if (nsrc > kRows && sel_src >= 0) top = std::clamp(sel_src - kRows / 2, 0, nsrc - kRows);
-    l.rounded_rect({80, 520, 1140, 440}, 20, kWhite.with_alpha(0.04f));
-    ui::text(l, f.semibold, "SEARCH SOURCES", 112, 560, 20, kAccL);
+    l.rounded_rect({80, 632, 1140, 340}, 20, kWhite.with_alpha(0.04f));
+    ui::text(l, f.semibold, "SEARCH SOURCES", 112, 668, 20, kAccL);
     ui::text(l, f.regular, sel_src >= 0 && sel_src < nsrc && srcs[static_cast<std::size_t>(sel_src)].custom ? "Left/Right on-off  \xC2\xB7  Options removes" : "Left/Right on-off",
-             1190, 560, 17, kDim, gfx::Align::right);
-    if (nsrc == 0) ui::text(l, f.regular, "Loading sources from the service...", 112, 620, 20, kSub);
+             1190, 668, 17, kDim, gfx::Align::right);
+    if (nsrc == 0) ui::text(l, f.regular, "Loading sources from the service...", 112, 728, 20, kSub);
     for (int r = 0; r < kRows && top + r < nsrc; ++r)
     {
         const int si = top + r; const Src &s = srcs[static_cast<std::size_t>(si)]; const bool on = si == sel_src;
-        const float y = 584 + r * 44;
+        const float y = 690 + r * 44;
         l.bordered_rect({96, y, 1108, 38}, 12, kWhite.with_alpha(on ? 0.12f : 0.035f), on ? 2.5f : 0.0f, on ? Color::rgb(0xecfdf5) : kWhite.with_alpha(0.0f));
         ui::text(l, f.semibold, s.custom ? s.name + "  \xC2\xB7 custom" : s.name, 120, y + 26, 22, kWhite);
         if (!s.avail) ui::text(l, f.regular, "no address", 1072, y + 26, 17, kDim, gfx::Align::right);
         ui::text(l, f.semibold, s.on ? "On" : "Off", 1184, y + 26, 22, s.on ? kAcc : kDim, gfx::Align::right);
     }
-    if (top > 0) ui::text(l, f.regular, "\xE2\x96\xB2", 1184, 582, 16, kDim, gfx::Align::right);
-    if (top + kRows < nsrc) ui::text(l, f.regular, "\xE2\x96\xBC", 1184, 946, 16, kDim, gfx::Align::right);
+    if (top > 0) ui::text(l, f.regular, "\xE2\x96\xB2", 1000, 668, 16, kDim, gfx::Align::right);
+    if (top + kRows < nsrc) ui::text(l, f.regular, "\xE2\x96\xBC", 1184, 962, 16, kDim, gfx::Align::right);
     // the QR and how to reach the web panel (where sources can also be added)
     draw_qr(l, 1286, 214, 300);
     ui::text(l, f.semibold, "Web panel", 1286, 566, 23, kWhite);
@@ -856,8 +1094,8 @@ void TorrentDl::draw_settings(gfx::DrawList &l) const
     ui::text(l, f.regular, "PIN " + (pin.empty() ? std::string("...") : pin), 1286, 636, 20, kSub);
     ui::text(l, f.regular, "Add or edit sources from the", 1286, 694, 18, kDim);
     ui::text(l, f.regular, "panel too.", 1286, 718, 18, kDim);
-    ui::text(l, f.regular, "/data/download \xE2\x80\x94 links", 1286, 768, 18, kDim);
-    ui::text(l, f.regular, "/data/torrent \xE2\x80\x94 torrents, magnets", 1286, 792, 18, kDim);
+    ui::text(l, f.regular, ask ? "You choose the folder before" : "Downloads go to the default", 1286, 768, 18, kDim);
+    ui::text(l, f.regular, ask ? "each download starts." : "folders set here.", 1286, 792, 18, kDim);
     ui::text(l, f.regular, "Keeps running with the app closed.", 1286, 842, 18, kDim);
 }
 void TorrentDl::draw_details(gfx::DrawList &l) const
@@ -876,7 +1114,7 @@ void TorrentDl::draw_details(gfx::DrawList &l) const
         {"State", it.state},
         {"Speed", it.state == "active" ? speed(it.kbps) : std::string("-")},
         {it.bt ? "Peers" : "Downloaded", it.bt ? std::to_string(it.peers) : human(it.have) + (it.total > 0 ? " of " + human(it.total) : std::string())},
-        {"Saved to", it.dest},
+        {"Saved to", it.dest.empty() ? std::string("known once the torrent has its files") : it.dest},
         {"Source", !it.src.empty() ? it.src : std::string(it.bt ? "torrent" : it.origin == "UPLOAD" ? "a file sent from the web panel" : "link")},
         {"Error", it.err.empty() ? std::string("none") : it.err}};
     for (int i = 0; i < 6; ++i)
@@ -939,7 +1177,9 @@ void TorrentDl::draw_search(gfx::DrawList &l) const
         ui::text(l, f.regular, std::string(fake.bt ? "Torrent" : "Direct link") + "  \xC2\xB7  " + h.source, 1296, 432, 17, kSub);
         ui::text(l, f.regular, "Size", 1296, 490, 16, kDim); ui::text(l, f.semibold, human(h.size), 1296, 518, 24, kWhite);
         ui::text(l, f.regular, "Seeds / peers", 1556, 490, 16, kDim); ui::text(l, f.semibold, std::to_string(h.seeds) + " / " + std::to_string(h.peers), 1556, 518, 24, kLime);
-        ui::text(l, f.regular, std::string("Saved to ") + (fake.bt ? "/data/torrent" : "/data/download"), 1296, 600, 17, kSub);
+        bool ask; std::string def;
+        { std::lock_guard<std::mutex> lk(mx_); ask = ask_dir_; def = fake.bt ? dir_tr_ : dir_dl_; }
+        ui::text(l, f.regular, ask ? std::string("You choose the folder next") : "Saved to " + clip_tail(def, 40), 1296, 600, 17, kSub);
         l.rounded_rect({1296, 760, 508, 60}, 30, kAcc);
         ui::draw_button(l, f, ui::GlyphStyle::dark(), ui::Button::cross, 1334, 790, 24);
         ui::text(l, f.semibold, "Download now", 1362, 798, 22, kAccDk);
@@ -972,6 +1212,74 @@ void TorrentDl::draw_options(gfx::DrawList &l) const
     }
     ui::text(l, f.regular, "1 = one at a time  \xC2\xB7  the default is 3", x0 + 36, 958, 15, kDim);
 }
+void TorrentDl::draw_picker(gfx::DrawList &l) const
+{
+    const ui::Fonts &f = context_.fonts;
+    const Picker &p = pick_;
+    const auto folder_icon = [&](float x, float y, Color c)
+    {   // a folder: its tab, then its body
+        l.rounded_rect({x, y, 16, 8}, 3, c);
+        l.rounded_rect({x, y + 5, 34, 24}, 5, c);
+    };
+    l.rounded_rect({0, 0, 1920, 1080}, 0, Color::rgb(0x000000, 0.6f));
+    l.shadow({330, 70, 1260, 900}, 30, 30, Color::rgb(0x000000, 0.5f));
+    l.bordered_rect({330, 70, 1260, 900}, 30, Color::rgb(0x08221a, 0.98f), 2, kAcc.with_alpha(0.6f));
+    const char *title = p.mode == Picker::add ? "SAVE TO" : p.mode == Picker::dl ? "DEFAULT FOLDER FOR LINKS" : "DEFAULT FOLDER FOR TORRENTS";
+    ui::text(l, f.title.font ? f.title : f.semibold, title, 376, 136, 40, kAccL);
+    if (p.mode == Picker::add) ui::text(l, f.regular, clip(p.title.empty() ? p.link : p.title, 70), 376, 176, 20, kSub);
+    else ui::text(l, f.regular, p.mode == Picker::dl ? "Where links go when you are not asked" : "Where torrents and magnets go when you are not asked", 376, 176, 20, kSub);
+    // where we are
+    l.rounded_rect({376, 200, 1168, 56}, 16, Color::rgb(0x000000, 0.28f));
+    folder_icon(398, 214, kAcc);
+    ui::text(l, f.semibold, p.path.empty() ? std::string("Places") : clip_tail(p.path, 64), 450, 238, 22, kWhite);
+    if (p.free >= 0) ui::text(l, f.regular, human(p.free) + " free", 1520, 238, 19, kSub, gfx::Align::right);
+    if (p.asked && p.rows.empty()) { ui::text(l, f.semibold, "Loading...", 960, 520, 26, kSub, gfx::Align::center); return; }
+    const int n = static_cast<int>(p.rows.size());
+    const int kVis = 9;
+    const int top = n <= kVis ? 0 : std::clamp(p.sel - kVis / 2, 0, n - kVis);
+    float y = 274;
+    bool recent_head = false;
+    for (int i = top; i < n && i < top + kVis; ++i)
+    {
+        const DirRow &r = p.rows[static_cast<std::size_t>(i)];
+        if (r.kind == DirRow::recent && !recent_head)
+        {   // the folders used last, under their own heading
+            recent_head = true;
+            ui::text(l, f.semibold, "RECENT", 380, y + 22, 15, kDim);
+            y += 30;
+        }
+        const bool on = i == p.sel;
+        const bool here = r.kind == DirRow::here;
+        l.bordered_rect({376, y, 1168, 66}, 16, here ? kAcc.with_alpha(on ? 0.30f : 0.16f) : kWhite.with_alpha(on ? 0.12f : 0.045f), on ? 3.0f : 0.0f,
+                        on ? Color::rgb(0xecfdf5) : kWhite.with_alpha(0.0f));
+        const Color ic = here ? kAccL : r.kind == DirRow::up ? kSub : kAcc;
+        if (here)
+        {   // a tick
+            l.line(402, y + 34, 412, y + 44, 4, ic); l.line(412, y + 44, 430, y + 22, 4, ic);
+        }
+        else if (r.kind == DirRow::make)
+        {   // a plus
+            l.line(416, y + 21, 416, y + 47, 4, ic); l.line(403, y + 34, 429, y + 34, 4, ic);
+        }
+        else if (r.kind == DirRow::up)
+        {   // an arrow up
+            l.line(416, y + 48, 416, y + 20, 4, ic); l.line(405, y + 31, 416, y + 20, 4, ic); l.line(427, y + 31, 416, y + 20, 4, ic);
+        }
+        else folder_icon(399, y + 19, ic.with_alpha(r.kind == DirRow::recent ? 0.7f : 1.0f));
+        const bool two = !r.sub.empty();
+        ui::text(l, f.semibold, clip(r.label, 60), 456, y + (two ? 30 : 41), 22, kWhite);
+        if (two) ui::text(l, f.regular, clip_tail(r.sub, 80), 456, y + 54, 16, here ? kAccL : kDim);
+        if (r.kind == DirRow::folder || r.kind == DirRow::place || r.kind == DirRow::recent)
+        {   // a chevron: it opens
+            l.line(1506, y + 24, 1516, y + 33, 3, kDim); l.line(1516, y + 33, 1506, y + 42, 3, kDim);
+        }
+        y += 72;
+    }
+    if (!p.path.empty() && n == 3)
+        ui::text(l, f.regular, p.mode == Picker::add ? "No folders inside: download here, or make a new one" : "No folders inside: use this one, or make a new one", 960, y + 40, 19, kDim, gfx::Align::center);
+    if (top > 0) ui::text(l, f.regular, "\xE2\x96\xB2", 1540, 290, 16, kDim, gfx::Align::right);
+    if (top + kVis < n) ui::text(l, f.regular, "\xE2\x96\xBC", 1540, 950, 16, kDim, gfx::Align::right);
+}
 void TorrentDl::draw_qr_overlay(gfx::DrawList &l) const
 {
     const ui::Fonts &f = context_.fonts;
@@ -996,28 +1304,39 @@ void TorrentDl::draw(app::Frame &frame) const
         glyph(l, mag, 109, 88, kAcc);
         ui::text(l, context_.fonts.title.font ? context_.fonts.title : context_.fonts.semibold, "SEARCH", 160, 102, 52, kWhite);
         draw_search(l);
-        hints(l, {{"x", "Download"}, {"tri", "Later"}, {"sq", "New search"}, {"L1 / R1", "Filter"}, {"o", "Back"}});
+        if (!pick_.open) hints(l, {{"x", "Download"}, {"tri", "Later"}, {"sq", "New search"}, {"L1 / R1", "Filter"}, {"o", "Back"}});
     }
     else if (page_ == Page::details)
     {
         header(l);
         draw_details(l);
-        hints(l, {{"tri", "Pause / resume"}, {"o", "Back"}});
+        if (!pick_.open) hints(l, {{"tri", "Pause / resume"}, {"o", "Back"}});
     }
     else
     {
         header(l);
         if (tab_ == 3) draw_settings(l); else draw_queue(l);
-        if (tab_ == 3) hints(l, {{"\xE2\x86\x90 \xE2\x86\x92", "Change / on-off"}, {"OPTIONS", "Remove source"}, {"L1 / R1", "Tabs"}, {"sq", "Search"}, {"o", "Back"}});
+        if (pick_.open) {} // the picker has hints of its own
+        else if (tab_ == 3 && (set_sel_ == 4 || set_sel_ == 5)) hints(l, {{"x", "Change the folder"}, {"L1 / R1", "Tabs"}, {"sq", "Search"}, {"o", "Back"}});
+        else if (tab_ == 3) hints(l, {{"\xE2\x86\x90 \xE2\x86\x92", "Change / on-off"}, {"OPTIONS", "Remove source"}, {"L1 / R1", "Tabs"}, {"sq", "Search"}, {"o", "Back"}});
         else hints(l, {{"x", "Details"}, {"tri", "Pause / resume"}, {"sq", "Search"}, {"OPTIONS", "Options"}, {"L1 / R1", "Tabs"}, {"o", "Back"}});
     }
     if (opt_open_) draw_options(l);
+    if (pick_.open)
+    {
+        draw_picker(l);
+        const bool here = !pick_.rows.empty() && pick_.rows[static_cast<std::size_t>(std::clamp(pick_.sel, 0, static_cast<int>(pick_.rows.size()) - 1))].kind == DirRow::here;
+        if (pick_.path.empty()) hints(l, {{"x", "Open"}, {"o", "Cancel"}});
+        else hints(l, {{"x", here ? (pick_.mode == Picker::add ? "Download here" : "Use this folder") : "Open"}, {"tri", "Up"}, {"sq", "New folder"}, {"o", "Cancel"}});
+    }
     if (kbd_open_)
     {
         l.rounded_rect({0, 0, 1920, 1080}, 0, Color::rgb(0x000000, 0.45f));
         gfx::DrawList &ov = frame.overlay;
         ov.bordered_rect({300, 120, 1320, 90}, 45, Color::rgb(0x08221a, 0.98f), 3, Color::rgb(0xecfdf5));
-        ui::text(ov, context_.fonts.semibold, query_.empty() ? std::string("Search links and torrents") : query_ + "|", 350, 178, 32, query_.empty() ? kDim : kWhite);
+        const std::string &t = kbd_folder_ ? folder_name_ : query_;
+        const char *hint = kbd_folder_ ? "Name of the new folder" : "Search links and torrents";
+        ui::text(ov, context_.fonts.semibold, t.empty() ? std::string(hint) : t + "|", 350, 178, 32, t.empty() ? kDim : kWhite);
         ui::Canvas c{ov, context_.fonts, frame.glass_texture, clock_};
         kbd_.draw(c);
     }

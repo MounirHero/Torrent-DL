@@ -4,15 +4,20 @@
  * closed. Every /api/ call needs the PIN shown on the PS5 (cookie "ptdlpin", or ?pin= in the QR's link).
  *   GET  /                 the panel (web/index.html, embedded at build time)
  *   GET  /api/state        the queue (direct links and torrents), settings, free space
- *   POST /api/add          url=<link or magnet>       magnets -> /data/torrent, the rest -> /data/download (any file type)
- *   POST /api/torrent      body = a .torrent file (X-Filename header, percent-encoded)
- *   POST /api/upload       body = any file, any size (X-Filename): streamed to /data/download, listed as finished
+ *   POST /api/add          url=<link or magnet>&dir=<folder>   no folder: magnets -> the torrents' default folder
+ *                          (/data/torrent), the rest -> the links' default (/data/download); any file type
+ *   POST /api/torrent      body = a .torrent file (X-Filename header, percent-encoded; X-Dir = the folder, optional)
+ *   POST /api/upload       body = any file, any size (X-Filename, X-Dir): streamed to the folder, listed as finished
+ *   GET  /api/dirs         path=<folder>: its folders; no path: the places to start from and the recent folders
+ *   POST /api/mkdir        parent=<folder>&name=<new folder>
  *   POST /api/cmd          verb=pause|resume|cancel|remove|clear&id=<n or t<slot>>
- *   POST /api/settings     max_dl, max_tr, cap (kB/s, 0 = none), prowlarr[_key], jackett[_key], src_* on/off, prowlarr_on, jackett_on
+ *   POST /api/settings     max_dl, max_tr, cap (kB/s, 0 = none), prowlarr[_key], jackett[_key], src_* on/off, prowlarr_on,
+ *                          jackett_on, ask_dir (the app asks for a folder each time), dir_dl, dir_tr (the default folders)
  *   POST /api/sources      action=add|del|toggle with name,url,key,on  (manage custom Torznab sources)
  *   GET  /api/search       q=<text>   (every enabled source: the integrated free ones + any Torznab you add)
  * The app uses the control port (7778) for the same things: PIN, NEWPIN, SETTINGS, SET, SRCLIST, SRCADD, SRCDEL,
- * SRCTOGGLE, SEARCH, ADD2, ADD2P. Search ships with Torrents-CSV, The Pirate Bay, YTS, EZTV and NYAA built in. */
+ * SRCTOGGLE, SEARCH, ADD2, ADD2P, ADD3 / ADD3P (to a chosen folder), DIRS, MKDIR. Folders are the console's /data and
+ * its USB and extended-storage drives, nothing else (ptdl_dir_ok). Search ships with Torrents-CSV, The Pirate Bay, YTS, EZTV and NYAA built in. */
 #include "pp_dl_engine.h"
 #include "pp_bt_download.h"
 #include "ptdld_sources.h"
@@ -51,9 +56,21 @@ extern const unsigned long g_ptdl_html_len;
 /* Search uses the integrated free providers (Torrents-CSV, The Pirate Bay, YTS, EZTV, NYAA)
  * out of the box; Prowlarr, Jackett and any user-added Torznab sources are optional extras.
  * Each source carries an on/off flag so it can be enabled or disabled from the panel or the app. */
-typedef struct { int max_dl, max_tr, cap; ptdl_srccfg src; } ptdl_cfg;
+/* Where downloads go: the default folder for links and the one for torrents, whether the app asks every time, and the
+ * folders chosen last (newest first), offered again by the app and the panel. */
+#define PTDL_RECENT_MAX 6
+typedef struct
+{
+    int max_dl, max_tr, cap;
+    ptdl_srccfg src;
+    int ask_dir;
+    char dir_dl[256], dir_tr[256];
+    char recent[PTDL_RECENT_MAX][256];
+    int recent_n;
+} ptdl_cfg;
 static ptdl_cfg g_cfg = {.max_dl = 3, .max_tr = 3, .cap = 0,
-                         .src = {.tcsv = 1, .tpb = 1, .yts = 1, .eztv = 1, .nyaa = 1, .prowlarr_on = 1, .jackett_on = 1}};
+                         .src = {.tcsv = 1, .tpb = 1, .yts = 1, .eztv = 1, .nyaa = 1, .prowlarr_on = 1, .jackett_on = 1},
+                         .ask_dir = 1, .dir_dl = DIR_DL, .dir_tr = DIR_TR};
 static char g_pin[8] = "";
 static pthread_mutex_t g_mx = PTHREAD_MUTEX_INITIALIZER;
 
@@ -68,6 +85,9 @@ static void cfg_save(void)
             s->tcsv, s->tpb, s->yts, s->eztv, s->nyaa, s->prowlarr_on, s->jackett_on);
     for (int i = 0; i < s->custom_n && i < PTDL_CUSTOM_MAX; ++i)   /* one line per custom source: name|url|key|on */
         fprintf(f, "custom=%s|%s|%s|%d\n", s->custom[i].name, s->custom[i].url, s->custom[i].key, s->custom[i].on);
+    fprintf(f, "ask_dir=%d\ndir_dl=%s\ndir_tr=%s\n", g_cfg.ask_dir, g_cfg.dir_dl, g_cfg.dir_tr);
+    for (int i = g_cfg.recent_n - 1; i >= 0; --i)   /* oldest first: loading puts each one in front again */
+        fprintf(f, "recent=%s\n", g_cfg.recent[i]);
     fclose(f);
 }
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
@@ -97,6 +117,126 @@ static int custom_add(const char *name, const char *url, const char *key, int on
     c->on = on;
     return s->custom_n++;
 }
+/* ------------------------------------------------------------------ folders a download may go to */
+/* Only the console's own storage and its external drives, and only a plain absolute path: no "." or ".." part, no
+ * empty part, nothing exFAT refuses. The panel sends paths from a browser: a path is never taken on trust. */
+static int dir_root_len(const char *p)
+{   /* the length of the drive part: "/data", "/mnt/usb0".."/mnt/usb7", "/mnt/ext0".."/mnt/ext1"; 0 = not a drive */
+    if (!strncmp(p, "/data", 5) && (p[5] == 0 || p[5] == '/')) return 5;
+    if ((!strncmp(p, "/mnt/usb", 8) && p[8] >= '0' && p[8] <= '7') || (!strncmp(p, "/mnt/ext", 8) && p[8] >= '0' && p[8] <= '1'))
+        return p[9] == 0 || p[9] == '/' ? 9 : 0;
+    return 0;
+}
+int ptdl_dir_ok(const char *p)
+{
+    if (!p || !dir_root_len(p) || strlen(p) >= 240) return 0;
+    for (const char *c = p; *c; ++c)
+    {
+        const unsigned char u = (unsigned char)*c;
+        if (u < 32 || strchr("\\<>:\"|?*", u)) return 0;
+        if (u == '/')
+        {
+            if (c[1] == 0 || c[1] == '/') return 0;                                    /* "a/" or "a//b" */
+            if (c[1] == '.' && (c[2] == 0 || c[2] == '/' || (c[2] == '.' && (c[3] == 0 || c[3] == '/')))) return 0;
+        }
+    }
+    return 1;
+}
+/* the folder a download goes to: the one asked for when it is allowed, the default otherwise */
+static void dir_pick(const char *asked, int torrent, char *out, size_t cap)
+{
+    if (asked && *asked && ptdl_dir_ok(asked)) snprintf(out, cap, "%s", asked);
+    else snprintf(out, cap, "%s", torrent ? g_cfg.dir_tr : g_cfg.dir_dl);
+}
+/* a folder just used goes to the front of the recent ones */
+static void recent_note(const char *dir)
+{
+    if (!ptdl_dir_ok(dir)) return;
+    int at = -1;
+    for (int i = 0; i < g_cfg.recent_n; ++i) if (!strcmp(g_cfg.recent[i], dir)) { at = i; break; }
+    if (at == 0) return;
+    if (at < 0) at = g_cfg.recent_n < PTDL_RECENT_MAX ? g_cfg.recent_n++ : PTDL_RECENT_MAX - 1;
+    for (int i = at; i > 0; --i) memcpy(g_cfg.recent[i], g_cfg.recent[i - 1], sizeof g_cfg.recent[i]);
+    snprintf(g_cfg.recent[0], sizeof g_cfg.recent[0], "%s", dir);
+}
+static long long dir_free(const char *dir)
+{
+    struct statvfs vs;
+    return statvfs(dir, &vs) == 0 ? (long long)vs.f_bavail * (long long)(vs.f_frsize ? vs.f_frsize : vs.f_bsize) : -1;
+}
+/* is an external drive there? Its mount point exists without a drive too: mounted = another device than /mnt */
+static int drive_mounted(const char *mp)
+{
+    struct stat a, b;
+    return stat(mp, &a) == 0 && S_ISDIR(a.st_mode) && stat("/mnt", &b) == 0 && a.st_dev != b.st_dev;
+}
+static int name_cmp(const void *a, const void *b) { return strcasecmp((const char *)a, (const char *)b); }
+/* The places to start from (path ""), or the folders inside one path. Each line goes to emit():
+ *   place \t <path> \t <label> \t <free bytes>      recent \t <path>
+ *   ok \t <path> \t <free bytes>   then   dir \t <name>   (sorted, hidden ones left out)      err \t <why>
+ * Shared by the control port (the app) and /api/dirs (the panel). */
+static void dirs_list(const char *path, void (*emit)(void *, const char *), void *ctx)
+{
+    char ln[700];
+    if (!path || !*path)
+    {
+        char dl[256], tr[256];
+        pthread_mutex_lock(&g_mx); snprintf(dl, sizeof dl, "%s", g_cfg.dir_dl); snprintf(tr, sizeof tr, "%s", g_cfg.dir_tr); pthread_mutex_unlock(&g_mx);
+        /* free space where the default folder is (a default on a USB drive counts that drive), or /data before it exists */
+        const long long fdl = dir_free(dl), ftr = dir_free(tr);
+        snprintf(ln, sizeof ln, "place\t%s\tDownloads (links)\t%lld", dl, fdl >= 0 ? fdl : dir_free("/data")); emit(ctx, ln);
+        snprintf(ln, sizeof ln, "place\t%s\tTorrents\t%lld", tr, ftr >= 0 ? ftr : dir_free("/data")); emit(ctx, ln);
+        snprintf(ln, sizeof ln, "place\t/data\tConsole storage (/data)\t%lld", dir_free("/data")); emit(ctx, ln);
+        for (int k = 0; k < 10; ++k)
+        {
+            char mp[16]; snprintf(mp, sizeof mp, k < 8 ? "/mnt/usb%d" : "/mnt/ext%d", k < 8 ? k : k - 8);
+            if (!drive_mounted(mp)) continue;
+            snprintf(ln, sizeof ln, "place\t%s\t%s %d (%s)\t%lld", mp, k < 8 ? "USB drive" : "Extended storage", (k < 8 ? k : k - 8) + 1, mp, dir_free(mp));
+            emit(ctx, ln);
+        }
+        pthread_mutex_lock(&g_mx);
+        for (int i = 0; i < g_cfg.recent_n; ++i) { snprintf(ln, sizeof ln, "recent\t%s", g_cfg.recent[i]); emit(ctx, ln); }
+        pthread_mutex_unlock(&g_mx);
+        return;
+    }
+    if (!ptdl_dir_ok(path)) { emit(ctx, "err\tthis folder cannot be used"); return; }
+    DIR *d = opendir(path);
+    if (!d)
+    {   /* a default folder that was never created yet: it is made when the first download goes there */
+        struct stat st;
+        if (stat(path, &st) != 0) { snprintf(ln, sizeof ln, "ok\t%s\t%lld", path, dir_free(dir_root_len(path) == 5 ? "/data" : path)); emit(ctx, ln); return; }
+        emit(ctx, "err\tthe folder cannot be opened"); return;
+    }
+    snprintf(ln, sizeof ln, "ok\t%s\t%lld", path, dir_free(path)); emit(ctx, ln);
+    enum { kMax = 400 };
+    char (*names)[256] = malloc(sizeof(*names) * kMax); int n = 0;
+    for (struct dirent *e; names && n < kMax && (e = readdir(d));)
+    {
+        if (e->d_name[0] == '.') continue;
+        char full[600]; struct stat st;
+        snprintf(full, sizeof full, "%s/%s", path, e->d_name);
+        const int isdir = e->d_type == DT_DIR || (e->d_type == DT_UNKNOWN && stat(full, &st) == 0 && S_ISDIR(st.st_mode));
+        if (isdir && strlen(e->d_name) < 256) snprintf(names[n++], 256, "%s", e->d_name);
+    }
+    closedir(d);
+    if (names)
+    {
+        qsort(names, (size_t)n, sizeof(*names), name_cmp);
+        for (int i = 0; i < n; ++i) { snprintf(ln, sizeof ln, "dir\t%s", names[i]); emit(ctx, ln); }
+        free(names);
+    }
+}
+/* a new folder inside one that can be used; its name is a plain name */
+static int dir_make(const char *parent, const char *name, char *out, size_t cap)
+{
+    if (!ptdl_dir_ok(parent) || !name || !*name || strlen(name) > 120 || name[0] == '.' || strchr(name, '/')) return -1;
+    snprintf(out, cap, "%s/%s", parent, name);
+    if (!ptdl_dir_ok(out)) return -1;
+    pp_mkdir_p(out);
+    struct stat st;
+    return stat(out, &st) == 0 && S_ISDIR(st.st_mode) ? 0 : -1;
+}
+
 static void cfg_set(const char *k, const char *v)
 {
     ptdl_srccfg *s = &g_cfg.src;
@@ -114,6 +254,10 @@ static void cfg_set(const char *k, const char *v)
     else if (!strcmp(k, "src_nyaa")) s->nyaa = atoi(v) != 0;
     else if (!strcmp(k, "prowlarr_on")) s->prowlarr_on = atoi(v) != 0;
     else if (!strcmp(k, "jackett_on")) s->jackett_on = atoi(v) != 0;
+    else if (!strcmp(k, "ask_dir")) g_cfg.ask_dir = atoi(v) != 0;
+    else if (!strcmp(k, "dir_dl")) { if (ptdl_dir_ok(v)) snprintf(g_cfg.dir_dl, sizeof g_cfg.dir_dl, "%s", v); }
+    else if (!strcmp(k, "dir_tr")) { if (ptdl_dir_ok(v)) snprintf(g_cfg.dir_tr, sizeof g_cfg.dir_tr, "%s", v); }
+    else if (!strcmp(k, "recent")) recent_note(v);
     else if (!strcmp(k, "custom"))
     {   /* "name|url|key|on" */
         char tmp[800]; snprintf(tmp, sizeof tmp, "%s", v);
@@ -210,20 +354,28 @@ static const char *dl_state(int st)
 }
 
 /* ------------------------------------------------------------------ adding: >= 1000 = a torrent slot (1000 + slot) */
-int ptdl_add(const char *url, const char *label)
+/* dir: the folder chosen for it ("" = the default one for its kind); a chosen folder joins the recent ones */
+int ptdl_add_to(const char *url, const char *label, const char *dir)
 {
     if (!url || !*url) return -1;
-    mkdir(DIR_DL, 0777); mkdir(DIR_TR, 0777);
-    if (!strncasecmp(url, "magnet:", 7))
+    const int torrent = !strncasecmp(url, "magnet:", 7);
+    char d[256];
+    pthread_mutex_lock(&g_mx);
+    dir_pick(dir, torrent, d, sizeof d);
+    if (dir && *dir && !strcmp(d, dir)) { recent_note(d); cfg_save(); }
+    pthread_mutex_unlock(&g_mx);
+    pp_mkdir_p(d);
+    if (torrent)
     {
-        const int sl = pp_bt_dl_start_magnet(url, DIR_TR);
-        ppdl_log("web: magnet -> slot %d", sl);
+        const int sl = pp_bt_dl_start_magnet(url, d);
+        ppdl_log("web: magnet -> slot %d (%s)", sl, d);
         return sl < 0 ? -1 : 1000 + sl;
     }
-    const int id = pp_dl_add_ex(url, DIR_DL, NULL, label && *label ? label : "", "PHONE", 1);
-    ppdl_log("web: link -> id %d", id);
+    const int id = pp_dl_add_ex(url, d, NULL, label && *label ? label : "", "PHONE", 1);
+    ppdl_log("web: link -> id %d (%s)", id, d);
     return id;
 }
+int ptdl_add(const char *url, const char *label) { return ptdl_add_to(url, label, ""); }
 
 /* ------------------------------------------------------------------ the queue as JSON */
 static void state_json(sbuf *b)
@@ -234,7 +386,10 @@ static void state_json(sbuf *b)
     const ptdl_srccfg *s = &g_cfg.src;
     sb_printf(b, "{\"pin_ok\":1,\"free\":%lld,\"settings\":{\"max_dl\":%d,\"max_tr\":%d,\"cap\":%d,\"prowlarr\":", free_b, g_cfg.max_dl, g_cfg.max_tr, g_cfg.cap);
     sb_json_str(b, s->prowlarr); sb_puts(b, ",\"jackett\":"); sb_json_str(b, s->jackett);
-    sb_printf(b, ",\"prowlarr_key\":%d,\"jackett_key\":%d},", s->prowlarr_key[0] != 0, s->jackett_key[0] != 0);
+    sb_printf(b, ",\"prowlarr_key\":%d,\"jackett_key\":%d,\"ask_dir\":%d,\"dir_dl\":", s->prowlarr_key[0] != 0, s->jackett_key[0] != 0, g_cfg.ask_dir);
+    sb_json_str(b, g_cfg.dir_dl); sb_puts(b, ",\"dir_tr\":"); sb_json_str(b, g_cfg.dir_tr); sb_puts(b, ",\"recent\":[");
+    for (int i = 0; i < g_cfg.recent_n; ++i) { if (i) sb_puts(b, ","); sb_json_str(b, g_cfg.recent[i]); }
+    sb_puts(b, "]},");
     /* the search sources, each with its on/off flag: built-ins, Prowlarr, Jackett, then the user's custom ones */
     sb_printf(b, "\"sources\":{\"tcsv\":%d,\"tpb\":%d,\"yts\":%d,\"eztv\":%d,\"nyaa\":%d,\"prowlarr_on\":%d,\"jackett_on\":%d,\"custom\":[",
               s->tcsv, s->tpb, s->yts, s->eztv, s->nyaa, s->prowlarr_on, s->jackett_on);
@@ -261,7 +416,8 @@ static void state_json(sbuf *b)
         const char *s = st.paused ? "paused" : st.status == 5 ? "error" : st.status == 4 ? "seeding" : "active";
         sb_printf(b, "%s{\"id\":\"t%d\",\"kind\":\"bt\",\"state\":\"%s\",\"progress\":%d,\"peers\":%d,\"pieces\":%d,\"pieces_total\":%d,\"label\":", first ? "" : ",",
                   sl, s, st.progress, st.peers_connected, st.pieces_done, st.pieces_total);
-        sb_json_str(b, st.name[0] ? st.name : "torrent"); sb_puts(b, ",\"dest\":"); sb_json_str(b, DIR_TR);
+        const char *sp = pp_bt_dl_slot_stream_path(sl);   /* the torrent's file where it is being written, once known */
+        sb_json_str(b, st.name[0] ? st.name : "torrent"); sb_puts(b, ",\"dest\":"); sb_json_str(b, sp && *sp ? sp : g_cfg.dir_tr);
         sb_puts(b, ",\"err\":"); sb_json_str(b, st.error_msg); sb_puts(b, "}");
         first = 0;
     }
@@ -296,6 +452,37 @@ static void *torrent_guard(void *arg)
         }
     }
     return NULL;
+}
+
+/* dirs_list() lines turned into JSON for the panel:
+ *   places: {"places":[{"path","label","free"}...],"recent":[...]}     a folder: {"ok":1,"path","free","dirs":[...]} */
+typedef struct { sbuf *b; int any, open, n; } dirs_json_ctx;
+static void dirs_json_emit(void *vc, const char *ln)
+{
+    dirs_json_ctx *c = vc; sbuf *b = c->b;
+    char tmp[700]; snprintf(tmp, sizeof tmp, "%s", ln);
+    char *f[4] = {tmp, 0, 0, 0};
+    for (int i = 1; i < 4; ++i) { char *t = f[i - 1] ? strchr(f[i - 1], '\t') : NULL; if (t) { *t = 0; f[i] = t + 1; } }
+    const char *kind = f[0];
+    if (!strcmp(kind, "err")) { sb_puts(b, c->any ? "," : ""); sb_puts(b, "\"ok\":0,\"err\":"); sb_json_str(b, f[1] ? f[1] : ""); c->any = 1; return; }
+    if (!strcmp(kind, "ok")) { sb_puts(b, "\"ok\":1,\"path\":"); sb_json_str(b, f[1] ? f[1] : ""); sb_printf(b, ",\"free\":%lld,\"dirs\":[", f[2] ? atoll(f[2]) : -1LL); c->any = 1; c->open = 1; c->n = 0; return; }
+    if (!strcmp(kind, "dir")) { sb_puts(b, c->n++ ? "," : ""); sb_json_str(b, f[1] ? f[1] : ""); return; }
+    if (!strcmp(kind, "place"))
+    {
+        if (!c->any) { sb_puts(b, "\"ok\":1,\"path\":\"\",\"places\":["); c->any = 1; c->open = 1; c->n = 0; }
+        sb_puts(b, c->n++ ? ",{\"path\":" : "{\"path\":"); sb_json_str(b, f[1] ? f[1] : ""); sb_puts(b, ",\"label\":"); sb_json_str(b, f[2] ? f[2] : "");
+        sb_printf(b, ",\"free\":%lld}", f[3] ? atoll(f[3]) : -1LL); return;
+    }
+    if (!strcmp(kind, "recent"))
+    {
+        if (c->open == 1) { sb_puts(b, "],\"recent\":["); c->open = 2; c->n = 0; }
+        sb_puts(b, c->n++ ? "," : ""); sb_json_str(b, f[1] ? f[1] : ""); return;
+    }
+}
+static void dirs_reply_emit(void *vc, const char *ln)
+{   /* the control port: one line each */
+    void **c = vc; void (*reply)(int, const char *) = (void (*)(int, const char *))c[1];
+    char row[720]; snprintf(row, sizeof row, "%s\n", ln); reply(*(int *)c[0], row);
 }
 
 /* ------------------------------------------------------------------ the HTTP server */
@@ -356,13 +543,32 @@ static void unique_path(const char *dir, const char *name, char *out, size_t cap
 }
 /* POST /api/upload: the body is the file. It goes from the socket to /data/download as it arrives - never through
  * memory, so its size does not matter - under a temporary name, and takes its own name only once it is complete. */
+/* the folder the panel chose for a file (X-Dir header, percent-encoded like the name), or the default for its kind;
+ * a folder that was really chosen joins the recent ones */
+static void upload_dir(const char *req, int torrent, char *out, size_t cap)
+{
+    char raw[600] = "", dec[300]; size_t o = 0;
+    const char *xd = strcasestr(req, "\r\nX-Dir:");
+    if (xd) sscanf(xd + 8, " %599[^\r\n]", raw);
+    for (size_t i = 0; raw[i] && o + 1 < sizeof dec; ++i)
+    {
+        if (raw[i] == '%' && hexv(raw[i + 1]) >= 0 && hexv(raw[i + 2]) >= 0) { dec[o++] = (char)(hexv(raw[i + 1]) * 16 + hexv(raw[i + 2])); i += 2; }
+        else dec[o++] = raw[i];
+    }
+    dec[o] = 0;
+    pthread_mutex_lock(&g_mx);
+    dir_pick(dec, torrent, out, cap);
+    if (dec[0] && !strcmp(out, dec)) { recent_note(out); cfg_save(); }
+    pthread_mutex_unlock(&g_mx);
+}
 static void web_upload(int fd, const char *req, const char *first, size_t first_n, long long total)
 {
     char name[256]; upload_name(req, name, sizeof name, "upload.bin");
     if (total <= 0) { json_reply(fd, "{\"ok\":0,\"err\":\"the file is empty\"}"); return; }
-    mkdir(DIR_DL, 0777);
+    char dir[256]; upload_dir(req, 0, dir, sizeof dir);
+    pp_mkdir_p(dir);
     struct statvfs vs;
-    if (statvfs(DIR_DL, &vs) == 0)
+    if (statvfs(dir, &vs) == 0)
     {
         const long long fr = (long long)vs.f_bavail * (long long)(vs.f_frsize ? vs.f_frsize : vs.f_bsize);
         if (fr < total + (64LL << 20))
@@ -370,7 +576,8 @@ static void web_upload(int fd, const char *req, const char *first, size_t first_
     }
     static int seq; int mine;
     pthread_mutex_lock(&g_mx); mine = ++seq; pthread_mutex_unlock(&g_mx);
-    char part[128]; snprintf(part, sizeof part, DIR_DL "/.ptdl-upload-%d.part", mine);
+    /* the temporary copy sits in the folder the file goes to: a rename moves nothing only on the same drive */
+    char part[400]; snprintf(part, sizeof part, "%s/.ptdl-upload-%d.part", dir, mine);
     FILE *f = fopen(part, "wb");
     if (!f) { ppdl_log("web: file %s: cannot write %s (errno %d)", name, part, errno); json_reply(fd, "{\"ok\":0,\"err\":\"the PS5 could not create the file\"}"); return; }
     struct timeval tv = {120, 0}; setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);   /* a stalled sender does not hold the file open for ever */
@@ -401,14 +608,14 @@ static void web_upload(int fd, const char *req, const char *first, size_t first_
     }
     char final[600];
     pthread_mutex_lock(&g_mx);
-    unique_path(DIR_DL, name, final, sizeof final);
+    unique_path(dir, name, final, sizeof final);
     const int rr = rename(part, final);
     pthread_mutex_unlock(&g_mx);
     if (rr != 0) { remove(part); ppdl_log("web: file %s: rename failed (errno %d)", name, errno); json_reply(fd, "{\"ok\":0,\"err\":\"the PS5 could not save the file\"}"); return; }
     const char *shown = strrchr(final, '/') + 1;
     pp_dl_add_finished(final, shown, "UPLOAD");   /* listed with the finished downloads, on the console and in the panel */
     ppdl_log("web: file %s (%lld bytes) -> %s", name, total, final);
-    sbuf b = {0}; sb_puts(&b, "{\"ok\":1,\"name\":"); sb_json_str(&b, shown); sb_printf(&b, ",\"size\":%lld}", total);
+    sbuf b = {0}; sb_puts(&b, "{\"ok\":1,\"name\":"); sb_json_str(&b, shown); sb_puts(&b, ",\"dir\":"); sb_json_str(&b, dir); sb_printf(&b, ",\"size\":%lld}", total);
     respond(fd, 200, "application/json", b.p ? b.p : "{\"ok\":1}", b.p ? b.n : 8, NULL); free(b.p);
 }
 
@@ -452,8 +659,9 @@ static void *serve(void *arg)
     { sbuf b = {0}; state_json(&b); respond(fd, 200, "application/json", b.p ? b.p : "{}", b.p ? b.n : 2, setck); free(b.p); }
     else if (!strcmp(target, "/api/add") && !strcmp(method, "POST"))
     {
-        char url[4096], label[256]; form_get(body ? body : "", "url", url, sizeof url); form_get(body ? body : "", "label", label, sizeof label);
-        const int id = ptdl_add(url, label);
+        char url[4096], label[256], dir[256];
+        form_get(body ? body : "", "url", url, sizeof url); form_get(body ? body : "", "label", label, sizeof label); form_get(body ? body : "", "dir", dir, sizeof dir);
+        const int id = ptdl_add_to(url, label, dir);
         char r[64]; snprintf(r, sizeof r, "{\"ok\":%d,\"id\":%d}", id >= 0, id); json_reply(fd, r);
     }
     else if (!strcmp(target, "/api/torrent") && !strcmp(method, "POST") && body && bn > 0)
@@ -461,8 +669,9 @@ static void *serve(void *arg)
         char name[200]; upload_name(req, name, sizeof name, "upload.torrent");
         char path[400]; pp_mkdir_p(PPDL_DIR "/incoming"); snprintf(path, sizeof path, PPDL_DIR "/incoming/%s", name);
         FILE *f = fopen(path, "wb"); int sl = -1;
-        if (f) { fwrite(body, 1, bn, f); fclose(f); mkdir(DIR_TR, 0777); sl = pp_bt_dl_start_torrent_file(path, DIR_TR); }
-        ppdl_log("web: .torrent %s -> slot %d", name, sl);
+        char dir[256]; upload_dir(req, 1, dir, sizeof dir);
+        if (f) { fwrite(body, 1, bn, f); fclose(f); pp_mkdir_p(dir); sl = pp_bt_dl_start_torrent_file(path, dir); }
+        ppdl_log("web: .torrent %s -> slot %d (%s)", name, sl, dir);
         char r[64]; snprintf(r, sizeof r, "{\"ok\":%d,\"slot\":%d}", sl >= 0, sl); json_reply(fd, r);
     }
     else if (!strcmp(target, "/api/cmd") && !strcmp(method, "POST"))
@@ -485,7 +694,8 @@ static void *serve(void *arg)
     else if (!strcmp(target, "/api/settings") && !strcmp(method, "POST"))
     {
         static const char *keys[] = {"max_dl", "max_tr", "cap", "prowlarr", "prowlarr_key", "jackett", "jackett_key",
-                                     "src_tcsv", "src_tpb", "src_yts", "src_eztv", "src_nyaa", "prowlarr_on", "jackett_on"};
+                                     "src_tcsv", "src_tpb", "src_yts", "src_eztv", "src_nyaa", "prowlarr_on", "jackett_on",
+                                     "ask_dir", "dir_dl", "dir_tr"};
         pthread_mutex_lock(&g_mx);
         for (int i = 0; i < (int)(sizeof keys / sizeof keys[0]); ++i) { char v[300]; if (form_get(body ? body : "", keys[i], v, sizeof v)) cfg_set(keys[i], v); }
         cfg_save(); cfg_apply(); pthread_mutex_unlock(&g_mx);
@@ -520,6 +730,25 @@ static void *serve(void *arg)
         if (ok) cfg_save();
         pthread_mutex_unlock(&g_mx);
         json_reply(fd, ok ? "{\"ok\":1}" : "{\"ok\":0}");
+    }
+    else if (!strcmp(target, "/api/dirs"))
+    {   /* ?path= : the places (empty) or the folders inside one, as JSON */
+        char path[300]; form_get(query, "path", path, sizeof path);
+        sbuf b = {0}; dirs_json_ctx c = {&b, 0, 0, 0};
+        sb_puts(&b, "{");
+        dirs_list(path, dirs_json_emit, &c);
+        if (c.open) sb_puts(&b, "]");
+        if (!c.any) sb_puts(&b, "\"ok\":0,\"err\":\"nothing to show\"");
+        sb_puts(&b, "}");
+        respond(fd, 200, "application/json", b.p, b.n, NULL); free(b.p);
+    }
+    else if (!strcmp(target, "/api/mkdir") && !strcmp(method, "POST"))
+    {
+        char parent[300], name[200], made[400];
+        form_get(body ? body : "", "parent", parent, sizeof parent); form_get(body ? body : "", "name", name, sizeof name);
+        const int r = dir_make(parent, name, made, sizeof made);
+        sbuf b = {0}; sb_printf(&b, "{\"ok\":%d,\"path\":", r == 0); sb_json_str(&b, r == 0 ? made : ""); sb_puts(&b, "}");
+        respond(fd, 200, "application/json", b.p, b.n, NULL); free(b.p);
     }
     else if (!strcmp(target, "/api/search"))
     {
@@ -589,9 +818,9 @@ void ptdl_web_wait_port(void)
 }
 /* A file that was still arriving when the service last stopped (the console went off, the service was replaced) left
  * its temporary copy behind: hidden, and as big as what had arrived. Nothing can be using one when the service starts. */
-static void upload_sweep(void)
+static void upload_sweep_in(const char *dir)
 {
-    DIR *d = opendir(DIR_DL);
+    DIR *d = opendir(dir);
     if (!d) return;
     char gone[16][64]; int n = 0;   /* collected first: the folder is not changed while it is being read */
     for (struct dirent *e; n < 16 && (e = readdir(d));)
@@ -603,17 +832,24 @@ static void upload_sweep(void)
     closedir(d);
     for (int i = 0; i < n; ++i)
     {
-        char p[128]; snprintf(p, sizeof p, DIR_DL "/%s", gone[i]);
+        char p[400]; snprintf(p, sizeof p, "%s/%s", dir, gone[i]);
         if (remove(p) == 0) ppdl_log("web: removed what was left of an unfinished upload (%s)", gone[i]);
     }
+}
+/* where files from the panel may have been arriving: the default folder for links, and the folders chosen lately */
+static void upload_sweep(void)
+{
+    upload_sweep_in(DIR_DL);
+    if (strcmp(g_cfg.dir_dl, DIR_DL)) upload_sweep_in(g_cfg.dir_dl);
+    for (int i = 0; i < g_cfg.recent_n; ++i) upload_sweep_in(g_cfg.recent[i]);
 }
 void ptdl_web_start(void)
 {
     pp_mkdir_p(PPDL_DIR); mkdir(DIR_DL, 0777); mkdir(DIR_TR, 0777);
-    upload_sweep();
     curl_global_init(CURL_GLOBAL_DEFAULT);
     pp_dl_set_accept_any(1);   /* Torrent & DL downloads every link, whatever the file's name or type (pp_dl_engine.h) */
     cfg_load(); pin_load();
+    upload_sweep();
     pthread_t t;
     if (pthread_create(&t, NULL, web_main, NULL) == 0) pthread_detach(t);
     if (pthread_create(&t, NULL, torrent_guard, NULL) == 0) pthread_detach(t);
@@ -626,10 +862,34 @@ int ptdl_control(int fd, const char *line, void (*reply)(int, const char *))
     if (!strcmp(line, "PIN")) { snprintf(out, sizeof out, "%s\n", g_pin); reply(fd, out); return 1; }
     if (!strcmp(line, "NEWPIN")) { ptdl_pin_new(); snprintf(out, sizeof out, "%s\n", g_pin); reply(fd, out); return 1; }
     if (!strcmp(line, "SETTINGS"))
-    {
-        snprintf(out, sizeof out, "%d\t%d\t%d\t%s\t%s\t%d\t%d\n", g_cfg.max_dl, g_cfg.max_tr, g_cfg.cap, g_cfg.src.prowlarr, g_cfg.src.jackett,
-                 g_cfg.src.prowlarr_key[0] != 0, g_cfg.src.jackett_key[0] != 0);
+    {   /* max_dl max_tr cap prowlarr jackett prowlarr_key? jackett_key? ask_dir dir_dl dir_tr */
+        snprintf(out, sizeof out, "%d\t%d\t%d\t%s\t%s\t%d\t%d\t%d\t%s\t%s\n", g_cfg.max_dl, g_cfg.max_tr, g_cfg.cap, g_cfg.src.prowlarr, g_cfg.src.jackett,
+                 g_cfg.src.prowlarr_key[0] != 0, g_cfg.src.jackett_key[0] != 0, g_cfg.ask_dir, g_cfg.dir_dl, g_cfg.dir_tr);
         reply(fd, out); return 1;
+    }
+    if (!strncmp(line, "DIRS\t", 5) || !strcmp(line, "DIRS"))
+    {   /* DIRS\t<path>: the places ("" ) or the folders in <path> - see dirs_list() - then "." */
+        int f0 = fd; void *c[2] = {&f0, (void *)reply};
+        dirs_list(line[4] ? line + 5 : "", dirs_reply_emit, c);
+        reply(fd, ".\n"); return 1;
+    }
+    if (!strncmp(line, "MKDIR\t", 6))
+    {   /* MKDIR\t<parent>\t<name>: OK <path> | ERR */
+        char parent[300] = "", name[200] = "", made[400];
+        sscanf(line + 6, "%299[^\t]\t%199[^\n]", parent, name);
+        if (dir_make(parent, name, made, sizeof made) == 0) { snprintf(out, sizeof out, "OK %s\n", made); reply(fd, out); }
+        else reply(fd, "ERR\n");
+        return 1;
+    }
+    if (!strncmp(line, "ADD3\t", 5) || !strncmp(line, "ADD3P\t", 6))
+    {   /* ADD3\t<folder>\t<link> (ADD3P: added paused) - the folder the user chose for it */
+        const int paused = line[4] == 'P';
+        char dir[256] = ""; const char *p = line + (paused ? 6 : 5); const char *t = strchr(p, '\t');
+        if (!t) { reply(fd, "ERR\n"); return 1; }
+        snprintf(dir, sizeof dir, "%.*s", (int)(t - p), p);
+        const int id = ptdl_add_to(t + 1, "", dir);
+        if (paused) { if (id >= 1000) pp_bt_dl_slot_pause(id - 1000, 1); else if (id >= 0) pp_dl_pause(id); }
+        snprintf(out, sizeof out, id >= 0 ? "OK %d\n" : "ERR\n", id); reply(fd, out); return 1;
     }
     if (!strcmp(line, "SRCLIST"))
     {   /* the search sources for the app's Settings: kind \t key/name \t detail \t on, then "." */
