@@ -33,6 +33,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <sys/select.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
@@ -770,30 +771,112 @@ static void *serve(void *arg)
     free(body); free(req); close(fd);
     return NULL;
 }
-static void *web_main(void *arg)
+/* The console's address on the network now: the source address a UDP socket would use towards the outside (no packet is
+ * sent). Empty when there is no network. */
+static void local_ip(char *out, size_t cap)
 {
-    (void)arg;
+    out[0] = 0;
+    const int s = socket(AF_INET, SOCK_DGRAM, 0);
+    if (s < 0) return;
+    struct sockaddr_in to; memset(&to, 0, sizeof to); to.sin_family = AF_INET; to.sin_port = htons(53); to.sin_addr.s_addr = htonl(0x08080808);
+    struct sockaddr_in me; socklen_t ml = sizeof me;
+    if (connect(s, (struct sockaddr *)&to, sizeof to) == 0 && getsockname(s, (struct sockaddr *)&me, &ml) == 0 && me.sin_addr.s_addr)
+        inet_ntop(AF_INET, &me.sin_addr, out, (socklen_t)cap);
+    close(s);
+}
+/* Does the panel still answer? A connection to its own port, from the console itself. */
+static int web_answers(void)
+{
+    const int s = socket(AF_INET, SOCK_STREAM, 0);
+    if (s < 0) return 1; /* cannot tell: assume it does */
+    struct timeval tv = {2, 0};
+    setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
+    struct sockaddr_in a; memset(&a, 0, sizeof a); a.sin_family = AF_INET; a.sin_port = htons(WEB_PORT); a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    const int ok = connect(s, (struct sockaddr *)&a, sizeof a) == 0;
+    close(s);
+    return ok;
+}
+/* The panel's listening socket. wait_s: how long to wait for a port another process still holds. -1 = not available. */
+static int web_listen(int wait_s)
+{
     const int ls = socket(AF_INET, SOCK_STREAM, 0); const int one = 1;
+    if (ls < 0) return -1;
     setsockopt(ls, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
     struct sockaddr_in a; memset(&a, 0, sizeof a); a.sin_family = AF_INET; a.sin_port = htons(WEB_PORT); a.sin_addr.s_addr = htonl(INADDR_ANY);
-    /* A service that is being replaced holds the port until its process ends, a moment after the new one starts: wait
-     * for it. Giving up at the first refusal left the new service without its panel until the console restarted. */
-    int bound = ls >= 0 && bind(ls, (struct sockaddr *)&a, sizeof a) == 0;
-    for (int i = 0; ls >= 0 && !bound && i < 90; ++i)
+    int bound = bind(ls, (struct sockaddr *)&a, sizeof a) == 0;
+    for (int i = 0; !bound && i < wait_s / 2; ++i)
     {
         if (i == 0) ppdl_log("web panel: port %d busy (errno %d), waiting for it", WEB_PORT, errno);
         sleep(2);
         bound = bind(ls, (struct sockaddr *)&a, sizeof a) == 0;
     }
-    if (!bound || listen(ls, 16) != 0) { ppdl_log("web panel: port %d not available (errno %d)", WEB_PORT, errno); return NULL; }
-    ppdl_log("web panel on port %d", WEB_PORT);
+    if (!bound || listen(ls, 16) != 0) { ppdl_log("web panel: port %d not available (errno %d)", WEB_PORT, errno); close(ls); return -1; }
+    return ls;
+}
+/* The panel. A service that is being replaced holds the port until its process ends, a moment after the new one
+ * starts: at start the port is waited for (giving up at the first refusal left the new service without its panel).
+ * The listening socket is then watched: when the console changes network (from Wi-Fi to a phone's hotspot, say) the
+ * panel was found refusing connections on the new address while the service went on running. Every 5 s the service
+ * checks the console's address and whether its own port still answers; on a new address, an unanswered port, or
+ * accept() failing again and again, the socket is closed and opened again. */
+static void *web_main(void *arg)
+{
+    (void)arg;
+    int ls = web_listen(180);
+    if (ls < 0) return NULL;
+    char ip[64]; local_ip(ip, sizeof ip);
+    ppdl_log("web panel on port %d (%s)", WEB_PORT, ip[0] ? ip : "no network yet");
+    int fails = 0;
+    time_t checked = time(NULL);
     for (;;)
     {
-        const int fd = accept(ls, NULL, NULL);
-        if (fd < 0) { usleep(100000); continue; }
-        conn *c = malloc(sizeof *c); if (!c) { close(fd); continue; }
-        c->fd = fd; pthread_t t;
-        if (pthread_create(&t, NULL, serve, c) == 0) pthread_detach(t); else { close(fd); free(c); }
+        int reopen = 0;
+        fd_set rd; FD_ZERO(&rd); FD_SET(ls, &rd);
+        struct timeval tv = {1, 0};
+        const int r = select(ls + 1, &rd, NULL, NULL, &tv);
+        if (r > 0)
+        {
+            const int fd = accept(ls, NULL, NULL);
+            if (fd < 0)
+            {
+                if (errno != EINTR && errno != EAGAIN && errno != ECONNABORTED && ++fails >= 20) { ppdl_log("web panel: accept keeps failing (errno %d)", errno); reopen = 1; }
+                else usleep(100000);
+            }
+            else
+            {
+                fails = 0;
+                conn *c = malloc(sizeof *c);
+                pthread_t t;
+                if (!c) close(fd);
+                else { c->fd = fd; if (pthread_create(&t, NULL, serve, c) == 0) pthread_detach(t); else { close(fd); free(c); } }
+            }
+        }
+        else if (r < 0 && errno != EINTR && ++fails >= 20) { ppdl_log("web panel: the socket stopped working (errno %d)", errno); reopen = 1; }
+        const time_t now = time(NULL);
+        if (!reopen && now - checked >= 5)
+        {
+            checked = now;
+            char now_ip[64]; local_ip(now_ip, sizeof now_ip);
+            if (strcmp(now_ip, ip))
+            {
+                ppdl_log("network changed: %s -> %s", ip[0] ? ip : "none", now_ip[0] ? now_ip : "none");
+                snprintf(ip, sizeof ip, "%s", now_ip);
+                reopen = now_ip[0] != 0; /* with no network there is nothing to listen on yet */
+            }
+            else if (!web_answers()) { ppdl_log("web panel: its port stopped answering"); reopen = 1; }
+        }
+        if (reopen)
+        {
+            close(ls);
+            ls = -1;
+            for (int i = 0; ls < 0; ++i)
+            {   /* the port can stay taken for a moment after the close; keep trying, the service has nothing better to do here */
+                ls = web_listen(10);
+                if (ls < 0) sleep(i < 10 ? 2 : 10);
+            }
+            fails = 0;
+            ppdl_log("web panel open again on port %d (%s)", WEB_PORT, ip[0] ? ip : "no network");
+        }
     }
     return NULL;
 }

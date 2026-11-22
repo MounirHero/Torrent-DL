@@ -276,10 +276,17 @@ class TorrentDl final : public app::Concept
     ui::Keyboard kbd_;
 
     void push(const std::string &c) { std::lock_guard<std::mutex> lk(mx_); pending_.push_back(c); }
-    void notify(const std::string &s) { note_ = s; note_t_ = 3.0f; }
+    void notify(const std::string &s) { note_ = s; note_t_ = 3.0f; } // the UI thread only
+    // from the worker: picked up by update() on the next frame (note_ is the UI thread's)
+    std::string worker_note_;
+    void post_note(const std::string &s) { std::lock_guard<std::mutex> lk(mx_); worker_note_ = s; }
     void loop();
     enum class Update { done, no_loader, failed }; // the new service answers / the old one stays / neither is there
-    Update update_service();
+    Update update_service(const char *what = "Updating the download service...");
+    // Options > Restart the download service: asked by the UI, done by the worker (it waits on the service)
+    std::atomic<bool> restart_req_{false};
+    float restart_armed_ = 0.0f; // the first press with unfinished torrents: a second one within this time restarts
+    void restart_service();
     void start_search() { std::lock_guard<std::mutex> lk(mx_); search_q_ = query_; searching_ = !query_.empty(); hits_.clear(); hit_sel_ = 0; }
     std::string &kbd_text() { return kbd_folder_ ? folder_name_ : query_; }
     // the folder picker
@@ -314,9 +321,9 @@ class TorrentDl final : public app::Concept
 //  - the new service goes to the ELF loader BEFORE the old one is asked to leave, and waits for the old one's port
 //    (tools/ptdld/ptdld_main.c): with no loader to take it, the old service is left alone and its downloads go on;
 //  - torrents do not survive a restart of the service, so loop() comes here only when the old one has none unfinished.
-TorrentDl::Update TorrentDl::update_service()
+TorrentDl::Update TorrentDl::update_service(const char *what)
 {
-    { std::lock_guard<std::mutex> lk(mx_); status_ = "Updating the download service..."; }
+    { std::lock_guard<std::mutex> lk(mx_); status_ = what; }
     const auto rows = [](const std::string &out)
     {   // LIST: id state have total kbps dest label err url ...   state 0 = queued, 1 = active, 2 = paused
         std::vector<std::vector<std::string>> v;
@@ -364,12 +371,33 @@ TorrentDl::Update TorrentDl::update_service()
     return up ? Update::done : Update::failed;
 }
 
+// The service started again, by hand: what was coming down goes on in the new one (update_service), a service that
+// is not there at all is simply started. For a service that went deaf - its web panel refusing connections after the
+// console changed network, with the build before the panel learnt to reopen itself - without restarting the console.
+void TorrentDl::restart_service()
+{
+    std::string pong;
+    if (ctl("PING", &pong) && pong.find("ptdld") != std::string::npos)
+    {
+        const Update r = update_service("Restarting the download service...");
+        post_note(r == Update::done ? "Download service restarted" : r == Update::no_loader ? "Not restarted: no ELF loader on port 9021"
+                                                                                         : "The download service did not come back: is the ELF loader on?");
+        return;
+    }
+    { std::lock_guard<std::mutex> lk(mx_); status_ = "Starting the download service..."; }
+    if (!send_to_loader(g_ptdld_elf, g_ptdld_elf_len)) { post_note("Not started: no ELF loader on port 9021"); return; }
+    bool up = false;
+    for (int i = 0; i < 40 && !quit_ && !up; ++i) { ::usleep(250000); pong.clear(); up = ctl("PING", &pong) && pong.find("ptdld") != std::string::npos; }
+    post_note(up ? "Download service started" : "The download service did not start: is the ELF loader on?");
+}
+
 void TorrentDl::loop()
 {
     int tick = 0;
     bool tried_start = false, build_settled = false, old_kept = false;
     while (!quit_)
     {
+        if (restart_req_.exchange(false)) restart_service();
         std::string pong, svc;
         bool up = ctl("PING", &pong) && pong.find("ptdld") != std::string::npos;
         if (up && !build_settled)
@@ -691,6 +719,11 @@ void TorrentDl::update(const InputFrame &in, float dt, app::Feedback &fb)
 {
     clock_ += dt;
     if (note_t_ > 0.0f) note_t_ -= dt;
+    if (restart_armed_ > 0.0f) restart_armed_ -= dt;
+    {
+        std::lock_guard<std::mutex> lk(mx_);
+        if (!worker_note_.empty()) { note_.swap(worker_note_); worker_note_.clear(); note_t_ = 3.5f; }
+    }
     kbd_.update(dt);
     // the full-screen QR (touchpad)
     if (qr_open_)
@@ -714,8 +747,8 @@ void TorrentDl::update(const InputFrame &in, float dt, app::Feedback &fb)
     // the OPTIONS menu
     if (opt_open_)
     {
-        const int n = 8;
-        if (in.is_pressed(Action::back) || in.is_pressed(Action::menu)) { opt_open_ = false; fb.play(audio::Cue::modal_close, 0.8f); return; }
+        const int n = 9;
+        if (in.is_pressed(Action::back) || in.is_pressed(Action::menu)) { opt_open_ = false; restart_armed_ = 0.0f; fb.play(audio::Cue::modal_close, 0.8f); return; }
         if (in.is_pressed(Action::down)) opt_sel_ = (opt_sel_ + 1) % n;
         if (in.is_pressed(Action::up)) opt_sel_ = (opt_sel_ + n - 1) % n;
         const int d = in.is_pressed(Action::right) ? 1 : in.is_pressed(Action::left) ? -1 : 0;
@@ -740,6 +773,13 @@ void TorrentDl::update(const InputFrame &in, float dt, app::Feedback &fb)
                 opt_open_ = false; notify("Deleted with the file");
             }
             else if (opt_sel_ == 7) { pause_all(); opt_open_ = false; }
+            else if (opt_sel_ == 8)
+            {   // restart the service; torrents that are not finished do not survive it, so with any of them it takes two presses
+                bool torrents = false;
+                { std::lock_guard<std::mutex> lk(mx_); for (const auto &it : items_) torrents |= it.bt && it.state != "done" && it.state != "error"; }
+                if (torrents && restart_armed_ <= 0.0f) { restart_armed_ = 5.0f; notify("Unfinished torrents will have to be added again: press again to restart"); }
+                else { restart_armed_ = 0.0f; restart_req_ = true; opt_open_ = false; notify("Restarting the download service..."); }
+            }
         }
         return;
     }
@@ -1199,16 +1239,17 @@ void TorrentDl::draw_options(gfx::DrawList &l) const
     const std::string capt = cp <= 0 ? std::string("no limit") : cp >= 1024 ? std::to_string(cp / 1024) + " MB/s" : std::to_string(cp) + " KB/s";
     const std::pair<std::string, std::string> rows[] = {{"Pause / resume", "Triangle does it too"}, {"Retry", "after an error"},
         {"Remove from the list", "the file stays"}, {"Delete with the file", ""}, {"Simultaneous downloads", std::to_string(md) + " of 5"},
-        {"Active torrents at once", std::to_string(mt) + " of 3"}, {"Total speed limit", capt}, {"Pause / resume all", "R2"}};
+        {"Active torrents at once", std::to_string(mt) + " of 3"}, {"Total speed limit", capt}, {"Pause / resume all", "R2"},
+        {"Restart the download service", restart_armed_ > 0.0f ? "press again" : "if the web panel stops"}};
     ui::text(l, f.semibold, "THIS DOWNLOAD", x0 + 36, 176, 15, kDim);
     ui::text(l, f.semibold, "ALL DOWNLOADS", x0 + 36, 486, 15, kDim);
-    for (int i = 0; i < 8; ++i)
+    for (int i = 0; i < 9; ++i)
     {
-        const float y = (i < 4 ? 190 : 500) + (i % 4) * 70; const bool on = i == opt_sel_;
+        const float y = i < 4 ? 190 + i * 70 : 500 + (i - 4) * 70; const bool on = i == opt_sel_;
         l.bordered_rect({x0 + 24, y, 612, 60}, 16, kWhite.with_alpha(on ? 0.12f : 0.05f), on ? 3.0f : 0.0f, on ? Color::rgb(0xecfdf5) : kWhite.with_alpha(0.0f));
         ui::text(l, f.semibold, rows[i].first, x0 + 48, y + 38, 20, i == 3 ? kRed : kWhite);
         const bool steps = i >= 4 && i <= 6;
-        ui::text(l, f.regular, steps && on ? "<  " + rows[i].second + "  >" : rows[i].second, x0 + 612, y + 38, 17, steps ? kAcc : kDim, gfx::Align::right);
+        ui::text(l, f.regular, steps && on ? "<  " + rows[i].second + "  >" : rows[i].second, x0 + 612, y + 38, 17, steps ? kAcc : i == 8 && restart_armed_ > 0.0f ? kRed : kDim, gfx::Align::right);
     }
     ui::text(l, f.regular, "1 = one at a time  \xC2\xB7  the default is 3", x0 + 36, 958, 15, kDim);
 }
@@ -1344,7 +1385,8 @@ void TorrentDl::draw(app::Frame &frame) const
     if (note_t_ > 0.0f)
     {
         gfx::DrawList &ov = frame.overlay;
-        ov.rounded_rect({660, 920, 600, 56}, 28, kAcc);
+        const float w = std::min(1600.0f, std::max(600.0f, context_.fonts.semibold.measure(note_, 21) + 80)); // as wide as its text
+        ov.rounded_rect({960 - w / 2, 920, w, 56}, 28, kAcc);
         ui::text(ov, context_.fonts.semibold, note_, 960, 956, 21, kAccDk, gfx::Align::center);
     }
 }

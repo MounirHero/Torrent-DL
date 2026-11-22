@@ -4,7 +4,7 @@
 # already on the machine is never touched, and the tests refuse to run on it.
 . "$(dirname "$0")/env.sh"
 pkill -x ptdld_old 2>/dev/null; pkill -x ptdld_host 2>/dev/null; pkill -x ptdld_v0 2>/dev/null; pkill -x hui_snapshots 2>/dev/null
-pkill -f "$H/srv.py" 2>/dev/null; pkill -f "$H/loader.py" 2>/dev/null; pkill -f "$H/shotsrv.py" 2>/dev/null
+pkill -f "srv.py 8099" 2>/dev/null; pkill -f "loader.py " 2>/dev/null; pkill -f "shotsrv.py" 2>/dev/null   # however they were started
 sleep 0.5
 if [ -f "$W/hosts.bak" ]; then cp "$W/hosts.bak" /etc/hosts && rm -f "$W/hosts.bak"; fi   # scene.sh adds three names
 if [ -e /data ] && [ ! -f /data/.ptdl-hosttest ]; then

@@ -93,7 +93,7 @@ The left stick and the D-pad move the selection everywhere.
 
 The **queue** has four tabs: Downloads, Torrents, Completed and Settings.
 
-The **OPTIONS** menu has two parts. For the selected download: pause or resume, retry, remove from the list (the file stays), delete with the file. For all downloads: simultaneous downloads, active torrents at once, total speed limit, pause or resume everything.
+The **OPTIONS** menu has two parts. For the selected download: pause or resume, retry, remove from the list (the file stays), delete with the file. For all downloads: simultaneous downloads, active torrents at once, total speed limit, pause or resume everything, restart the download service (what was coming down goes on in the new one; unfinished torrents have to be added again, so with any of them it asks for a second press).
 
 ## Web panel
 
@@ -143,7 +143,7 @@ None of them clash with PS Play (2124 web panel, 2126 download service).
 ## Troubleshooting
 
 - **"The download service is not running"**: the ELF loader on port 9021 is not running. Start it, then reopen the app.
-- **The panel does not open**: the phone or PC must be on the same network as the PS5. Check the address on the QR card.
+- **The panel does not open**: the phone or PC must be on the same network as the PS5. Check the address on the QR card. After the PS5 changes network (from Wi-Fi to a phone's hotspot, say) the service opens the panel again on the new address by itself within a few seconds; if it still refuses, use OPTIONS > Restart the download service.
 - **"Wrong PIN"**: press the touchpad on the PS5 to see the current PIN. △ there makes a new one.
 - **The search finds nothing**: check that at least one source is on (Settings on the PS5, or Search sources in the panel).
 - **"Service update waits for the torrents to finish"**: a new build of the app found the service of the old one still running, with a torrent that is not finished. It goes on using it and replaces it by itself as soon as the torrents are finished or removed.
