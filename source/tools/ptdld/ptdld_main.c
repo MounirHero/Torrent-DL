@@ -40,6 +40,7 @@
 #define PTDLD_BUILD "dev"
 #endif
 #include "pp_bt_download.h"
+#include <sys/statvfs.h>
 #include <pthread.h>
 #include <unistd.h>
 #ifndef PPDL_PORT
@@ -196,6 +197,39 @@ static int handle(int fd)
                      sl, st.status, st.progress, st.peers_connected, st.ready_percent,
                      (double)st.down_speed_kbps, st.paused, st.name, sp ? sp : "", st.error_msg);
             reply(fd, row);
+        }
+        reply(fd, ".\n");
+    }
+    else if (strcmp(line, "FREE") == 0)
+    {   /* free space on the console storage: the app's own statvfs("/data") sees its sandbox, not the disk */
+        struct statvfs vs;
+        snprintf(out, sizeof(out), "%lld\n", statvfs("/data", &vs) == 0 ? (long long)vs.f_bavail * (long long)(vs.f_frsize ? vs.f_frsize : vs.f_bsize) : -1LL);
+        reply(fd, out);
+    }
+    else if (strncmp(line, "TINFO ", 6) == 0)
+    {   /* a torrent's detail panel: S sizes/rates, M the piece map, P the fastest peers, F the files, then "." */
+        pp_bt_dl_detail d;
+        if (pp_bt_dl_slot_detail(atoi(line + 6), &d) == 0)
+        {
+            char row[1400];
+            snprintf(row, sizeof(row), "S\t%lld\t%lld\t%.0f\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\n", d.size, d.have, (double)d.up_kbps,
+                     d.ratio_x100, d.eta_s, d.peers_conn, d.peers_send, d.has_meta, d.pieces, d.piece_kb, d.files_total);
+            reply(fd, row);
+            d.map[PP_BT_MAP_CELLS] = 0;
+            snprintf(row, sizeof(row), "M\t%s\n", d.map);
+            reply(fd, row);
+            for (int i = 0; i < d.npeers && i < PP_BT_DET_PEERS; ++i)
+            {
+                for (char *c = d.peer[i].client; *c; ++c) if (*c == '\t' || *c == '\n' || *c == '\r') *c = ' ';
+                snprintf(row, sizeof(row), "P\t%s\t%s\t%.0f\t%d\n", d.peer[i].addr, d.peer[i].client, (double)d.peer[i].kbps, d.peer[i].pct);
+                reply(fd, row);
+            }
+            for (int i = 0; i < d.nfiles && i < PP_BT_DET_FILES; ++i)
+            {
+                for (char *c = d.file[i].name; *c; ++c) if (*c == '\t' || *c == '\n' || *c == '\r') *c = ' ';
+                snprintf(row, sizeof(row), "F\t%d\t%lld\t%d\t%s\n", d.file[i].wanted, d.file[i].size, d.file[i].pct, d.file[i].name);
+                reply(fd, row);
+            }
         }
         reply(fd, ".\n");
     }

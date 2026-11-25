@@ -139,6 +139,23 @@ std::string clip_tail(const std::string &s, std::size_t n)
     while (k < s.size() && (static_cast<unsigned char>(s[k]) & 0xC0) == 0x80) ++k;
     return "..." + s.substr(k);
 }
+// as much of s as fits in w pixels (the start, then "..."; or "..." and the end with tail)
+std::string fit(const ui::FontRef &font, const std::string &s, float size, float w, bool tail = false)
+{
+    if (font.measure(s, size) <= w) return s;
+    std::size_t n = s.size();
+    std::string t;
+    do { n = n > 6 ? n - 3 : 3; t = tail ? clip_tail(s, n) : clip(s, n); } while (n > 3 && font.measure(t, size) > w);
+    return t;
+}
+std::string duration(int s)
+{
+    if (s < 0) return "-";
+    if (s < 60) return std::to_string(s) + " s";
+    if (s < 3600) return std::to_string(s / 60) + " min";
+    if (s < 86400) return std::to_string(s / 3600) + " h " + std::to_string(s / 60 % 60) + " min";
+    return std::to_string(s / 86400) + " d " + std::to_string(s / 3600 % 24) + " h";
+}
 // The site a link points to ("https://cdn.example.org/a/b.iso" -> "cdn.example.org"). A row of the list has room for
 // that, not for the whole link: a long one ran into the speed and the size on its right.
 // the folder a file is in ("/data/download/a.iso" -> "/data/download")
@@ -158,6 +175,19 @@ std::string site_of(const std::string &url)
     return clip(host, 34);
 }
 
+struct Peer
+{
+    std::string addr, client;
+    float kbps = 0.0f;
+    int pct = 0;
+};
+struct TFile
+{
+    std::string name;
+    long long size = 0;
+    int pct = 0;
+    bool wanted = true;
+};
 struct Item
 {
     std::string id; // "12" for a link, "t1" for a torrent slot
@@ -168,7 +198,19 @@ struct Item
     int progress = 0, peers = 0;
     std::string label, dest, err, src;
     std::string origin; // PHONE = a link, UPLOAD = a file sent from the web panel (ptdld's LIST, after the URL)
+    // a torrent's detail panel (ptdld's TINFO): sizes, upload, ratio, the piece map, the fastest peers, the files
+    bool info = false, meta = false;
+    float up_kbps = 0.0f;
+    int ratio = -1, eta = -1, peers_send = 0, pieces = 0, piece_kb = 0, files_total = 0;
+    std::string map; // '2' have, '1' part, '0' none
+    std::vector<Peer> peer_list;
+    std::vector<TFile> files;
 };
+std::string state_word(const Item &it)
+{
+    return it.state == "done" ? "Finished" : it.state == "seeding" ? "Seeding" : it.state == "paused" ? "Paused" : it.state == "queued" ? "Waiting"
+         : it.state == "error" ? "Error" : "Downloading";
+}
 struct Hit
 {
     long long size = 0;
@@ -228,7 +270,7 @@ class TorrentDl final : public app::Concept
     void draw(app::Frame &frame) const override;
 
   private:
-    enum class Page { queue, details, search };
+    enum class Page { queue, search };
     app::Context &context_;
     std::thread worker_;
     std::atomic<bool> quit_{false};
@@ -298,7 +340,6 @@ class TorrentDl final : public app::Concept
     void draw_picker(gfx::DrawList &l) const;
     std::vector<Item> tab_items(int tab) const;
     void act_on(const Item &it, const char *verb);
-    void pause_all();
     // drawing
     void bg(gfx::DrawList &l) const;
     void header(gfx::DrawList &l) const;
@@ -306,7 +347,9 @@ class TorrentDl final : public app::Concept
     void glyph(gfx::DrawList &l, const Item &it, float cx, float cy, Color c) const;
     void draw_queue(gfx::DrawList &l) const;
     void draw_settings(gfx::DrawList &l) const;
-    void draw_details(gfx::DrawList &l) const;
+    void draw_panel(gfx::DrawList &l, const Item &it) const;  // the detail panel beside the list
+    void draw_invite(gfx::DrawList &l) const;                 // the panel when nothing is listed: the QR
+    void progress_ring(gfx::DrawList &l, float cx, float cy, float r, float th, float frac, Color c) const;
     void draw_search(gfx::DrawList &l) const;
     void draw_options(gfx::DrawList &l) const;
     void draw_qr(gfx::DrawList &l, float x, float y, float size) const;
@@ -487,6 +530,23 @@ void TorrentDl::loop()
                 it.label = f[7].empty() ? "Torrent" : f[7];
                 it.dest = f[8]; // where its file is written, once the torrent knows its files
                 if (f.size() > 9) it.err = f[9];
+                std::string ti;
+                if (ctl("TINFO " + f[0], &ti)) // an older service has no TINFO: the panel then shows what TLIST gives
+                    for (const auto &tl : split(ti, '\n'))
+                    {
+                        const auto g = split(tl, '\t');
+                        if (g.size() >= 12 && g[0] == "S")
+                        {
+                            it.info = true;
+                            it.total = std::atoll(g[1].c_str()); it.have = std::atoll(g[2].c_str()); it.up_kbps = static_cast<float>(std::atof(g[3].c_str()));
+                            it.ratio = std::atoi(g[4].c_str()); it.eta = std::atoi(g[5].c_str()); it.peers_send = std::atoi(g[7].c_str());
+                            it.meta = std::atoi(g[8].c_str()) != 0; it.pieces = std::atoi(g[9].c_str()); it.piece_kb = std::atoi(g[10].c_str());
+                            it.files_total = std::atoi(g[11].c_str());
+                        }
+                        else if (g.size() >= 2 && g[0] == "M") it.map = g[1];
+                        else if (g.size() >= 5 && g[0] == "P") { Peer pe; pe.addr = g[1]; pe.client = g[2]; pe.kbps = static_cast<float>(std::atof(g[3].c_str())); pe.pct = std::atoi(g[4].c_str()); it.peer_list.push_back(std::move(pe)); }
+                        else if (g.size() >= 5 && g[0] == "F") { TFile tf; tf.wanted = g[1] != "0"; tf.size = std::atoll(g[2].c_str()); tf.pct = std::atoi(g[3].c_str()); tf.name = g[4]; it.files.push_back(std::move(tf)); }
+                    }
                 items.push_back(std::move(it));
             }
         }
@@ -508,8 +568,10 @@ void TorrentDl::loop()
             }
         }
         std::string ip = (tick % 10 == 0 || ip_.empty()) ? psplay::WebPanel::local_ip() : std::string();
-        struct statvfs vs;
-        const long long fr = ::statvfs("/data", &vs) == 0 ? static_cast<long long>(vs.f_bavail) * static_cast<long long>(vs.f_bsize) : -1;
+        // free space from the service: the app's own statvfs("/data") answers for its sandbox (the same figure always),
+        // not for the console storage; an older service without FREE leaves it unknown rather than wrong
+        std::string fo;
+        const long long fr = up && ctl("FREE", &fo) && !fo.empty() && fo[0] >= '0' && fo[0] <= '9' ? std::atoll(fo.c_str()) : -1;
         {
             std::lock_guard<std::mutex> lk(mx_);
             online_ = up;
@@ -686,8 +748,10 @@ std::vector<Item> TorrentDl::tab_items(int tab) const
     for (const auto &it : items_)
     {
         const bool done = it.state == "done" || (it.bt && it.state == "seeding");
-        if ((tab == 0 && !it.bt && !done && it.state != "canceled") || (tab == 1 && it.bt && !done) || (tab == 2 && done)) v.push_back(it);
+        // Downloading: links and torrents together, torrents first (they last longer); Completed: what is finished
+        if ((tab == 0 && !done && it.state != "canceled") || (tab == 1 && done)) v.push_back(it);
     }
+    if (tab == 0) std::stable_partition(v.begin(), v.end(), [](const Item &it) { return it.bt; });
     return v;
 }
 void TorrentDl::act_on(const Item &it, const char *verb)
@@ -705,16 +769,6 @@ void TorrentDl::act_on(const Item &it, const char *verb)
     else if (v == "cancel") push("CANCEL " + it.id);
     else if (v == "remove") push("REMOVE " + it.id);
 }
-void TorrentDl::pause_all()
-{   // R2 and the menu: pause everything running, or resume everything when nothing runs
-    bool any_active = false;
-    for (const auto &it : tab_items(0)) any_active |= it.state == "active" || it.state == "queued";
-    for (const auto &it : tab_items(1)) any_active |= it.state == "active";
-    for (int t = 0; t < 2; ++t)
-        for (const auto &it : tab_items(t)) act_on(it, any_active ? "pause" : "resume");
-    notify(any_active ? "Everything paused" : "Everything resumed");
-}
-
 void TorrentDl::update(const InputFrame &in, float dt, app::Feedback &fb)
 {
     clock_ += dt;
@@ -747,7 +801,7 @@ void TorrentDl::update(const InputFrame &in, float dt, app::Feedback &fb)
     // the OPTIONS menu
     if (opt_open_)
     {
-        const int n = 9;
+        const int n = 8;
         if (in.is_pressed(Action::back) || in.is_pressed(Action::menu)) { opt_open_ = false; restart_armed_ = 0.0f; fb.play(audio::Cue::modal_close, 0.8f); return; }
         if (in.is_pressed(Action::down)) opt_sel_ = (opt_sel_ + 1) % n;
         if (in.is_pressed(Action::up)) opt_sel_ = (opt_sel_ + n - 1) % n;
@@ -772,8 +826,7 @@ void TorrentDl::update(const InputFrame &in, float dt, app::Feedback &fb)
                 if (!cur->bt && !cur->dest.empty()) ::unlink(cur->dest.c_str());
                 opt_open_ = false; notify("Deleted with the file");
             }
-            else if (opt_sel_ == 7) { pause_all(); opt_open_ = false; }
-            else if (opt_sel_ == 8)
+            else if (opt_sel_ == 7)
             {   // restart the service; torrents that are not finished do not survive it, so with any of them it takes two presses
                 bool torrents = false;
                 { std::lock_guard<std::mutex> lk(mx_); for (const auto &it : items_) torrents |= it.bt && it.state != "done" && it.state != "error"; }
@@ -814,18 +867,11 @@ void TorrentDl::update(const InputFrame &in, float dt, app::Feedback &fb)
         }
         return;
     }
-    if (page_ == Page::details)
-    {
-        if (in.is_pressed(Action::back)) { page_ = Page::queue; fb.play(audio::Cue::modal_close, 0.8f); return; }
-        if (cur && in.is_pressed(Action::north)) { act_on(*cur, cur->state == "paused" ? "resume" : "pause"); fb.play(audio::Cue::select, 0.9f); }
-        return;
-    }
     // the queue and the settings tab
-    if (in.is_pressed(Action::page_next)) { tab_ = (tab_ + 1) % 4; fb.play(audio::Cue::select, 0.5f); }
-    if (in.is_pressed(Action::page_prev)) { tab_ = (tab_ + 3) % 4; fb.play(audio::Cue::select, 0.5f); }
+    if (in.is_pressed(Action::page_next)) { tab_ = (tab_ + 1) % 3; fb.play(audio::Cue::select, 0.5f); }
+    if (in.is_pressed(Action::page_prev)) { tab_ = (tab_ + 2) % 3; fb.play(audio::Cue::select, 0.5f); }
     if (in.is_pressed(Action::west)) { page_ = Page::search; if (query_.empty()) { kbd_open_ = true; kbd_.enter(); } fb.play(audio::Cue::modal_open, 0.8f); return; }
-    if (in.is_pressed(Action::jump_next)) { pause_all(); fb.play(audio::Cue::select, 0.9f); return; }
-    if (tab_ == 3)
+    if (tab_ == 2)
     {   // settings: 0-2 are the number rows, 3-5 where downloads go, 6+ the search sources (toggle on/off, Options
         // removes a custom one)
         int nsrc; { std::lock_guard<std::mutex> lk(mx_); nsrc = static_cast<int>(srcs_.size()); }
@@ -901,7 +947,8 @@ void TorrentDl::update(const InputFrame &in, float dt, app::Feedback &fb)
     if (in.is_pressed(Action::up)) sel = std::max(sel - 1, 0);
     if (in.is_pressed(Action::menu)) { opt_open_ = true; opt_sel_ = 0; fb.play(audio::Cue::modal_open, 0.8f); return; }
     if (!cur) return;
-    if (in.is_pressed(Action::confirm)) { page_ = Page::details; fb.play(audio::Cue::modal_open, 0.8f); }
+    // the detail panel is always open beside the list: Cross opens what can be done with the selected download
+    if (in.is_pressed(Action::confirm)) { opt_open_ = true; opt_sel_ = 0; fb.play(audio::Cue::modal_open, 0.8f); return; }
     if (in.is_pressed(Action::north)) { act_on(*cur, cur->state == "paused" || cur->state == "error" ? "resume" : "pause"); fb.play(audio::Cue::select, 0.9f); }
 }
 
@@ -919,10 +966,18 @@ void TorrentDl::glyph(gfx::DrawList &l, const Item &it, float cx, float cy, Colo
         l.line(cx - 7, cy - 12, cx - 7, cy + 12, 5, c); l.line(cx + 7, cy - 12, cx + 7, cy + 12, 5, c);
     }
     else if (it.bt)
-    {   // the magnet
-        l.arc(cx, cy + 2, 14, 7, 0.0f, 3.14159f, c, false);
-        l.line(cx - 14, cy + 2, cx - 14, cy - 14, 7, c); l.line(cx + 14, cy + 2, cx + 14, cy - 14, 7, c);
-        l.rounded_rect({cx - 18, cy - 20, 8, 7}, 1, kWhite); l.rounded_rect({cx + 10, cy - 20, 8, 7}, 1, kWhite);
+    {   // the magnet: a horseshoe opening upwards, the curve built from short capsules so its orientation does not
+        // depend on the arc shape's angle convention
+        const float r = 11.0f, w = 8.0f, by = cy + 2.0f;
+        float px = cx + r, py = by;
+        for (int k = 1; k <= 12; ++k)
+        {
+            const float a = 3.14159265f * static_cast<float>(k) / 12.0f;
+            const float nx = cx + r * std::cos(a), ny = by + r * std::sin(a);
+            l.line(px, py, nx, ny, w, c); px = nx; py = ny;
+        }
+        l.line(cx - r, by, cx - r, cy - 8, w, c); l.line(cx + r, by, cx + r, cy - 8, w, c);
+        l.line(cx - r, cy - 9, cx - r, cy - 14, w, kWhite); l.line(cx + r, cy - 9, cx + r, cy - 14, w, kWhite);
     }
     else
     {   // the download arrow
@@ -936,44 +991,45 @@ void TorrentDl::header(gfx::DrawList &l) const
     Item mag; mag.bt = true;
     l.rounded_rect({80, 56, 58, 58}, 16, kAcc.with_alpha(0.18f));
     glyph(l, mag, 109, 88, kAcc);
-    ui::text(l, f.title.font ? f.title : f.semibold, "TORRENT & DL", 160, 102, 52, kWhite);
+    ui::text(l, f.title.font ? f.title : f.semibold, "TORRENT & DL", 160, 100, 44, kWhite);
     l.bordered_rect({640, 58, 460, 52}, 26, kWhite.with_alpha(0.07f), 2, kAcc.with_alpha(0.45f));
     ui::text(l, f.regular, "Search links and torrents", 680, 92, 21, kSub);
     ui::draw_button(l, f, ui::GlyphStyle::dark(), ui::Button::square, 1066, 84, 20);
-    float total = 0.0f; long long fr;
-    std::string svc;
+    // right: what comes in, what goes out, the free space (the service's figures: see loop())
+    float down = 0.0f, up = 0.0f; long long fr; std::string svc;
     {
         std::lock_guard<std::mutex> lk(mx_);
-        for (const auto &it : items_) if (it.state == "active") total += it.kbps;
+        for (const auto &it : items_)
+        {
+            if (it.state == "active") down += it.kbps;
+            if (it.bt && (it.state == "active" || it.state == "seeding")) up += it.up_kbps;
+        }
         fr = free_;
         svc = svc_note_;
     }
-    l.rounded_rect({1330, 58, 292, 52}, 26, kWhite.with_alpha(0.07f));
-    ui::text(l, f.semibold, "\xE2\x86\x93 " + speed(total), 1476, 92, 23, kWhite, gfx::Align::center);
-    time_t t = ::time(nullptr); struct tm lt; localtime_r(&t, &lt); char hm[8]; std::snprintf(hm, sizeof hm, "%02d:%02d", lt.tm_hour, lt.tm_min);
-    l.rounded_rect({1640, 58, 200, 52}, 26, kWhite.with_alpha(0.07f));
-    ui::text(l, f.semibold, hm, 1740, 93, 26, kWhite, gfx::Align::center);
-    static const char *kTabs[] = {"Downloads", "Torrents", "Completed", "Settings"};
-    float x = 80;
-    for (int i = 0; i < 4; ++i)
+    float x = 1840;
+    x -= ui::text(l, f.regular, "/data  \xC2\xB7  " + (fr >= 0 ? human(fr) + " free" : std::string("? free")), x, 94, 21, kSub, gfx::Align::right) + 34;
+    x -= ui::text(l, f.semibold, "\xE2\x86\x91 " + speed(up), x, 94, 22, up > 0 ? kLime : kDim, gfx::Align::right) + 30;
+    ui::text(l, f.semibold, "\xE2\x86\x93 " + speed(down), x, 94, 22, down > 0 ? kWhite : kDim, gfx::Align::right);
+    // the tabs: what is coming down (links and torrents together), what is finished, the settings
+    static const char *kTabs[] = {"Downloading", "Completed", "Settings"};
+    x = 80;
+    for (int i = 0; i < 3; ++i)
     {
-        const std::size_t n = i < 3 ? tab_items(i).size() : 0;
-        const std::string lab = kTabs[i] + (i < 3 ? "  " + std::to_string(n) : std::string());
-        const float w = 60.0f + static_cast<float>(lab.size()) * 11.5f;
+        const std::string lab = kTabs[i] + (i < 2 ? "  " + std::to_string(tab_items(i).size()) : std::string());
+        const float w = f.semibold.measure(lab, 20) + 44;
         const bool on = tab_ == i && page_ == Page::queue;
-        l.rounded_rect({x, 136, w, 48}, 24, on ? kAcc : kWhite.with_alpha(0.07f));
-        ui::text(l, f.semibold, lab, x + w / 2, 168, 22, on ? kAccDk : kSub, gfx::Align::center);
-        x += w + 14;
+        l.rounded_rect({x, 150, w, 44}, 22, on ? kAcc : kWhite.with_alpha(0.07f));
+        ui::text(l, f.semibold, lab, x + w / 2, 179, 20, on ? kAccDk : kSub, gfx::Align::center);
+        x += w + 12;
     }
     if (!svc.empty())
     {   // the service of an older build is still the one running, and why: beside the tabs for as long as it lasts
         const float w = f.regular.measure(svc, 18) + 58;
-        l.bordered_rect({x + 12, 140, w, 40}, 20, kAcc.with_alpha(0.08f), 1.5f, kAcc.with_alpha(0.40f));
-        l.rounded_rect({x + 30, 155, 10, 10}, 5, kAccL);
-        ui::text(l, f.regular, svc, x + 52, 166, 18, kAccL);
+        l.bordered_rect({x + 12, 152, w, 40}, 20, kAcc.with_alpha(0.08f), 1.5f, kAcc.with_alpha(0.40f));
+        l.rounded_rect({x + 30, 167, 10, 10}, 5, kAccL);
+        ui::text(l, f.regular, svc, x + 52, 178, 18, kAccL);
     }
-    char fs[64]; std::snprintf(fs, sizeof fs, "/data  \xC2\xB7  %s free", fr >= 0 ? human(fr).c_str() : "?");
-    ui::text(l, f.regular, fs, 1840, 168, 20, kSub, gfx::Align::right);
 }
 void TorrentDl::hints(gfx::DrawList &l, const std::vector<std::pair<const char *, const char *>> &h) const
 {
@@ -985,7 +1041,7 @@ void TorrentDl::hints(gfx::DrawList &l, const std::vector<std::pair<const char *
         const std::string k = p.first;
         ui::Button b = ui::Button::cross; bool glyphb = true;
         if (k == "x") b = ui::Button::cross; else if (k == "o") b = ui::Button::circle; else if (k == "sq") b = ui::Button::square; else if (k == "tri") b = ui::Button::triangle; else glyphb = false;
-        if (glyphb) { ui::draw_button(l, f, ui::GlyphStyle::dark(), b, x + 15, 1035, 24); x += 38; }
+        if (glyphb) { ui::draw_button(l, f, ui::GlyphStyle::dark(), b, x + 15, 1035, 24); x += 50; }
         else { const float w = 18.0f + static_cast<float>(k.size()) * 10.0f; l.rounded_rect({x, 1020, w, 30}, 8, kWhite.with_alpha(0.16f)); ui::text(l, f.semibold, k, x + w / 2, 1041, 15, kWhite, gfx::Align::center); x += w + 10; }
         x += ui::text(l, f.regular, p.second, x, 1043, 20, kSub) + 40;
     }
@@ -1004,83 +1060,230 @@ void TorrentDl::draw_qr(gfx::DrawList &l, float x, float y, float size) const
         for (int c = 0; c < n; ++c)
             if (m[static_cast<std::size_t>(r * n + c)]) l.rounded_rect({x + pad + c * cell, y + pad + r * cell, cell + 0.4f, cell + 0.4f}, cell * 0.25f, kAccDk);
 }
+void TorrentDl::progress_ring(gfx::DrawList &l, float cx, float cy, float r, float th, float frac, Color c) const
+{   // the track, then the done part as a chain of short capsules from the top, clockwise: the arc shape came out bent
+    // on the console (the old magnet), these do not depend on it
+    l.ring(cx, cy, r, th, kWhite.with_alpha(0.10f));
+    frac = std::clamp(frac, 0.0f, 1.0f);
+    if (frac <= 0.0f) return;
+    const float rc = r - th / 2;
+    const int n = std::max(2, static_cast<int>(96 * frac));
+    float px = cx, py = cy - rc;
+    for (int k = 1; k <= n; ++k)
+    {
+        const float a = -1.5707963f + 6.2831853f * frac * static_cast<float>(k) / static_cast<float>(n);
+        const float nx = cx + rc * std::cos(a), ny = cy + rc * std::sin(a);
+        l.line(px, py, nx, ny, th, c); px = nx; py = ny;
+    }
+}
 void TorrentDl::draw_queue(gfx::DrawList &l) const
 {
     const ui::Fonts &f = context_.fonts;
     const std::vector<Item> list = tab_items(tab_);
     const int sel = list.empty() ? 0 : std::clamp(sel_[tab_], 0, static_cast<int>(list.size()) - 1);
-    const int first = std::max(0, sel - 4);
+    constexpr int kVis = 7;
+    const int first = std::clamp(sel - 3, 0, std::max(0, static_cast<int>(list.size()) - kVis));
     std::string status;
     { std::lock_guard<std::mutex> lk(mx_); status = status_; }
     if (list.empty())
     {
-        l.rounded_rect({80, 214, 1140, 300}, 22, kWhite.with_alpha(0.04f));
-        ui::text(l, f.semibold, status.empty() ? (tab_ == 2 ? "Nothing finished yet" : "Nothing here yet") : status, 650, 340, 28, kWhite, gfx::Align::center);
-        ui::text(l, f.regular, "Add links, magnets, torrents or any file from your phone or PC: scan the QR code", 650, 386, 20, kSub, gfx::Align::center);
+        l.rounded_rect({80, 214, 700, 300}, 22, kWhite.with_alpha(0.04f));
+        ui::text(l, f.semibold, !status.empty() ? fit(f.semibold, status, 24, 640) : tab_ == 1 ? "Nothing finished yet" : "Nothing downloading", 430, 344, 26, kWhite, gfx::Align::center);
+        ui::text(l, f.regular, "Add links, magnets, torrents or any file", 430, 392, 20, kSub, gfx::Align::center);
+        ui::text(l, f.regular, "from your phone or PC, or search with Square", 430, 422, 20, kSub, gfx::Align::center);
+        draw_invite(l);
+        return;
     }
-    for (int k = first; k < static_cast<int>(list.size()) && k < first + 5; ++k)
+    for (int k = first; k < static_cast<int>(list.size()) && k < first + kVis; ++k)
     {
         const Item &it = list[static_cast<std::size_t>(k)];
-        const float y = 214 + static_cast<float>(k - first) * 144;
+        const float y = 214 + static_cast<float>(k - first) * 104;
         const bool focus = k == sel;
-        if (focus) l.shadow({80, y, 1140, 128}, 22, 18, Color::rgb(0x000000, 0.45f));
-        l.bordered_rect({80, y, 1140, 128}, 22, kWhite.with_alpha(focus ? 0.12f : 0.06f), focus ? 3.0f : 0.0f, focus ? Color::rgb(0xecfdf5) : kWhite.with_alpha(0.0f));
+        if (focus) l.shadow({80, y, 700, 92}, 20, 16, Color::rgb(0x000000, 0.40f));
+        l.bordered_rect({80, y, 700, 92}, 20, kWhite.with_alpha(focus ? 0.12f : 0.045f), focus ? 3.0f : 0.0f, focus ? Color::rgb(0xecfdf5) : kWhite.with_alpha(0.0f));
         const Color col = it.state == "active" ? kAcc : it.state == "seeding" || it.state == "done" ? kLime : it.state == "error" ? kRed : kDim;
-        l.rounded_rect({106, y + 26, 76, 76}, 18, col.with_alpha(0.17f));
-        glyph(l, it, 144, y + 64, col);
-        ui::text(l, f.semibold, clip(it.label, 50), 210, y + 50, 27, kWhite);
-        const bool sent = !it.bt && it.origin == "UPLOAD"; // a file sent from the web panel, not a link
-        std::string sub = (it.bt ? "Torrent" : sent ? "Sent from the web panel" : "Direct link") + std::string("  \xC2\xB7  ");
-        if (!it.err.empty() && it.state == "error") sub += it.err;
-        else if (it.bt) sub += std::to_string(it.peers) + " peers" + (it.dest.empty() ? std::string() : "  \xE2\x86\x92  " + clip_tail(folder_of(it.dest), 40));
-        else sub += (it.src.empty() ? std::string() : site_of(it.src) + "  \xE2\x86\x92  ") + clip_tail(folder_of(it.dest), 40);
-        ui::text(l, f.regular, sub, 210, y + 84, 19, it.state == "error" ? kRed : kSub);
-        if (it.state != "done")
+        l.rounded_rect({102, y + 18, 56, 56}, 16, col.with_alpha(0.16f));
+        glyph(l, it, 130, y + 46, col);
+        // right: the speed while it comes down, otherwise the state as a chip
+        float rx = 755;
+        if (it.state == "active" && it.kbps > 0) rx -= ui::text(l, f.semibold, speed(it.kbps), rx, y + 40, 17, kWhite, gfx::Align::right);
+        else
         {
-            l.rounded_rect({210, y + 100, 760, 9}, 4.5f, kWhite.with_alpha(0.11f));
-            const float fr = std::clamp(static_cast<float>(it.progress) / 100.0f, 0.0f, 1.0f);
-            if (fr > 0) l.gradient_rect_h({210, y + 100, std::max(9.0f, 760 * fr), 9}, 4.5f, it.state == "paused" ? kDim : kAcc, it.state == "paused" ? kDim : kAccL);
+            const std::string w = state_word(it);
+            const float cw = f.semibold.measure(w, 14) + 24;
+            l.rounded_rect({rx - cw, y + 20, cw, 28}, 14, col.with_alpha(0.16f));
+            ui::text(l, f.semibold, w, rx - cw / 2, y + 39, 14, it.state == "paused" || it.state == "queued" ? kSub : col, gfx::Align::center);
+            rx -= cw;
         }
-        const std::string pct = it.state == "done" ? "Done" : it.state == "seeding" ? "Seeding" : it.state == "paused" ? "Paused" : it.state == "queued" ? "Queued" : it.state == "error" ? "Error" : std::to_string(it.progress) + "%";
-        ui::text(l, f.semibold, pct, 1190, y + 52, 27, col, gfx::Align::right);
-        std::string right;
-        if (it.state == "active" && it.kbps > 0) right = speed(it.kbps);
-        if (!it.bt && it.total > 0) right += (right.empty() ? "" : "  \xC2\xB7  ") + human(it.have) + " / " + human(it.total);
-        ui::text(l, f.regular, right, 1190, y + 88, 19, kSub, gfx::Align::right);
+        ui::text(l, f.semibold, fit(f.semibold, it.label, 20, rx - 179 - 16), 179, y + 41, 20, kWhite);
+        l.rounded_rect({179, y + 60, 576, 7}, 3.5f, kWhite.with_alpha(0.10f));
+        const float fr = it.state == "done" || it.state == "seeding" ? 1.0f : std::clamp(static_cast<float>(it.progress) / 100.0f, 0.0f, 1.0f);
+        if (fr > 0) l.gradient_rect_h({179, y + 60, std::max(7.0f, 576 * fr), 7}, 3.5f, it.state == "error" ? kRed : it.state == "paused" || it.state == "queued" ? kDim : kAcc,
+                                      it.state == "error" ? kRed : it.state == "paused" || it.state == "queued" ? kDim : it.state == "done" || it.state == "seeding" ? kLime : kAccL);
     }
-    // the details of the selected item
-    l.shadow({1260, 214, 580, 382}, 28, 20, Color::rgb(0x000000, 0.35f));
-    l.rounded_rect({1260, 214, 580, 382}, 28, kWhite.with_alpha(0.07f));
-    ui::text(l, f.title.font ? f.title : f.semibold, "DETAILS", 1296, 262, 32, kAccL);
-    if (!list.empty())
+    if (first > 0) ui::text(l, f.regular, "\xE2\x96\xB2", 780, 206, 16, kDim, gfx::Align::right);
+    if (first + kVis < static_cast<int>(list.size())) ui::text(l, f.regular, "\xE2\x96\xBC  " + std::to_string(static_cast<int>(list.size()) - first - kVis) + " more", 780, 960, 16, kDim, gfx::Align::right);
+    draw_panel(l, list[static_cast<std::size_t>(sel)]);
+}
+void TorrentDl::draw_panel(gfx::DrawList &l, const Item &it) const
+{
+    const ui::Fonts &f = context_.fonts;
+    const float X = 820, Y = 150, W = 1020, H = 810;
+    l.bordered_rect({X, Y, W, H}, 30, kWhite.with_alpha(0.06f), 2, kAcc.with_alpha(0.25f));
+    const bool done = it.state == "done" || it.state == "seeding";
+    const Color col = it.state == "active" ? kAcc : done ? kLime : it.state == "error" ? kRed : kDim;
+    const int pct = done ? 100 : std::clamp(it.progress, 0, 100);
+    // top: the ring, the name, what it is and where it goes, the state
+    progress_ring(l, X + 98, Y + 92, 56, 12, static_cast<float>(pct) / 100.0f, col);
+    ui::text(l, f.semibold, std::to_string(pct) + "%", X + 98, Y + 102, pct >= 100 ? 24 : 28, kWhite, gfx::Align::center);
+    const std::string word = state_word(it);
+    const float cw = f.semibold.measure(word, 16) + 30;
+    l.rounded_rect({X + W - 40 - cw, Y + 74, cw, 32}, 16, col.with_alpha(0.16f));
+    ui::text(l, f.semibold, word, X + W - 40 - cw / 2, Y + 96, 16, it.state == "paused" || it.state == "queued" ? kSub : col, gfx::Align::center);
+    ui::text(l, f.semibold, fit(f.semibold, it.label, 30, W - 220 - cw - 40), X + 178, Y + 88, 30, kWhite);
+    const bool sent = !it.bt && it.origin == "UPLOAD";
+    std::string sub = it.bt ? "Torrent" : sent ? "Sent from the web panel" : "Direct link";
+    if (it.total > 0) sub += "  \xC2\xB7  " + human(it.total);
+    if (!it.dest.empty()) sub += std::string("  \xC2\xB7  ") + (done ? "in " : "saving to ") + folder_of(it.dest);
+    ui::text(l, f.regular, fit(f.regular, sub, 18, W - 220), X + 178, Y + 122, 18, kAccL);
+    // the numbers
+    const float sy = Y + 180;
+    l.rounded_rect({X + 42, sy, W - 84, 100}, 20, Color::rgb(0x000000, 0.18f));
+    struct Stat { std::string label, value, unit; };
+    std::vector<Stat> st;
+    const auto sp = [](float k) { Stat s; const std::string v = speed(k); const auto c = v.find(' '); s.value = v.substr(0, c); s.unit = c == std::string::npos ? "" : v.substr(c + 1); return s; };
+    const auto sz = [](long long b) { Stat s; const std::string v = human(b); const auto c = v.find(' '); s.value = v.substr(0, c); s.unit = c == std::string::npos ? "" : v.substr(c + 1); return s; };
+    int eta = it.eta;
+    if (!it.bt && it.state == "active" && it.kbps > 0 && it.total > it.have) eta = static_cast<int>(static_cast<double>(it.total - it.have) / 1024.0 / static_cast<double>(it.kbps));
+    if (!done) { Stat s = sp(it.state == "active" ? it.kbps : 0.0f); s.label = "DOWN"; st.push_back(s); }
+    if (it.bt && it.info) { Stat s = sp(it.up_kbps); s.label = "UP"; st.push_back(s); }
+    if (!done) { Stat s; s.label = "LEFT"; const std::string d = it.state == "active" ? duration(eta) : "-"; const auto c = d.find(' '); s.value = d.substr(0, c); s.unit = c == std::string::npos ? "" : d.substr(c + 1); st.push_back(s); }
+    if (it.bt) { Stat s; s.label = "PEERS"; s.value = std::to_string(it.peers); if (it.info) s.unit = std::to_string(it.peers_send) + " sending"; st.push_back(s); }
+    if (it.bt && it.info) { Stat s; s.label = "RATIO"; char t[16]; std::snprintf(t, sizeof t, "%.2f", it.ratio < 0 ? 0.0 : it.ratio / 100.0); s.value = t; st.push_back(s); }
+    if (done) { Stat s = sz(it.total > 0 ? it.total : it.have); s.label = "SIZE"; st.push_back(s); }
+    else if (it.total > 0) { Stat s = sz(it.have); s.label = "DONE"; s.unit += " of " + human(it.total); st.push_back(s); }
+    else if (it.have > 0) { Stat s = sz(it.have); s.label = "DONE"; st.push_back(s); }
+    // each column as wide as what it holds, the room left shared out between them (left-aligned when there are few)
+    std::vector<float> colw(st.size());
+    float used = 0.0f;
+    for (std::size_t i = 0; i < st.size(); ++i)
     {
-        const Item &it = list[static_cast<std::size_t>(sel)];
-        ui::text(l, f.semibold, clip(it.label, 36), 1296, 300, 22, kWhite);
-        l.ring(1386, 410, 72, 13, kWhite.with_alpha(0.11f));
-        l.arc(1386, 410, 72, 13, -1.5708f, 6.2832f * std::clamp(static_cast<float>(it.progress) / 100.0f, 0.0f, 1.0f), kAcc);
-        ui::text(l, f.semibold, std::to_string(it.progress) + "%", 1386, 420, 32, kWhite, gfx::Align::center);
-        const std::string a = it.state == "active" ? speed(it.kbps) : it.state;
-        ui::text(l, f.regular, "Speed / state", 1490, 360, 16, kDim); ui::text(l, f.semibold, a, 1490, 388, 22, kWhite);
-        ui::text(l, f.regular, it.bt ? "Peers" : "Downloaded", 1490, 424, 16, kDim);
-        ui::text(l, f.semibold, it.bt ? std::to_string(it.peers) : (it.total > 0 ? human(it.have) + " / " + human(it.total) : human(it.have)), 1490, 452, 22, kWhite);
-        const std::string dest = clip_tail(it.dest, 50);
-        ui::text(l, f.regular, dest, 1296, 560, 15, kSub);
+        const float vw = f.semibold.measure(st[i].value, 30), uw = st[i].unit.empty() ? 0.0f : f.regular.measure(st[i].unit, 17) + 7;
+        colw[i] = std::max(f.semibold.measure(st[i].label, 13), vw + uw); used += colw[i];
     }
-    // the QR card
-    l.bordered_rect({1260, 616, 580, 308}, 28, kAcc.with_alpha(0.10f), 2, kAcc.with_alpha(0.55f));
-    draw_qr(l, 1286, 642, 256);
-    ui::text(l, f.title.font ? f.title : f.semibold, "ADD FROM YOUR", 1566, 682, 28, kAccL);
-    ui::text(l, f.title.font ? f.title : f.semibold, "PHONE OR PC", 1566, 714, 28, kAccL);
-    ui::text(l, f.regular, "Paste a link or magnet,", 1566, 752, 17, kSub);
-    ui::text(l, f.regular, "send any file, or search.", 1566, 776, 17, kSub);
+    const float room = W - 84 - 52;
+    const float gap = st.size() > 1 ? std::min(140.0f, (room - used) / static_cast<float>(st.size() - 1)) : 0.0f;
+    float cx = X + 68;
+    for (std::size_t i = 0; i < st.size(); ++i)
+    {
+        const Stat &s = st[i];
+        ui::text(l, f.semibold, s.label, cx, sy + 36, 13, kDim);
+        const float vw = ui::text(l, f.semibold, s.value, cx, sy + 76, 30, kWhite);
+        if (!s.unit.empty()) ui::text(l, f.regular, gap >= 12 ? s.unit : fit(f.regular, s.unit, 17, colw[i] - vw - 7 + gap - 12), cx + vw + 7, sy + 76, 17, kSub);
+        cx += colw[i] + std::max(gap, 12.0f);
+    }
+    float y = sy + 140;
+    if (it.bt && it.info && it.meta && !it.map.empty())
+    {   // the pieces: one square per piece (or per run of them), have / arriving / missing
+        const int n = static_cast<int>(std::min<std::size_t>(it.map.size(), 600));
+        const int per = std::max(1, (it.pieces + n - 1) / std::max(1, n));
+        std::string lab = std::to_string(it.pieces) + " PIECES OF " + (it.piece_kb >= 1024 ? std::to_string(it.piece_kb / 1024) + " MB" : std::to_string(it.piece_kb) + " KB");
+        if (per > 1) lab += "  \xC2\xB7  ONE SQUARE = " + std::to_string(per);
+        ui::text(l, f.semibold, lab, X + 42, y, 15, kDim);
+        float lx = X + W - 42;
+        const std::pair<const char *, Color> legend[] = {{"missing", kWhite.with_alpha(0.15f)}, {"arriving", Color::rgb(0xfcd34d)}, {"have", kAcc}};
+        for (const auto &g : legend)
+        {
+            lx -= ui::text(l, f.regular, g.first, lx, y, 15, kDim, gfx::Align::right) + 8;
+            l.rounded_rect({lx - 12, y - 12, 12, 12}, 3, g.second); lx -= 30;
+        }
+        const int cols = 60, rows = (n + cols - 1) / cols;
+        const float pitch = (W - 84) / static_cast<float>(cols), cell = pitch - 4;
+        for (int i = 0; i < n; ++i)
+        {
+            const char c = it.map[static_cast<std::size_t>(i)];
+            const Color cc = c == '2' ? kAcc : c == '1' ? Color::rgb(0xfcd34d) : kWhite.with_alpha(0.08f);
+            l.rounded_rect({X + 42 + static_cast<float>(i % cols) * pitch, y + 18 + static_cast<float>(i / cols) * 17, cell, 13}, 3, cc);
+        }
+        y += 18 + static_cast<float>(std::max(rows, 1)) * 17 + 40;
+    }
+    else
+    {   // a link (or a torrent still without its details): the progress as one wide bar, and what is known
+        ui::text(l, f.semibold, it.bt ? "GETTING THE TORRENT'S DETAILS FROM PEERS..." : "PROGRESS", X + 42, y, 15, kDim);
+        l.rounded_rect({X + 42, y + 20, W - 84, 18}, 9, kWhite.with_alpha(0.10f));
+        if (pct > 0) l.gradient_rect_h({X + 42, y + 20, std::max(18.0f, (W - 84) * static_cast<float>(pct) / 100.0f), 18}, 9, col, done ? kLime : it.state == "active" ? kAccL : col);
+        y += 90;
+        std::vector<std::pair<std::string, std::string>> rows;
+        rows.push_back({"Saved to", it.dest.empty() ? std::string(it.bt ? "known once the torrent has its files" : "-") : it.dest});
+        if (!it.bt) rows.push_back({"From", sent ? std::string("a file sent from the web panel") : it.src.empty() ? std::string("-") : site_of(it.src)});
+        if (!it.err.empty()) rows.push_back({"Error", it.err});
+        for (const auto &r : rows)
+        {
+            ui::text(l, f.regular, r.first, X + 42, y, 17, kDim);
+            ui::text(l, f.semibold, fit(f.semibold, r.second, 22, W - 84, r.first == "Saved to"), X + 42, y + 32, 22, r.first == "Error" ? kRed : kWhite);
+            y += 82;
+        }
+        // the room left: how to add more from a phone or a PC
+        const float qy = Y + H - 240;
+        l.rounded_rect({X + 42, qy, W - 84, 198}, 22, kAcc.with_alpha(0.08f));
+        draw_qr(l, X + 62, qy + 20, 158);
+        std::string pin, ip;
+        { std::lock_guard<std::mutex> lk(mx_); pin = pin_; ip = ip_; }
+        ui::text(l, f.semibold, "Add more from your phone or PC", X + 250, qy + 62, 23, kAccL);
+        ui::text(l, f.regular, "Scan the code, or open  http://" + (ip.empty() ? std::string("...") : ip) + ":7777", X + 250, qy + 100, 18, kSub);
+        ui::text(l, f.regular, "PIN  " + (pin.empty() ? std::string("...") : pin) + "   \xC2\xB7   Touchpad: the code full screen", X + 250, qy + 132, 18, kSub);
+        return;
+    }
+    // peers and files side by side
+    const float c1 = X + 42, c2 = X + 508, w1 = 430, w2 = W - 42 - 508;
+    ui::text(l, f.semibold, "PEERS  \xC2\xB7  FASTEST", c1, y, 15, kDim);
+    ui::text(l, f.semibold, "FILES  \xC2\xB7  " + std::to_string(it.files_total) + (it.files_total == 1 ? " FILE" : " FILES"), c2, y, 15, kDim);
+    const float ry = y + 14;
+    if (it.peer_list.empty()) ui::text(l, f.regular, it.state == "paused" ? "Paused: no peers" : "Looking for peers...", c1, ry + 34, 17, kSub);
+    for (std::size_t i = 0; i < it.peer_list.size() && i < 4; ++i)
+    {
+        const Peer &p = it.peer_list[i];
+        const float yy = ry + static_cast<float>(i) * 44;
+        l.rounded_rect({c1, yy, w1, 1}, 0, kWhite.with_alpha(0.09f));
+        ui::text(l, f.regular, fit(f.regular, p.addr, 16, 140), c1, yy + 29, 16, kSub);
+        ui::text(l, f.regular, fit(f.regular, p.client, 16, 120), c1 + 148, yy + 29, 16, kWhite);
+        ui::text(l, f.semibold, speed(p.kbps), c1 + 352, yy + 29, 16, kWhite, gfx::Align::right);
+        l.rounded_rect({c1 + 366, yy + 19, 64, 6}, 3, kWhite.with_alpha(0.10f));
+        l.rounded_rect({c1 + 366, yy + 19, std::max(6.0f, 64.0f * std::clamp(p.pct, 0, 100) / 100.0f), 6}, 3, kAcc);
+    }
+    for (std::size_t i = 0; i < it.files.size() && i < 4; ++i)
+    {
+        const TFile &tf = it.files[i];
+        const float yy = ry + static_cast<float>(i) * 44;
+        l.rounded_rect({c2, yy, w2, 1}, 0, kWhite.with_alpha(0.09f));
+        if (tf.wanted) { l.rounded_rect({c2, yy + 11, 22, 22}, 6, kAcc); l.line(c2 + 5, yy + 22, c2 + 10, yy + 27, 3, kAccDk); l.line(c2 + 10, yy + 27, c2 + 17, yy + 17, 3, kAccDk); }
+        else l.bordered_rect({c2, yy + 11, 22, 22}, 6, kWhite.with_alpha(0.0f), 2, kDim);
+        const std::string pc = tf.wanted ? std::to_string(std::clamp(tf.pct, 0, 100)) + "%" : "-";
+        ui::text(l, f.semibold, pc, c2 + w2, yy + 29, 16, kWhite, gfx::Align::right);
+        const float szw = ui::text(l, f.regular, human(tf.size), c2 + w2 - 62, yy + 29, 16, kSub, gfx::Align::right);
+        ui::text(l, f.regular, fit(f.regular, tf.name, 16, w2 - 34 - 62 - szw - 14, true), c2 + 34, yy + 29, 16, tf.wanted ? kWhite : kDim);
+    }
+    if (it.files_total > 4) ui::text(l, f.regular, "+ " + std::to_string(it.files_total - 4) + " more", c2, ry + 4 * 44 + 22, 15, kDim);
+}
+void TorrentDl::draw_invite(gfx::DrawList &l) const
+{   // nothing listed: the panel invites to add something from a phone or a PC
+    const ui::Fonts &f = context_.fonts;
+    const float X = 820, Y = 150, W = 1020, H = 810;
+    l.bordered_rect({X, Y, W, H}, 30, kAcc.with_alpha(0.07f), 2, kAcc.with_alpha(0.45f));
+    draw_qr(l, X + 60, Y + 150, 420);
+    ui::text(l, f.title.font ? f.title : f.semibold, "ADD FROM YOUR", X + 530, Y + 210, 38, kAccL);
+    ui::text(l, f.title.font ? f.title : f.semibold, "PHONE OR PC", X + 530, Y + 254, 38, kAccL);
+    ui::text(l, f.regular, "Scan the code, then paste a link or a magnet,", X + 530, Y + 312, 19, kSub);
+    ui::text(l, f.regular, "send a .torrent or any other file.", X + 530, Y + 340, 19, kSub);
     std::string pin, ip;
     { std::lock_guard<std::mutex> lk(mx_); pin = pin_; ip = ip_; }
-    l.rounded_rect({1566, 790, 250, 36}, 18, Color::rgb(0x000000, 0.28f));
-    ui::text(l, f.semibold, (ip.empty() ? std::string("...") : ip) + ":7777", 1691, 815, 17, kWhite, gfx::Align::center);
-    ui::text(l, f.regular, "PIN", 1566, 864, 16, kDim);
+    l.rounded_rect({X + 530, Y + 380, 400, 48}, 24, Color::rgb(0x000000, 0.28f));
+    ui::text(l, f.semibold, "http://" + (ip.empty() ? std::string("...") : ip) + ":7777", X + 730, Y + 412, 21, kWhite, gfx::Align::center);
+    ui::text(l, f.regular, "PIN", X + 530, Y + 486, 18, kDim);
     std::string sp; for (char c : pin) { sp += c; sp += ' '; }
-    ui::text(l, f.semibold, sp.empty() ? "..." : sp, 1610, 868, 26, kWhite);
-    ui::text(l, f.regular, "Keeps going with the app closed", 1566, 900, 14, kDim);
+    ui::text(l, f.semibold, sp.empty() ? "..." : sp, X + 580, Y + 490, 32, kWhite);
+    ui::text(l, f.regular, "Touchpad: the code full screen", X + 530, Y + 548, 18, kDim);
+    ui::text(l, f.regular, "Downloads keep going with the app closed", X + 530, Y + 576, 18, kDim);
 }
 void TorrentDl::draw_settings(gfx::DrawList &l) const
 {
@@ -1137,31 +1340,6 @@ void TorrentDl::draw_settings(gfx::DrawList &l) const
     ui::text(l, f.regular, ask ? "You choose the folder before" : "Downloads go to the default", 1286, 768, 18, kDim);
     ui::text(l, f.regular, ask ? "each download starts." : "folders set here.", 1286, 792, 18, kDim);
     ui::text(l, f.regular, "Keeps running with the app closed.", 1286, 842, 18, kDim);
-}
-void TorrentDl::draw_details(gfx::DrawList &l) const
-{
-    const ui::Fonts &f = context_.fonts;
-    const std::vector<Item> list = tab_items(tab_);
-    if (list.empty()) return;
-    const Item &it = list[static_cast<std::size_t>(std::clamp(sel_[tab_], 0, static_cast<int>(list.size()) - 1))];
-    l.rounded_rect({80, 150, 1760, 820}, 30, kWhite.with_alpha(0.06f));
-    ui::text(l, f.title.font ? f.title : f.semibold, it.bt ? "TORRENT" : it.origin == "UPLOAD" ? "SENT FROM THE WEB PANEL" : "DIRECT LINK", 130, 220, 40, kAccL);
-    ui::text(l, f.semibold, clip(it.label, 96), 130, 280, 32, kWhite);
-    l.ring(330, 520, 150, 22, kWhite.with_alpha(0.11f));
-    l.arc(330, 520, 150, 22, -1.5708f, 6.2832f * std::clamp(static_cast<float>(it.progress) / 100.0f, 0.0f, 1.0f), kAcc);
-    ui::text(l, f.semibold, std::to_string(it.progress) + "%", 330, 540, 56, kWhite, gfx::Align::center);
-    const std::pair<std::string, std::string> rows[] = {
-        {"State", it.state},
-        {"Speed", it.state == "active" ? speed(it.kbps) : std::string("-")},
-        {it.bt ? "Peers" : "Downloaded", it.bt ? std::to_string(it.peers) : human(it.have) + (it.total > 0 ? " of " + human(it.total) : std::string())},
-        {"Saved to", it.dest.empty() ? std::string("known once the torrent has its files") : it.dest},
-        {"Source", !it.src.empty() ? it.src : std::string(it.bt ? "torrent" : it.origin == "UPLOAD" ? "a file sent from the web panel" : "link")},
-        {"Error", it.err.empty() ? std::string("none") : it.err}};
-    for (int i = 0; i < 6; ++i)
-    {
-        ui::text(l, f.regular, rows[i].first, 600, 380 + i * 80, 20, kDim);
-        ui::text(l, f.semibold, clip_tail(rows[i].second, 78), 600, 412 + i * 80, 26, i == 5 && !it.err.empty() ? kRed : kWhite);
-    }
 }
 void TorrentDl::draw_search(gfx::DrawList &l) const
 {
@@ -1239,11 +1417,11 @@ void TorrentDl::draw_options(gfx::DrawList &l) const
     const std::string capt = cp <= 0 ? std::string("no limit") : cp >= 1024 ? std::to_string(cp / 1024) + " MB/s" : std::to_string(cp) + " KB/s";
     const std::pair<std::string, std::string> rows[] = {{"Pause / resume", "Triangle does it too"}, {"Retry", "after an error"},
         {"Remove from the list", "the file stays"}, {"Delete with the file", ""}, {"Simultaneous downloads", std::to_string(md) + " of 5"},
-        {"Active torrents at once", std::to_string(mt) + " of 3"}, {"Total speed limit", capt}, {"Pause / resume all", "R2"},
+        {"Active torrents at once", std::to_string(mt) + " of 3"}, {"Total speed limit", capt},
         {"Restart the download service", restart_armed_ > 0.0f ? "press again" : "if the web panel stops"}};
     ui::text(l, f.semibold, "THIS DOWNLOAD", x0 + 36, 176, 15, kDim);
     ui::text(l, f.semibold, "ALL DOWNLOADS", x0 + 36, 486, 15, kDim);
-    for (int i = 0; i < 9; ++i)
+    for (int i = 0; i < 8; ++i)
     {
         const float y = i < 4 ? 190 + i * 70 : 500 + (i - 4) * 70; const bool on = i == opt_sel_;
         l.bordered_rect({x0 + 24, y, 612, 60}, 16, kWhite.with_alpha(on ? 0.12f : 0.05f), on ? 3.0f : 0.0f, on ? Color::rgb(0xecfdf5) : kWhite.with_alpha(0.0f));
@@ -1347,20 +1525,14 @@ void TorrentDl::draw(app::Frame &frame) const
         draw_search(l);
         if (!pick_.open) hints(l, {{"x", "Download"}, {"tri", "Later"}, {"sq", "New search"}, {"L1 / R1", "Filter"}, {"o", "Back"}});
     }
-    else if (page_ == Page::details)
-    {
-        header(l);
-        draw_details(l);
-        if (!pick_.open) hints(l, {{"tri", "Pause / resume"}, {"o", "Back"}});
-    }
     else
     {
         header(l);
-        if (tab_ == 3) draw_settings(l); else draw_queue(l);
+        if (tab_ == 2) draw_settings(l); else draw_queue(l);
         if (pick_.open) {} // the picker has hints of its own
-        else if (tab_ == 3 && (set_sel_ == 4 || set_sel_ == 5)) hints(l, {{"x", "Change the folder"}, {"L1 / R1", "Tabs"}, {"sq", "Search"}, {"o", "Back"}});
-        else if (tab_ == 3) hints(l, {{"\xE2\x86\x90 \xE2\x86\x92", "Change / on-off"}, {"OPTIONS", "Remove source"}, {"L1 / R1", "Tabs"}, {"sq", "Search"}, {"o", "Back"}});
-        else hints(l, {{"x", "Details"}, {"tri", "Pause / resume"}, {"sq", "Search"}, {"OPTIONS", "Options"}, {"L1 / R1", "Tabs"}, {"o", "Back"}});
+        else if (tab_ == 2 && (set_sel_ == 4 || set_sel_ == 5)) hints(l, {{"x", "Change the folder"}, {"L1 / R1", "Tabs"}, {"sq", "Search"}, {"o", "Back"}});
+        else if (tab_ == 2) hints(l, {{"\xE2\x86\x90 \xE2\x86\x92", "Change / on-off"}, {"OPTIONS", "Remove source"}, {"L1 / R1", "Tabs"}, {"sq", "Search"}, {"o", "Back"}});
+        else hints(l, {{"tri", "Pause / resume"}, {"x", "Actions"}, {"sq", "Search"}, {"OPTIONS", "Options"}, {"L1 / R1", "Tabs"}, {"TOUCHPAD", "Phone panel"}});
     }
     if (opt_open_) draw_options(l);
     if (pick_.open)

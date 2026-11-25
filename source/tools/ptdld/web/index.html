@@ -172,7 +172,7 @@ async function refresh() {
     $('#queue').innerHTML = items.length ? items.map(i => {
       const pct = i.kind === 'bt' ? i.progress : (i.total > 0 ? Math.floor(100 * i.have / i.total) : 0);
       const sent = i.kind !== 'bt' && i.src === 'UPLOAD';
-      const sub = i.kind === 'bt' ? `Torrent \u00b7 ${i.state} \u00b7 ${i.peers} peers` : sent ? 'Sent from the panel' + (i.total > 0 ? ' \u00b7 ' + size(i.total) : '') : `${i.state}${i.kbps > 0 && i.state === 'active' ? ' \u00b7 ' + Math.round(i.kbps) + ' kB/s' : ''}${i.total > 0 ? ' \u00b7 ' + size(i.have) + ' / ' + size(i.total) : ''}`;
+      const sub = i.kind === 'bt' ? `Torrent \u00b7 ${i.state}${i.kbps > 0 && i.state === 'active' ? ' \u00b7 ' + Math.round(i.kbps) + ' kB/s' : ''} \u00b7 ${i.peers} peers` : sent ? 'Sent from the panel' + (i.total > 0 ? ' \u00b7 ' + size(i.total) : '') : `${i.state}${i.kbps > 0 && i.state === 'active' ? ' \u00b7 ' + Math.round(i.kbps) + ' kB/s' : ''}${i.total > 0 ? ' \u00b7 ' + size(i.have) + ' / ' + size(i.total) : ''}`;
       const act = i.state === 'paused' ? 'resume' : (i.state === 'active' || i.state === 'queued') ? 'pause' : null;
       return `<div class="item"><div class="k">${i.kind === 'bt' ? 'U' : sent ? '&#8679;' : '&#8681;'}</div><div class="b"><div class="t">${esc(i.label)}</div>
         <div class="s ${i.err ? 'err' : ''}">${esc(i.err || sub)}</div>${i.state !== 'done' ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ''}</div>

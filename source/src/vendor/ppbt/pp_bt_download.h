@@ -51,6 +51,27 @@ void pp_bt_dl_last_error(char *out, size_t cap); /* b47: why the last start fail
 int pp_bt_dl_range_ready(int slot, long long off, long long len); /* v8.11 */
 int  pp_bt_dl_slot_dest_dir(int slot, char *out, size_t cap);
 
+/* What a torrent's detail panel shows (Torrent & DL): sizes, upload, ratio, the pieces as a map, the fastest peers
+ * and the files. Filled with the slot's status by the poller; read from the copy, never from libtransmission. */
+#define PP_BT_MAP_CELLS 600 /* the piece map: one cell per piece, or per run of pieces past 600 */
+#define PP_BT_DET_PEERS 5
+#define PP_BT_DET_FILES 8
+typedef struct {
+    long long size, have;     /* bytes wanted / verified + unchecked */
+    float up_kbps;
+    int ratio_x100;           /* -1 = none yet */
+    int eta_s;                /* < 0 = unknown */
+    int peers_conn, peers_send;
+    int has_meta;             /* 0 = a magnet still fetching the torrent's details */
+    int pieces, piece_kb;
+    char map[PP_BT_MAP_CELLS + 1]; /* '2' have, '1' part of it, '0' none; as many cells as min(pieces, 600) */
+    int npeers;
+    struct { char addr[48]; char client[48]; float kbps; int pct; } peer[PP_BT_DET_PEERS];
+    int nfiles, files_total;  /* shown / all (padding files of hybrid torrents left out of both) */
+    struct { char name[200]; long long size; int pct; int wanted; } file[PP_BT_DET_FILES];
+} pp_bt_dl_detail;
+int  pp_bt_dl_slot_detail(int slot, pp_bt_dl_detail *d); /* 0 = filled, -1 = no torrent in the slot */
+
 #ifdef __cplusplus
 }
 #endif

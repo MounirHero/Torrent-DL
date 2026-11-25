@@ -86,6 +86,45 @@ int pp_bt_dl_slot_status(int slot, pp_bt_dl_status *st)
     st->down_speed_kbps = paused ? 0 : 1740; snprintf(st->name, sizeof st->name, "%s", name[0] ? name : "Open.Movie.2026.1080p");
     return 0;
 }
+/* the detail panel of that torrent: invented sizes, a piece map that follows its progress, four peers (documentation
+ * addresses) and four files, the last one left out */
+int pp_bt_dl_slot_detail(int slot, pp_bt_dl_detail *d)
+{
+    pp_bt_dl_status st;
+    if (!d || pp_bt_dl_slot_status(slot, &st) != 0) return -1;
+    memset(d, 0, sizeof *d);
+    d->size = 5046586573LL; d->have = d->size / 100 * st.progress; d->up_kbps = st.paused ? 0 : 820;
+    d->ratio_x100 = 14; d->eta_s = st.paused ? -1 : 720; d->peers_conn = st.peers_connected; d->peers_send = 17;
+    d->has_meta = 1; d->pieces = 600; d->piece_kb = 8192; d->files_total = 4;
+    unsigned r = 7;
+    for (int i = 0; i < PP_BT_MAP_CELLS; ++i)
+    {   /* about `progress` percent of the cells have, a few are on their way */
+        r = r * 1103515245u + 12345u; const unsigned x = (r >> 16) % 100;
+        d->map[i] = (int)x < st.progress ? '2' : x < (unsigned)st.progress + 3 ? '1' : '0';
+    }
+    d->map[PP_BT_MAP_CELLS] = 0;
+    static const char *kAddr[] = {"203.0.113.24", "198.51.100.7", "192.0.2.88", "203.0.113.140"};
+    static const char *kCli[] = {"Ripple 5.1", "Harbor 4.0", "Lanternfish 2.1", "Bramble 2.0"};
+    static const float kRate[] = {1434, 1126, 921, 610};
+    static const int kPct[] = {100, 100, 71, 38};
+    d->npeers = st.paused ? 0 : 4;
+    for (int i = 0; i < d->npeers; ++i)
+    {
+        snprintf(d->peer[i].addr, sizeof d->peer[i].addr, "%s", kAddr[i]);
+        snprintf(d->peer[i].client, sizeof d->peer[i].client, "%s", kCli[i]);
+        d->peer[i].kbps = kRate[i]; d->peer[i].pct = kPct[i];
+    }
+    static const char *kFile[] = {"%s.mkv", "Subs/%s.it.srt", "Subs/%s.en.srt", "Extras/Making Of.mkv"};
+    static const long long kSize[] = {4402341478LL, 86016, 82944, 641728512LL};
+    d->nfiles = 4;
+    for (int i = 0; i < 4; ++i)
+    {
+        snprintf(d->file[i].name, sizeof d->file[i].name, kFile[i], st.name);
+        d->file[i].size = kSize[i]; d->file[i].wanted = i < 3;
+        d->file[i].pct = i == 0 ? st.progress - 2 : i < 3 ? 100 : 0;
+    }
+    return 0;
+}
 void pp_bt_dl_slot_pause(int slot, int on) { (void)slot; (void)on; }
 void pp_bt_dl_slot_stop(int slot) { if (slot == 0) remove(BT_FILE); }
 const char *pp_bt_dl_slot_stream_path(int slot) { (void)slot; return ""; }

@@ -58,6 +58,10 @@ typedef struct {
     int         paused;
     int         stream_ready; /* file di stream gia' creato su disco      */
     char        last_err[256];
+    /* speeds measured from the bytes themselves: libtransmission's own piece-speed meter reads 0 on the console */
+    long long   rate_down_b, rate_up_b;
+    long long   rate_ms;
+    float       rate_down_kbps, rate_up_kbps;
 } bt4_slot;
 
 static bt4_slot        g_slots[BT4_SLOTS];
@@ -497,6 +501,28 @@ static int bt4_start_impl_torrent_file(const char *torrent_path, const char *dow
 }
 
 /* ---- status ------------------------------------------------------------ */
+/* Download and upload speed from what arrived and left since the last look (the poller looks every 400 ms; a figure
+ * every second at least, half of it carried over so it does not jump). On the console libtransmission's own
+ * piece-speed meter stays at 0 while the pieces come in at megabytes a second, so the app showed no speed at all. */
+static void bt4_measure_rates(bt4_slot *s, tr_stat const *tr)
+{
+    struct timespec ts;
+    long long now, down = (long long)(tr->haveValid + tr->haveUnchecked), up = (long long)tr->uploadedEver;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    now = (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+    if (s->paused || tr->activity == TR_STATUS_STOPPED) { s->rate_down_kbps = s->rate_up_kbps = 0.0f; }
+    if (s->rate_ms == 0 || down < s->rate_down_b || up < s->rate_up_b) { s->rate_ms = now; s->rate_down_b = down; s->rate_up_b = up; return; }
+    if (now - s->rate_ms < 1000) return;
+    {
+        const float dt = (float)(now - s->rate_ms) / 1000.0f;
+        const float d = (float)(down - s->rate_down_b) / 1024.0f / dt, u = (float)(up - s->rate_up_b) / 1024.0f / dt;
+        s->rate_down_kbps = s->rate_down_kbps > 0.0f ? 0.5f * s->rate_down_kbps + 0.5f * d : d;
+        s->rate_up_kbps = s->rate_up_kbps > 0.0f ? 0.5f * s->rate_up_kbps + 0.5f * u : u;
+        if (s->rate_down_kbps < 0.5f) s->rate_down_kbps = 0.0f;
+        if (s->rate_up_kbps < 0.5f) s->rate_up_kbps = 0.0f;
+    }
+    s->rate_ms = now; s->rate_down_b = down; s->rate_up_b = up;
+}
 static void bt4_fill_status(bt4_slot *s, pp_bt_dl_status *st)
 {
     tr_stat const *tr;
@@ -517,8 +543,10 @@ static void bt4_fill_status(bt4_slot *s, pp_bt_dl_status *st)
     snprintf(st->name, sizeof(st->name), "%s", s->name);
     st->progress     = (int)(tr->percentDone * 100.0f);
     st->peers_connected = tr->peersConnected;
+    bt4_measure_rates(s, tr);
     st->down_speed_kbps = tr->pieceDownloadSpeed_KBps;   /* KB/s (come prima) */
     if (!(st->down_speed_kbps >= 0.0f && st->down_speed_kbps < 1e7f)) st->down_speed_kbps = 0.0f; /* v9.65: nan / inf */
+    if (st->down_speed_kbps <= 0.0f) st->down_speed_kbps = s->rate_down_kbps; /* the meter reads 0 on the console */
     st->paused       = s->paused;
 
     /* pezzi (stima per UI) */
@@ -593,6 +621,75 @@ static void bt4_fill_status(bt4_slot *s, pp_bt_dl_status *st)
     }
 }
 
+/* Torrent & DL's detail panel: sizes, upload, ratio, the piece map, the fastest peers, the files (g_mtx held) */
+static int bt4_is_pad(const char *name)
+{   /* the padding files of hybrid v1/v2 torrents: ".pad/<n>", at the top or inside the torrent's folder */
+    return name && (!strncmp(name, ".pad/", 5) || strstr(name, "/.pad/") != NULL);
+}
+static void bt4_fill_detail(bt4_slot *s, pp_bt_dl_detail *d)
+{
+    tr_stat const *tr;
+    tr_info const *inf;
+    memset(d, 0, sizeof(*d));
+    d->ratio_x100 = -1; d->eta_s = -1;
+    if (!s || !s->tor) return;
+    tr = tr_torrentStat(s->tor);
+    if (!tr) return;
+    inf = tr_torrentInfo(s->tor);
+    d->size = (long long)tr->sizeWhenDone;
+    d->have = (long long)(tr->haveValid + tr->haveUnchecked);
+    d->up_kbps = tr->pieceUploadSpeed_KBps;
+    if (!(d->up_kbps >= 0.0f && d->up_kbps < 1e7f)) d->up_kbps = 0.0f;
+    if (d->up_kbps <= 0.0f) d->up_kbps = s->rate_up_kbps; /* measured: see bt4_measure_rates */
+    d->ratio_x100 = tr->ratio >= 0.0f && tr->ratio < 1e5f ? (int)(tr->ratio * 100.0f) : -1;
+    d->eta_s = tr->eta >= 0 ? tr->eta : -1;
+    d->peers_conn = tr->peersConnected;
+    d->peers_send = tr->peersSendingToUs;
+    d->has_meta = inf && inf->pieceCount > 0 && tr->metadataPercentComplete >= 1.0f;
+    if (d->has_meta) {
+        int cells = inf->pieceCount < PP_BT_MAP_CELLS ? (int)inf->pieceCount : PP_BT_MAP_CELLS, i;
+        float tab[PP_BT_MAP_CELLS];
+        tr_file_index_t nf = 0, k;
+        tr_file_stat *fs;
+        d->pieces = (int)inf->pieceCount;
+        d->piece_kb = (int)(inf->pieceSize / 1024);
+        tr_torrentAmountFinished(s->tor, tab, cells);
+        for (i = 0; i < cells; i++) d->map[i] = tab[i] >= 1.0f ? '2' : tab[i] > 0.0f ? '1' : '0';
+        d->map[cells] = 0;
+        fs = tr_torrentFiles(s->tor, &nf);
+        for (k = 0; fs && k < nf && k < inf->fileCount; k++) {
+            const char *name = inf->files[k].name;
+            size_t rl = strlen(inf->name);
+            if (bt4_is_pad(name)) continue;
+            d->files_total++;
+            if (d->nfiles >= PP_BT_DET_FILES) continue;
+            if (inf->fileCount > 1 && !strncmp(name, inf->name, rl) && name[rl] == '/') name += rl + 1; /* inside the torrent's own folder */
+            snprintf(d->file[d->nfiles].name, sizeof d->file[d->nfiles].name, "%s", name);
+            d->file[d->nfiles].size = (long long)inf->files[k].length;
+            d->file[d->nfiles].pct = (int)(fs[k].progress * 100.0f);
+            d->file[d->nfiles].wanted = !inf->files[k].dnd;
+            d->nfiles++;
+        }
+        if (fs) tr_torrentFilesFree(fs, nf);
+    }
+    {   /* the fastest peers, fastest first */
+        int np = 0, i, j;
+        tr_peer_stat *ps = tr_torrentPeers(s->tor, &np);
+        for (i = 0; ps && i < np; i++) {
+            const float r = (float)ps[i].rateToClient_KBps;
+            for (j = d->npeers; j > 0 && d->peer[j - 1].kbps < r; j--)
+                if (j < PP_BT_DET_PEERS) d->peer[j] = d->peer[j - 1];
+            if (j >= PP_BT_DET_PEERS) continue;
+            snprintf(d->peer[j].addr, sizeof d->peer[j].addr, "%s", ps[i].addr);
+            snprintf(d->peer[j].client, sizeof d->peer[j].client, "%s", ps[i].client[0] ? ps[i].client : "?");
+            d->peer[j].kbps = r >= 0.0f && r < 1e7f ? r : 0.0f;
+            d->peer[j].pct = (int)(ps[i].progress * 100.0f);
+            if (d->npeers < PP_BT_DET_PEERS) d->npeers++;
+        }
+        if (ps) tr_torrentPeersFree(ps, np);
+    }
+}
+
 static pp_bt_dl_status g_last_st[BT4_SLOTS]; /* v7.24: ultimo stato noto */
 static int g_last_rc[BT4_SLOTS] = {-1, -1, -1};
 static int bt4_impl_slot_status(int slot, pp_bt_dl_status *st)
@@ -610,6 +707,17 @@ static int bt4_impl_slot_status(int slot, pp_bt_dl_status *st)
     else bt4_fill_status(&g_slots[slot], st);
     g_last_st[slot] = *st;
     g_last_rc[slot] = rc;
+    pthread_mutex_unlock(&g_mtx);
+    return rc;
+}
+
+static int bt4_impl_slot_detail(int slot, pp_bt_dl_detail *d)
+{
+    int rc = 0;
+    if (!d || slot < 0 || slot >= BT4_SLOTS) return -1;
+    bt4_try();
+    if (!g_slots[slot].tor) { memset(d, 0, sizeof(*d)); rc = -1; }
+    else bt4_fill_detail(&g_slots[slot], d);
     pthread_mutex_unlock(&g_mtx);
     return rc;
 }
@@ -866,6 +974,8 @@ typedef struct {
     int spath_ok[BT4_SLOTS];
     char ddir[BT4_SLOTS][512];
     int ddir_rc[BT4_SLOTS];
+    pp_bt_dl_detail det[BT4_SLOTS]; /* Torrent & DL: the detail panel */
+    int det_rc[BT4_SLOTS];
     int active, paused;
     pp_bt_dl_status poll;
     int fcount;
@@ -896,6 +1006,7 @@ static void bt4_refresh(void)
         p = bt4_impl_slot_stream_path(i);
         if (p) { snprintf(g_tmp.spath[i], sizeof g_tmp.spath[i], "%s", p); g_tmp.spath_ok[i] = 1; }
         g_tmp.ddir_rc[i] = bt4_impl_slot_dest_dir(i, g_tmp.ddir[i], sizeof g_tmp.ddir[i]);
+        g_tmp.det_rc[i] = bt4_impl_slot_detail(i, &g_tmp.det[i]);
     }
     g_tmp.active = bt4_impl_slots_active();
     g_tmp.paused = bt4_impl_is_paused();
@@ -1036,6 +1147,17 @@ const char *pp_bt_dl_slot_stream_path(int slot)
     if (g_cache.valid && g_cache.spath_ok[slot]) { snprintf(out, sizeof out, "%s", g_cache.spath[slot]); ok = 1; }
     pthread_mutex_unlock(&g_cache_mtx);
     return ok ? out : NULL;
+}
+int pp_bt_dl_slot_detail(int slot, pp_bt_dl_detail *d)
+{
+    int rc = -1;
+    if (!d) return -1;
+    memset(d, 0, sizeof(*d));
+    if (slot < 0 || slot >= BT4_SLOTS) return -1;
+    pthread_mutex_lock(&g_cache_mtx);
+    if (g_cache.valid && g_cache.det_rc[slot] == 0) { *d = g_cache.det[slot]; rc = 0; }
+    pthread_mutex_unlock(&g_cache_mtx);
+    return rc;
 }
 int pp_bt_dl_slot_dest_dir(int slot, char *out, size_t cap)
 {

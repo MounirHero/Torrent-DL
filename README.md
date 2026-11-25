@@ -15,14 +15,14 @@ Direct downloads and torrents for the PS5, in their own app. Downloads keep goin
 
 The app's own on-screen interface, drawn by its OpenGL UI kit (the same UI code the console runs, rendered off-screen), and the web panel as a phone shows it. What they show comes from the real download service at work on a PC, with invented files and sites.
 
-| Downloads | Completed (a link, and a file sent from the panel) |
+| Downloading: a torrent, with its pieces, peers and files | Downloading: a direct link |
 |---|---|
-| ![Downloads](screenshots/01-downloads.png) | ![Completed](screenshots/03-completed.png) |
-| **Torrents tab** | **Settings and search sources** |
-| ![Torrents](screenshots/02-torrents.png) | ![Settings](screenshots/04-settings.png) |
+| ![Downloading](screenshots/01-downloading.png) | ![A direct link](screenshots/04-link-panel.png) |
+| **Completed** | **Settings and search sources** |
+| ![Completed](screenshots/02-completed.png) | ![Settings](screenshots/03-settings.png) |
 | **Search (on-screen keyboard)** | **Add from phone or PC (QR)** |
 | ![Search](screenshots/05-search.png) | ![QR panel](screenshots/06-qr-panel.png) |
-| **Options** | **Web panel on a phone, sending a file** |
+| **Options** | **Choosing where a download goes** |
 | ![Options](screenshots/07-options.png) | ![Choose the folder](screenshots/08-choose-folder.png) |
 | **Places and recent folders** | **Web panel on a phone: sending a file, choosing a folder** |
 | ![Places](screenshots/09-folder-places.png) | <img src="screenshots/10-web-panel.png" alt="Web panel" width="220"> <img src="screenshots/11-panel-folders.png" alt="Choosing a folder in the web panel" width="220"> |
@@ -38,6 +38,7 @@ All screenshots are in [`screenshots/`](screenshots).
 - **Web panel for phone and PC**: scan the QR code on the PS5, then paste a link or a magnet, send `.torrent` files or **any other file of any size** (it is copied to `/data/download`), follow the queue live, pause, resume, remove and change the settings.
 - **Search** with five built-in sources (Torrents-CSV, The Pirate Bay, YTS, EZTV, NYAA) and, if you run them, your own **Prowlarr**, **Jackett** or other Torznab indexers. Every source can be switched on or off, from the PS5 and from the web panel.
 - **Updates itself**: a new build of the app replaces the service of the old one on its own, and the downloads that were running go on from where they were.
+- **One screen for everything**: what is coming down (links and torrents together) on the left, and beside it a panel that is always open on the selected download: speed down and up, time left, peers, ratio, the torrent's pieces as a map, its fastest peers and its files. The speeds are measured from the data that actually arrives, and the free space is the console storage's own.
 - **Settings**: simultaneous downloads (1 to 5, default 3), active torrents at once (1 to 3), total speed limit.
 
 ## Requirements
@@ -70,12 +71,10 @@ The left stick and the D-pad move the selection everywhere.
 | Everywhere | L1 / R1 | Change tab or filter |
 | | ○ | Back / close |
 | | Touchpad | Show the QR code full screen, with address and PIN |
-| Queue | ✕ | Open the details |
-| | △ | Pause or resume the selected download |
+| Downloading / Completed | △ | Pause or resume the selected download |
+| | ✕ | What can be done with it (the Options menu) |
 | | □ | Search |
 | | OPTIONS | Options menu |
-| | R2 | Pause or resume everything |
-| Details | △ | Pause or resume |
 | Search | ✕ | Download now (first choose the folder, if asked) |
 | | △ | Later: added to the queue, paused |
 | | □ | New search (on-screen keyboard) |
@@ -91,9 +90,9 @@ The left stick and the D-pad move the selection everywhere.
 | | OPTIONS | Remove a source you added |
 | Full-screen QR | △ | New PIN: other devices must type it again |
 
-The **queue** has four tabs: Downloads, Torrents, Completed and Settings.
+The app has three tabs: **Downloading** (direct links and torrents together), **Completed** and **Settings**. The details of the selected download are always on the right of the list.
 
-The **OPTIONS** menu has two parts. For the selected download: pause or resume, retry, remove from the list (the file stays), delete with the file. For all downloads: simultaneous downloads, active torrents at once, total speed limit, pause or resume everything, restart the download service (what was coming down goes on in the new one; unfinished torrents have to be added again, so with any of them it asks for a second press).
+The **OPTIONS** menu has two parts. For the selected download: pause or resume, retry, remove from the list (the file stays), delete with the file. For all downloads: simultaneous downloads, active torrents at once, total speed limit, restart the download service (what was coming down goes on in the new one; unfinished torrents have to be added again, so with any of them it asks for a second press).
 
 ## Web panel
 

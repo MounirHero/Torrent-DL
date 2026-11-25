@@ -541,8 +541,8 @@ static void state_json(sbuf *b)
         pp_bt_dl_status st; memset(&st, 0, sizeof st);
         if (pp_bt_dl_slot_status(sl, &st) != 0 || st.status == 0) continue;
         const char *s = st.paused ? "paused" : st.status == 5 ? "error" : st.status == 4 ? "seeding" : "active";
-        sb_printf(b, "%s{\"id\":\"t%d\",\"kind\":\"bt\",\"state\":\"%s\",\"progress\":%d,\"peers\":%d,\"pieces\":%d,\"pieces_total\":%d,\"label\":", first ? "" : ",",
-                  sl, s, st.progress, st.peers_connected, st.pieces_done, st.pieces_total);
+        sb_printf(b, "%s{\"id\":\"t%d\",\"kind\":\"bt\",\"state\":\"%s\",\"progress\":%d,\"peers\":%d,\"pieces\":%d,\"pieces_total\":%d,\"kbps\":%.0f,\"label\":", first ? "" : ",",
+                  sl, s, st.progress, st.peers_connected, st.pieces_done, st.pieces_total, (double)st.down_speed_kbps);
         const char *sp = pp_bt_dl_slot_stream_path(sl);   /* the torrent's file where it is being written, once known */
         sb_json_str(b, st.name[0] ? st.name : "torrent"); sb_puts(b, ",\"dest\":"); sb_json_str(b, sp && *sp ? sp : g_cfg.dir_tr);
         sb_puts(b, ",\"err\":"); sb_json_str(b, st.error_msg); sb_puts(b, "}");
