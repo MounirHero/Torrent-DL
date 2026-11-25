@@ -95,7 +95,7 @@ int pp_bt_dl_slot_detail(int slot, pp_bt_dl_detail *d)
     memset(d, 0, sizeof *d);
     d->size = 5046586573LL; d->have = d->size / 100 * st.progress; d->up_kbps = st.paused ? 0 : 820;
     d->ratio_x100 = 14; d->eta_s = -1; /* as on the console: the engine has no estimate */ d->peers_conn = st.peers_connected; d->peers_send = 17;
-    d->has_meta = 1; d->pieces = 600; d->piece_kb = 8192; d->files_total = 4;
+    d->has_meta = 1; d->pieces = 600; d->piece_kb = 8192; d->files_total = 4; d->elapsed_s = 4920;
     unsigned r = 7;
     for (int i = 0; i < PP_BT_MAP_CELLS; ++i)
     {   /* about `progress` percent of the cells have, a few are on their way */

@@ -191,6 +191,7 @@ struct Item
     bool info = false, meta = false;
     float up_kbps = 0.0f;
     int ratio = -1, eta = -1, peers_send = 0, pieces = 0, piece_kb = 0, files_total = 0;
+    long long elapsed = -1; // seconds spent downloading it (LIST's last field, TINFO's S line); -1 = an older service
     std::string map; // '2' have, '1' part, '0' none
     std::vector<Peer> peer_list;
     std::vector<TFile> files;
@@ -505,6 +506,7 @@ void TorrentDl::loop()
                 if (f.size() > 7) it.err = f[7];
                 if (f.size() > 8) it.src = f[8];
                 if (f.size() > 9) it.origin = f[9];
+                if (f.size() > 10) it.elapsed = std::atoll(f[10].c_str());
                 it.progress = it.total > 0 ? static_cast<int>(100 * it.have / it.total) : 0;
                 items.push_back(std::move(it));
             }
@@ -538,6 +540,7 @@ void TorrentDl::loop()
                             it.ratio = std::atoi(g[4].c_str()); it.eta = std::atoi(g[5].c_str()); it.peers_send = std::atoi(g[7].c_str());
                             it.meta = std::atoi(g[8].c_str()) != 0; it.pieces = std::atoi(g[9].c_str()); it.piece_kb = std::atoi(g[10].c_str());
                             it.files_total = std::atoi(g[11].c_str());
+                            if (g.size() >= 13) it.elapsed = std::atoll(g[12].c_str());
                         }
                         else if (g.size() >= 2 && g[0] == "M") it.map = g[1];
                         else if (g.size() >= 5 && g[0] == "P") { Peer pe; pe.addr = g[1]; pe.client = g[2]; pe.kbps = static_cast<float>(std::atof(g[3].c_str())); pe.pct = std::atoi(g[4].c_str()); it.peer_list.push_back(std::move(pe)); }
@@ -1152,7 +1155,7 @@ void TorrentDl::draw_panel(gfx::DrawList &l, const Item &it) const
     ui::text(l, f.regular, fit(f.regular, sub, 18, W - 220), X + 178, Y + 122, 18, kAccL);
     // the numbers
     const float sy = Y + 180;
-    l.rounded_rect({X + 42, sy, W - 84, 100}, 20, Color::rgb(0x000000, 0.18f));
+    l.rounded_rect({X + 42, sy, W - 84, 114}, 20, Color::rgb(0x000000, 0.18f));
     struct Stat { std::string label, value, unit; };
     std::vector<Stat> st;
     const auto sp = [](float k) { Stat s; const std::string v = speed(k); const auto c = v.find(' '); s.value = v.substr(0, c); s.unit = c == std::string::npos ? "" : v.substr(c + 1); return s; };
@@ -1166,6 +1169,7 @@ void TorrentDl::draw_panel(gfx::DrawList &l, const Item &it) const
     if (!done && (it.have > 0 || it.total > 0)) { Stat s = sz(it.have); s.label = "DOWNLOADED"; st.push_back(s); }
     if (it.total > 0) { Stat s = sz(it.total); s.label = "SIZE"; st.push_back(s); }
     else if (done && it.have > 0) { Stat s = sz(it.have); s.label = "SIZE"; st.push_back(s); }
+    if (done && it.elapsed > 0) { Stat s = split2(duration(static_cast<int>(std::min<long long>(it.elapsed, 99 * 86400LL)))); s.label = "TOOK"; st.push_back(s); }
     if (it.bt) { Stat s; s.label = "PEERS"; s.value = std::to_string(it.peers); if (it.info) s.unit = std::to_string(it.peers_send) + " sending"; st.push_back(s); }
     // equal columns, each unit cut to what is left of its column
     const float colw = (W - 84 - 52) / static_cast<float>(std::max<std::size_t>(st.size(), 1));
@@ -1175,9 +1179,11 @@ void TorrentDl::draw_panel(gfx::DrawList &l, const Item &it) const
         ui::text(l, f.semibold, s.label, cx, sy + 36, 13, kDim);
         const float vw = ui::text(l, f.semibold, s.value, cx, sy + 76, 30, kWhite);
         if (!s.unit.empty()) ui::text(l, f.regular, fit(f.regular, s.unit, 17, colw - vw - 18), cx + vw + 7, sy + 76, 17, kSub);
+        if (s.label == "TIME LEFT" && it.elapsed >= 0) // and, small, the time it has been coming down so far
+            ui::text(l, f.regular, fit(f.regular, duration(static_cast<int>(std::min<long long>(it.elapsed, 99 * 86400LL))) + " elapsed", 14, colw - 8), cx, sy + 100, 14, kDim);
         cx += colw;
     }
-    float y = sy + 140;
+    float y = sy + 154;
     if (it.bt && it.info && it.meta && !it.map.empty())
     {   // the pieces: one square per piece (or per run of them), have / arriving / missing
         const int n = static_cast<int>(std::min<std::size_t>(it.map.size(), 600));
@@ -1241,11 +1247,11 @@ void TorrentDl::draw_panel(gfx::DrawList &l, const Item &it) const
         const Peer &p = it.peer_list[i];
         const float yy = ry + static_cast<float>(i) * 44;
         l.rounded_rect({c1, yy, w1, 1}, 0, kWhite.with_alpha(0.09f));
-        ui::text(l, f.regular, fit(f.regular, p.addr, 16, 140), c1, yy + 29, 16, kSub);
-        ui::text(l, f.regular, fit(f.regular, p.client, 16, 120), c1 + 148, yy + 29, 16, kWhite);
-        ui::text(l, f.semibold, speed(p.kbps), c1 + 352, yy + 29, 16, kWhite, gfx::Align::right);
-        l.rounded_rect({c1 + 366, yy + 19, 64, 6}, 3, kWhite.with_alpha(0.10f));
-        l.rounded_rect({c1 + 366, yy + 19, std::max(6.0f, 64.0f * std::clamp(p.pct, 0, 100) / 100.0f), 6}, 3, kAcc);
+        ui::text(l, f.regular, fit(f.regular, p.addr, 16, 132), c1, yy + 29, 16, kSub);
+        ui::text(l, f.regular, fit(f.regular, p.client, 16, 150), c1 + 138, yy + 29, 16, kWhite);
+        ui::text(l, f.semibold, speed(p.kbps), c1 + 380, yy + 29, 16, p.kbps > 0 ? kWhite : kDim, gfx::Align::right);
+        l.rounded_rect({c1 + 390, yy + 19, 40, 6}, 3, kWhite.with_alpha(0.10f));   // how much of the torrent it has
+        l.rounded_rect({c1 + 390, yy + 19, std::max(6.0f, 40.0f * std::clamp(p.pct, 0, 100) / 100.0f), 6}, 3, kAcc);
     }
     for (std::size_t i = 0; i < it.files.size() && i < 4; ++i)
     {

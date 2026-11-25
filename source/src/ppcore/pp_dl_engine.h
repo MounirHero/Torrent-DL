@@ -40,6 +40,7 @@ typedef struct {
     float kbps;            /* velocita' istantanea */
     char  err[96];
     char  source[16];      /* STORE/CATALOG/TORRENT/BROWSER/PHONE/CONSOLE... */
+    long long elapsed_s;   /* Torrent & DL: time spent downloading it, over restarts too */
 } pp_dl_info;
 
 void pp_dl_set_speed_cap(int kbps);

@@ -157,9 +157,9 @@ static int handle(int fd)
             char row[2048]; /* every field at its longest fits: a cut row lost its newline and swallowed the next one */
             /* v8.08: l'URL in fondo (serve all'app per aprire il browser sul captcha); after it, where the item came
              * from (PHONE = a link, UPLOAD = a file sent from the web panel) */
-            snprintf(row, sizeof(row), "%d\t%d\t%ld\t%ld\t%.0f\t%s\t%s\t%s\t%s\t%s\n", items[i].id, items[i].state,
+            snprintf(row, sizeof(row), "%d\t%d\t%ld\t%ld\t%.0f\t%s\t%s\t%s\t%s\t%s\t%lld\n", items[i].id, items[i].state,
                      items[i].have, items[i].total, (double)items[i].kbps, items[i].dest, items[i].label,
-                     items[i].err, items[i].url, items[i].source);
+                     items[i].err, items[i].url, items[i].source, items[i].elapsed_s);
             reply(fd, row);
         }
         reply(fd, ".\n");
@@ -212,8 +212,8 @@ static int handle(int fd)
         if (pp_bt_dl_slot_detail(atoi(line + 6), &d) == 0)
         {
             char row[1400];
-            snprintf(row, sizeof(row), "S\t%lld\t%lld\t%.0f\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\n", d.size, d.have, (double)d.up_kbps,
-                     d.ratio_x100, d.eta_s, d.peers_conn, d.peers_send, d.has_meta, d.pieces, d.piece_kb, d.files_total);
+            snprintf(row, sizeof(row), "S\t%lld\t%lld\t%.0f\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\n", d.size, d.have, (double)d.up_kbps,
+                     d.ratio_x100, d.eta_s, d.peers_conn, d.peers_send, d.has_meta, d.pieces, d.piece_kb, d.files_total, d.elapsed_s);
             reply(fd, row);
             d.map[PP_BT_MAP_CELLS] = 0;
             snprintf(row, sizeof(row), "M\t%s\n", d.map);

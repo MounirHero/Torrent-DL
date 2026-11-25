@@ -71,6 +71,7 @@ typedef struct {
     long long retry_at_ms;     /* not before this (monotonic ms); 0 = whenever there is room */
     long long fail_since_ms;   /* first failure of this run of them; 0 = going fine */
     int   net_wait;            /* 1 = the console has no network: it goes as soon as the network is back */
+    long long elapsed_ms;      /* time spent downloading it (saved with the queue: it adds up over restarts) */
 } pp_dl_slot;
 
 static long long dl_now_ms(void)
@@ -179,7 +180,15 @@ void pp_dl_set_queue_file(const char *path, const char *import_from) {
     if (path && *path) snprintf(g_queue_file, sizeof g_queue_file, "%s", path);
     snprintf(g_queue_import, sizeof g_queue_import, "%s", import_from ? import_from : "");
 }
+static void queue_save_locked(void);
 static void queue_save(void) {
+    /* one writer at a time: several downloads save it (every minute, see download_slot) on their own threads */
+    static pthread_mutex_t save_mx = PTHREAD_MUTEX_INITIALIZER;
+    pthread_mutex_lock(&save_mx);
+    queue_save_locked();
+    pthread_mutex_unlock(&save_mx);
+}
+static void queue_save_locked(void) {
     /* written beside, then renamed over: switched off half-way, the console keeps the old list, not half of one */
     char tmp[300];
     snprintf(tmp, sizeof tmp, "%s.tmp", g_queue_file);
@@ -191,14 +200,14 @@ static void queue_save(void) {
         if (s->state == PP_DL_DONE || s->state == PP_DL_CANCELED) continue;
         /* Torrent & DL: the state as it is, so that after a restart (the service, the app, the console) what was
          * going goes on by itself, what the user paused stays paused and an error stays an error. ACTIVE and the
-         * ones waiting for the network or for the download hours are saved as QUEUED. Field 8 = 2 marks this
-         * format; field 9 is the error. Before, everything came back paused ("paused at restart: X to resume"). */
+         * ones waiting for the network or for the download hours are saved as QUEUED. Field 8 = 3 marks this
+         * format; field 9 is the time spent downloading (ms), field 10 the error (format 2: field 9 the error). Before, everything came back paused ("paused at restart: X to resume"). */
         int st = s->state;
         if (st == PP_DL_ACTIVE || (st == PP_DL_PAUSED && s->sched_paused)) st = PP_DL_QUEUED;
         char e[96]; snprintf(e, sizeof e, "%s", st == PP_DL_ERROR ? s->err : "");
         for (char *c = e; *c; c++) if (*c == '|' || *c == '\n' || *c == '\r') *c = ' ';
-        fprintf(f, "%d|%s|%s|%s|%ld|%s|%d|2|%s\n", st, s->url, s->dest, s->label,
-                s->total, s->source, s->resolve_page, e);
+        fprintf(f, "%d|%s|%s|%s|%ld|%s|%d|3|%lld|%s\n", st, s->url, s->dest, s->label,
+                s->total, s->source, s->resolve_page, s->elapsed_ms, e);
     }
     fflush(f); fsync(fileno(f));
     fclose(f);
@@ -215,8 +224,16 @@ static void queue_load(void) {
         int st; char url[1024], dest[512], label[128], source[16], err[96]; long total; int resolve, fmt;
         url[0] = dest[0] = label[0] = source[0] = err[0] = 0;
         total = -1; resolve = 0; fmt = 0;
+        long long elapsed = 0;
         int nf = sscanf(line, "%d|%1023[^|]|%511[^|]|%127[^|]|%ld|%15[^|]|%d|%d|%95[^\n]",
                         &st, url, dest, label, &total, source, &resolve, &fmt, err);
+        if (fmt == 3) {   /* "elapsed|error" after the marker */
+            char rest[96]; snprintf(rest, sizeof rest, "%s", err);
+            char *bar = strchr(rest, '|');
+            elapsed = atoll(rest);
+            snprintf(err, sizeof err, "%s", bar ? bar + 1 : "");
+            fmt = 2;
+        }
         if (nf < 4) continue;
         if (!url[0] || !dest[0]) continue;
         if (importing && strcmp(source, "PHONE") && strcmp(source, "PSPLAY")) continue;   /* PS Play's, not ours */
@@ -230,6 +247,7 @@ static void queue_load(void) {
             s->used = 1; s->id = g_next_id++;
             /* Torrent & DL: back as it was (see queue_save). A file of the older format had every unfinished
              * download saved as paused, the ones the user paused among them: those all go on. */
+            s->elapsed_ms = elapsed;
             if (fmt == 2) {
                 s->state = st == PP_DL_PAUSED ? PP_DL_PAUSED : st == PP_DL_ERROR ? PP_DL_ERROR : PP_DL_QUEUED;
                 if (s->state == PP_DL_ERROR) snprintf(s->err, sizeof(s->err), "%s", err[0] ? err : "failed");
@@ -1621,6 +1639,9 @@ redirect:;
         double dt = (double)(t1.tv_sec - t0.tv_sec) + (double)(t1.tv_nsec - t0.tv_nsec) / 1e9;
         if (dt >= 1.0) {
             s->kbps = (float)(win_bytes / dt / 1024.0);
+            const long long before = s->elapsed_ms;
+            s->elapsed_ms += (long long)(dt * 1000.0);
+            if (before / 60000 != s->elapsed_ms / 60000) queue_save();   /* a minute more: on disk, in case the console goes off */
             win_bytes = 0; t0 = t1;
         }
     }
@@ -2108,7 +2129,7 @@ int pp_dl_list(pp_dl_info *out, int max) {
         snprintf(o->url, sizeof(o->url), "%s", s->url);
         snprintf(o->dest, sizeof(o->dest), "%s", s->dest);
         snprintf(o->label, sizeof(o->label), "%s", s->label);
-        o->total = s->total; o->have = s->have; o->kbps = s->kbps;
+        o->total = s->total; o->have = s->have; o->kbps = s->kbps; o->elapsed_s = s->elapsed_ms / 1000;
         snprintf(o->err, sizeof(o->err), "%s", s->err);
         snprintf(o->source, sizeof(o->source), "%s", s->source);
     }

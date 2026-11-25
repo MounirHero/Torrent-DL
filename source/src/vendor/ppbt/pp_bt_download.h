@@ -63,6 +63,7 @@ typedef struct {
     int eta_s;                /* < 0 = unknown */
     int peers_conn, peers_send;
     int has_meta;             /* 0 = a magnet still fetching the torrent's details */
+    int elapsed_s;            /* time spent downloading it (libtransmission's, kept in its resume file) */
     int pieces, piece_kb;
     char map[PP_BT_MAP_CELLS + 1]; /* '2' have, '1' part of it, '0' none; as many cells as min(pieces, 600) */
     int npeers;

@@ -646,6 +646,7 @@ static void bt4_fill_detail(bt4_slot *s, pp_bt_dl_detail *d)
     d->eta_s = tr->eta >= 0 ? tr->eta : -1;
     d->peers_conn = tr->peersConnected;
     d->peers_send = tr->peersSendingToUs;
+    d->elapsed_s = tr->secondsDownloading > 0 ? tr->secondsDownloading : 0;
     d->has_meta = inf && inf->pieceCount > 0 && tr->metadataPercentComplete >= 1.0f;
     if (d->has_meta) {
         int cells = inf->pieceCount < PP_BT_MAP_CELLS ? (int)inf->pieceCount : PP_BT_MAP_CELLS, i;
@@ -677,7 +678,10 @@ static void bt4_fill_detail(bt4_slot *s, pp_bt_dl_detail *d)
         int np = 0, i, j;
         tr_peer_stat *ps = tr_torrentPeers(s->tor, &np);
         for (i = 0; ps && i < np; i++) {
-            const float r = (float)ps[i].rateToClient_KBps;
+            /* a peer's speed: libtransmission's meter (it reads 0 on the console, see bt4_measure_rates), else the
+             * blocks of 16 KiB it sent in the last minute (counted by the second, which works) */
+            float r = (float)ps[i].rateToClient_KBps;
+            if (!(r > 0.0f)) r = (float)ps[i].blocksToClient * 16.0f / 60.0f;
             for (j = d->npeers; j > 0 && d->peer[j - 1].kbps < r; j--)
                 if (j < PP_BT_DET_PEERS) d->peer[j] = d->peer[j - 1];
             if (j >= PP_BT_DET_PEERS) continue;

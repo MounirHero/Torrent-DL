@@ -39,7 +39,7 @@ All screenshots are in [`screenshots/`](screenshots).
 - **Web panel for phone and PC**: scan the QR code on the PS5, then paste a link or a magnet, send `.torrent` files or **any other file of any size** (it is copied to `/data/download`), follow the queue live, pause, resume, remove and change the settings.
 - **Search** with five built-in sources (Torrents-CSV, The Pirate Bay, YTS, EZTV, NYAA) and, if you run them, your own **Prowlarr**, **Jackett** or other Torznab indexers. Every source can be switched on or off, from the PS5 and from the web panel.
 - **Updates itself**: a new build of the app replaces the service of the old one on its own, and the downloads that were running go on from where they were.
-- **One screen for everything**: what is coming down (links and torrents together) on the left, and beside it a panel that is always open on the selected download: speed down and up, time left, peers, ratio, the torrent's pieces as a map, its fastest peers and its files. The speeds are measured from the data that actually arrives, and the free space is the console storage's own.
+- **One screen for everything**: what is coming down (links and torrents together) on the left, and beside it a panel that is always open on the selected download: speed down and up, time left and time spent so far, size and amount downloaded, peers, ratio, the torrent's pieces as a map, its fastest peers with their speed, and its files. The speeds are measured from the data that actually arrives, and the free space is the console storage's own.
 - **Settings**: simultaneous downloads (1 to 5, default 3), active torrents at once (1 to 3), total speed limit.
 
 ## Requirements
