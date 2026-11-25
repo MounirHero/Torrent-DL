@@ -100,7 +100,7 @@ button.on{background:var(--acc);color:var(--accdk)}
           <span>Simultaneous downloads</span><span class="steps" id="s_dl"></span>
           <span>Active torrents at once</span><span class="steps" id="s_tr"></span>
           <span>Speed limit (kB/s, 0 = none)</span><input id="cap" inputmode="numeric" style="width:110px">
-          <span>Ask for the folder on the PS5</span><span><button class="small" id="askdir">On</button></span>
+          <span>Ask where to save each download</span><span><button class="small" id="askdir">On</button></span>
           <span>Default folder for links</span><span class="folder"><span class="p" id="dir_dl"></span><button class="small" id="chg_dl">Change</button></span>
           <span>Default folder for torrents</span><span class="folder"><span class="p" id="dir_tr"></span><button class="small" id="chg_tr">Change</button></span>
           <span>Prowlarr address</span><input id="prowlarr" placeholder="http://192.168.1.10:9696">
@@ -146,15 +146,23 @@ async function api(path, body) {
   return r.json();
 }
 const form = o => Object.entries(o).map(([k, v]) => encodeURIComponent(k) + '=' + encodeURIComponent(v)).join('&');
-let cfg = null, freeNow = -1;
+let cfg = null, freeNow = -1, askEach = false;
 // where what is sent from here goes: '' = the default folder of its kind (links / torrents), or a folder chosen here
 let dest = ''; try { dest = localStorage.getItem('ptdl_dest') || ''; } catch (e) {}
 const tail = p => p.split('/').filter(Boolean).pop() || p;
 const shortp = p => p.length > 30 ? '\u2026' + p.slice(-29) : p;           // a long path keeps its end: the folder's own name
 function showDest() {
+  $('.saveto').style.display = askEach ? 'none' : '';
   $('#destbtn').textContent = dest ? '\u{1F4C1} ' + dest : 'Default folders';
-  $('#destnote').textContent = 'Any link and any file, whatever its type. ' + (dest ? 'Everything you send now goes to ' + dest + '.'
+  $('#destnote').textContent = 'Any link and any file, whatever its type. ' + (askEach ? 'You choose where each download goes (console storage or a USB drive) before it starts.'
+    : dest ? 'Everything you send now goes to ' + dest + '.'
     : cfg ? 'Torrents and magnets go to ' + cfg.dir_tr + ', everything else to ' + cfg.dir_dl + '.' : '');
+}
+// "Ask where to save each download" on: the folder chooser opens before anything is sent, then fn(folder) ('' = the
+// default folders); off: fn(the "Save to" choice) at once
+function askThen(fn, what) {
+  if (!askEach) { fn(dest); return; }
+  dirs.then = fn; openDirs('ask', '', what);
 }
 function steps(id, val, max, key) {
   const el = $(id); el.innerHTML = '';
@@ -167,7 +175,7 @@ async function refresh() {
     $('#conn').textContent = 'connected';
     const items = s.items || [];
     const speed = items.reduce((a, i) => a + (i.state === 'active' && i.kbps ? i.kbps : 0), 0);
-    freeNow = s.free;
+    freeNow = s.free; askEach = !!(s.settings && s.settings.ask_dir);
     $('#stats').textContent = (speed > 0 ? '\u2193 ' + (speed >= 1024 ? (speed / 1024).toFixed(1) + ' MB/s' : Math.round(speed) + ' kB/s') + '   ' : '') + (s.free > 0 ? size(s.free) + ' free' : '');
     $('#queue').innerHTML = items.length ? items.map(i => {
       const pct = i.kind === 'bt' ? i.progress : (i.total > 0 ? Math.floor(100 * i.have / i.total) : 0);
@@ -175,7 +183,7 @@ async function refresh() {
       const sub = i.kind === 'bt' ? `Torrent \u00b7 ${i.state}${i.kbps > 0 && i.state === 'active' ? ' \u00b7 ' + Math.round(i.kbps) + ' kB/s' : ''} \u00b7 ${i.peers} peers` : sent ? 'Sent from the panel' + (i.total > 0 ? ' \u00b7 ' + size(i.total) : '') : `${i.state}${i.kbps > 0 && i.state === 'active' ? ' \u00b7 ' + Math.round(i.kbps) + ' kB/s' : ''}${i.total > 0 ? ' \u00b7 ' + size(i.have) + ' / ' + size(i.total) : ''}`;
       const act = i.state === 'paused' ? 'resume' : (i.state === 'active' || i.state === 'queued') ? 'pause' : null;
       return `<div class="item"><div class="k">${i.kind === 'bt' ? 'U' : sent ? '&#8679;' : '&#8681;'}</div><div class="b"><div class="t">${esc(i.label)}</div>
-        <div class="s ${i.err ? 'err' : ''}">${esc(i.err || sub)}</div>${i.state !== 'done' ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ''}</div>
+        <div class="s ${i.err && i.state === 'error' ? 'err' : ''}">${esc(i.err || sub)}</div>${i.state !== 'done' ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ''}</div>
         ${act ? `<button class="small" onclick="cmd('${act}','${i.id}')">${act === 'pause' ? 'Pause' : 'Resume'}</button>` : ''}
         <button class="small" onclick="cmd('${i.state === 'done' ? 'remove' : 'cancel'}','${i.id}')">&#10005;</button></div>`; }).join('') : '<div class="muted">Nothing yet: paste a link or search.</div>';
     if (!cfg || document.activeElement.tagName !== 'INPUT') {
@@ -212,17 +220,20 @@ async function toggleBuiltin(key, on) { await api('/api/settings', form({[key]: 
 async function toggleCustom(name) { await api('/api/sources', form({action: 'toggle', name})); refresh(); }
 async function delCustom(name) { await api('/api/sources', form({action: 'del', name})); refresh(); }
 async function cmd(verb, id) { await api('/api/cmd', form({verb, id})); refresh(); }
-async function add(url, label) {
-  const r = await api('/api/add', form({url, label: label || '', dir: dest}));
-  toast(r.ok ? 'Sent to the PS5' + (dest ? ' \u2192 ' + tail(dest) : '') : 'Could not add it'); refresh();
+function add(url, label) { askThen(dir => addTo(url, label, dir), label || url); }
+async function addTo(url, label, dir) {
+  const r = await api('/api/add', form({url, label: label || '', dir}));
+  toast(r.ok ? 'Sent to the PS5' + (dir ? ' \u2192 ' + tail(dir) : '') : 'Could not add it'); refresh();
 }
 // the folder browser: the places (the defaults, the console's storage, USB drives, the recent folders), then folders
 // inside one. mode 'dest' chooses where what is sent from here goes; 'dir_dl' / 'dir_tr' change a default folder.
 const dirs = {mode: 'dest', path: ''};
-async function openDirs(mode, start) {
+async function openDirs(mode, start, what) {
   dirs.mode = mode; $('#dirbox').style.display = 'flex'; $('#dirnew').style.display = 'none';
-  $('#dirtitle').textContent = mode === 'dest' ? 'Save what you send to' : mode === 'dir_dl' ? 'Default folder for links' : 'Default folder for torrents';
-  $('#dirdef').style.display = mode === 'dest' ? '' : 'none';
+  $('#dirtitle').textContent = mode === 'ask' ? 'Where should it go? ' + (what ? '\u00b7 ' + (what.length > 40 ? what.slice(0, 40) + '...' : what) : '')
+    : mode === 'dest' ? 'Save what you send to' : mode === 'dir_dl' ? 'Default folder for links' : 'Default folder for torrents';
+  $('#diruse').textContent = mode === 'ask' ? 'Download here' : 'Use this folder';
+  $('#dirdef').style.display = mode === 'dest' || mode === 'ask' ? '' : 'none';
   await showDirs(start || '');
 }
 async function showDirs(path) {
@@ -250,6 +261,7 @@ async function showDirs(path) {
 function dirGo(k) { showDirs(dirs.list[k]); }
 async function dirChosen(path) {
   $('#dirbox').style.display = 'none';
+  if (dirs.mode === 'ask') { const fn = dirs.then; dirs.then = null; if (fn) fn(path); return; }
   if (dirs.mode === 'dest') { dest = path; try { localStorage.setItem('ptdl_dest', dest); } catch (e) {} showDest(); toast(path ? 'Saving to ' + path : 'Default folders'); }
   else { await api('/api/settings', form({[dirs.mode]: path})); toast('Default folder changed'); cfg = null; refresh(); }
 }
@@ -258,7 +270,7 @@ $('#chg_dl').onclick = () => openDirs('dir_dl', cfg ? cfg.dir_dl : '');
 $('#chg_tr').onclick = () => openDirs('dir_tr', cfg ? cfg.dir_tr : '');
 $('#diruse').onclick = () => { if (dirs.path) dirChosen(dirs.path); };
 $('#dirdef').onclick = () => dirChosen('');
-$('#dircancel').onclick = () => { $('#dirbox').style.display = 'none'; };
+$('#dircancel').onclick = () => { $('#dirbox').style.display = 'none'; if (dirs.mode === 'ask') { dirs.then = null; toast('Not sent'); } };
 $('#dirmkbtn').onclick = () => { if (!dirs.path) return; $('#dirnew').style.display = 'flex'; $('#dirname').value = ''; $('#dirname').focus(); };
 $('#dirmk').onclick = async () => {
   const name = $('#dirname').value.trim();
@@ -317,7 +329,7 @@ function drawUps() {
     ${u.state === 'sending' ? `<button class="small" onclick="stopUp(${u.id})">&#10005;</button>` : ''}</div>`).join('');
 }
 function stopUp(id) { const u = ups.find(x => x.id === id); if (u && u.xhr) u.xhr.abort(); }
-function sendFile(f) {
+function sendFile(f, dir) {
   return new Promise(done => {
     const u = {id: ++upSeq, name: f.name, sent: 0, total: f.size, state: 'sending', msg: /\.torrent$/i.test(f.name) ? 'Sending the torrent...' : 'Sending...', t0: Date.now(), drawn: 0};
     ups.push(u);
@@ -328,7 +340,7 @@ function sendFile(f) {
     const x = new XMLHttpRequest(); u.xhr = x;
     x.open('POST', '/api/upload');
     x.setRequestHeader('X-Filename', encodeURIComponent(f.name));          // a header cannot carry every character: the PS5 decodes it
-    if (dest) x.setRequestHeader('X-Dir', encodeURIComponent(dest));
+    if (dir) x.setRequestHeader('X-Dir', encodeURIComponent(dir));
     x.upload.onprogress = e => { u.sent = e.loaded; const now = Date.now(), dt = (now - u.t0) / 1000;
       u.msg = size(e.loaded) + ' / ' + size(f.size) + (dt > 0.5 && e.loaded ? ' \u00b7 ' + size(e.loaded / dt) + '/s' : '');
       if (now - u.drawn > 250) { u.drawn = now; drawUps(); } };              // not at every event: the Stop button must stay tappable
@@ -343,12 +355,13 @@ function sendFile(f) {
     x.send(f);
   });
 }
-async function upload(list) {
+function upload(list) {
   // every file, .torrent files too, goes the same way: a row with progress, then what the PS5 made of it
-  // (a .torrent is started as a torrent there, and its row says so or says why not)
-  for (const f of Array.from(list || [])) await sendFile(f);
+  // (a .torrent is started as a torrent there, and its row says so or says why not); one folder for the whole batch
+  const files = Array.from(list || []);
   $('#file').value = '';                                                      // the same file can be chosen again
-  refresh();
+  if (!files.length) return;
+  askThen(async dir => { for (const f of files) await sendFile(f, dir); refresh(); }, files.length === 1 ? files[0].name : files.length + ' files');
 }
 $('#file').onchange = e => upload(e.target.files);
 const drop = $('#drop');

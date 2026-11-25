@@ -2,7 +2,8 @@
 # The scene for the screenshots: the REAL service (build.sh host) with invented downloads from shotsrv.py, a file sent
 # through the web panel's own upload, real settings and sources, one torrent played by stubs.c. Then the pictures:
 #   scene.sh <output folder>      01..12 = the app (PC preview: pages, folder picker, restart), 13 = the web panel on a
-#                                 phone-sized screen (panel.js), p1..p5 = the panel's folder chooser (panel-folders.js)
+#                                 phone-sized screen (panel.js), a1..a3 = asked where each download goes (panel-ask.js),
+#                                 p1..p5 = the panel's folder chooser (panel-folders.js)
 # Needs root: three example host names go into /etc/hosts for the run (reset.sh puts the file back) and the file
 # server listens on port 80. Needs the app's PC preview (tools/host-ptdl.sh) and, for 08, Playwright and Chrome.
 . "$(dirname "$0")/env.sh"
@@ -39,6 +40,7 @@ if command -v node >/dev/null; then
     node "$H/panel.js" "$PIN" "$OUT/13-web-panel.png" "$W/My Game.ffpkg" 1010
     rm -f "$W/My Game.ffpkg"
     (setsid python3 "$H/srv.py" 8099 2000000 >/dev/null 2>&1 &); sleep 0.5
+    node "$H/panel-ask.js" "$PIN" "$OUT"
     node "$H/panel-folders.js" "$PIN" "$OUT"
 fi
 bash "$H/reset.sh" stop

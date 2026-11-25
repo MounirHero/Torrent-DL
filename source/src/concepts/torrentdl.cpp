@@ -96,17 +96,6 @@ std::vector<std::string> split(const std::string &s, char sep)
     for (;;) { const std::size_t b = s.find(sep, a); v.push_back(s.substr(a, b == std::string::npos ? std::string::npos : b - a)); if (b == std::string::npos) break; a = b + 1; }
     return v;
 }
-bool unfinished_torrents(const std::string &tlist)
-{   // TLIST: slot status progress ...   status 1-3 = on its way (paused or not), 4 = finished, 5 = error
-    for (const auto &ln : split(tlist, '\n'))
-    {
-        const auto f = split(ln, '\t');
-        if (ln == "." || f.size() < 3) continue;
-        const int st = std::atoi(f[1].c_str());
-        if (st >= 1 && st <= 3 && std::atoi(f[2].c_str()) < 100) return true;
-    }
-    return false;
-}
 std::string human(long long b)
 {
     char t[32];
@@ -206,9 +195,18 @@ struct Item
     std::vector<Peer> peer_list;
     std::vector<TFile> files;
 };
+// seconds left at the present speed: the torrent engine's own estimate rests on a speed meter that reads 0 on the
+// console, so it is computed here from what is left and the measured speed whenever that one is unknown
+int time_left(const Item &it)
+{
+    if (it.state != "active" || it.kbps <= 0.0f || it.total <= 0 || it.have >= it.total) return -1;
+    const double s = static_cast<double>(it.total - it.have) / 1024.0 / static_cast<double>(it.kbps);
+    return s < 3.0e7 ? static_cast<int>(s) : -1;
+}
 std::string state_word(const Item &it)
 {
-    return it.state == "done" ? "Finished" : it.state == "seeding" ? "Seeding" : it.state == "paused" ? "Paused" : it.state == "queued" ? "Waiting"
+    return it.state == "done" ? "Finished" : it.state == "seeding" ? "Seeding" : it.state == "paused" ? "Paused"
+         : it.state == "queued" ? (it.err.find("network") != std::string::npos ? "No network" : "Waiting")
          : it.state == "error" ? "Error" : "Downloading";
 }
 struct Hit
@@ -363,7 +361,7 @@ class TorrentDl final : public app::Concept
 //    started again in the new one, which loads its queue paused;
 //  - the new service goes to the ELF loader BEFORE the old one is asked to leave, and waits for the old one's port
 //    (tools/ptdld/ptdld_main.c): with no loader to take it, the old service is left alone and its downloads go on;
-//  - torrents do not survive a restart of the service, so loop() comes here only when the old one has none unfinished.
+//  - torrents: the new service starts again the ones the old one had (pp_bt_dl_restore, from their saved progress).
 TorrentDl::Update TorrentDl::update_service(const char *what)
 {
     { std::lock_guard<std::mutex> lk(mx_); status_ = what; }
@@ -448,16 +446,14 @@ void TorrentDl::loop()
             std::string tl;
             if (pong.find(g_ptdld_build) != std::string::npos) build_settled = true; // this app's own service
             else if (ctl("TLIST", &tl)) // the service of another build (no answer: look again on the next pass)
-            {
-                if (unfinished_torrents(tl)) svc = "Service update waits for the torrents to finish";
-                else
-                {   // nothing it would take away with it: this app's own takes its place (once: whatever answers after, stays)
-                    build_settled = true;
-                    const Update r = update_service();
-                    old_kept = r == Update::no_loader;
-                    up = r != Update::failed;
-                    tried_start = up; // the old one left and the new one did not come: the start below has its one go
-                }
+            {   // this app's own takes its place (once: whatever answers after, stays). Unfinished torrents no longer
+                // hold it back: the new service starts them again from libtransmission's saved progress
+                // (pp_bt_dl_restore), so nothing is taken away.
+                build_settled = true;
+                const Update r = update_service();
+                old_kept = r == Update::no_loader;
+                up = r != Update::failed;
+                tried_start = up; // the old one left and the new one did not come: the start below has its one go
             }
         }
         if (old_kept && up) svc = "Old download service in use: no ELF loader on port 9021";
@@ -827,11 +823,8 @@ void TorrentDl::update(const InputFrame &in, float dt, app::Feedback &fb)
                 opt_open_ = false; notify("Deleted with the file");
             }
             else if (opt_sel_ == 7)
-            {   // restart the service; torrents that are not finished do not survive it, so with any of them it takes two presses
-                bool torrents = false;
-                { std::lock_guard<std::mutex> lk(mx_); for (const auto &it : items_) torrents |= it.bt && it.state != "done" && it.state != "error"; }
-                if (torrents && restart_armed_ <= 0.0f) { restart_armed_ = 5.0f; notify("Unfinished torrents will have to be added again: press again to restart"); }
-                else { restart_armed_ = 0.0f; restart_req_ = true; opt_open_ = false; notify("Restarting the download service..."); }
+            {   // restart the service: what was coming down, links and torrents, goes on in the new one by itself
+                restart_armed_ = 0.0f; restart_req_ = true; opt_open_ = false; notify("Restarting the download service: downloads go on after");
             }
         }
         return;
@@ -1115,10 +1108,21 @@ void TorrentDl::draw_queue(gfx::DrawList &l) const
             ui::text(l, f.semibold, w, rx - cw / 2, y + 39, 14, it.state == "paused" || it.state == "queued" ? kSub : col, gfx::Align::center);
             rx -= cw;
         }
-        ui::text(l, f.semibold, fit(f.semibold, it.label, 20, rx - 179 - 16), 179, y + 41, 20, kWhite);
-        l.rounded_rect({179, y + 60, 576, 7}, 3.5f, kWhite.with_alpha(0.10f));
+        ui::text(l, f.semibold, fit(f.semibold, it.label, 20, rx - 179 - 16), 179, y + 35, 20, kWhite);
+        {   // how much of how much, and how long it still takes
+            std::string m;
+            if (it.total > 0) m = (it.state == "done" || it.state == "seeding" ? human(it.total) : human(it.have) + " of " + human(it.total));
+            else if (it.have > 0) m = human(it.have);
+            else if (it.bt) m = std::to_string(it.peers) + " peers";
+            const int left = time_left(it);
+            if (left >= 0) m += (m.empty() ? "" : "  \xC2\xB7  ") + duration(left) + " left";
+            if ((it.state == "error" || it.state == "queued") && !it.err.empty()) m = it.err;   // why it waits, or why it failed
+            else if (it.state == "active" && !it.err.empty()) m = "Reconnecting (" + it.err + ")";
+            ui::text(l, f.regular, fit(f.regular, m, 15, 576), 179, y + 60, 15, it.state == "error" ? kRed : kSub);
+        }
+        l.rounded_rect({179, y + 72, 576, 6}, 3.0f, kWhite.with_alpha(0.10f));
         const float fr = it.state == "done" || it.state == "seeding" ? 1.0f : std::clamp(static_cast<float>(it.progress) / 100.0f, 0.0f, 1.0f);
-        if (fr > 0) l.gradient_rect_h({179, y + 60, std::max(7.0f, 576 * fr), 7}, 3.5f, it.state == "error" ? kRed : it.state == "paused" || it.state == "queued" ? kDim : kAcc,
+        if (fr > 0) l.gradient_rect_h({179, y + 72, std::max(6.0f, 576 * fr), 6}, 3.0f, it.state == "error" ? kRed : it.state == "paused" || it.state == "queued" ? kDim : kAcc,
                                       it.state == "error" ? kRed : it.state == "paused" || it.state == "queued" ? kDim : it.state == "done" || it.state == "seeding" ? kLime : kAccL);
     }
     if (first > 0) ui::text(l, f.regular, "\xE2\x96\xB2", 780, 206, 16, kDim, gfx::Align::right);
@@ -1153,34 +1157,25 @@ void TorrentDl::draw_panel(gfx::DrawList &l, const Item &it) const
     std::vector<Stat> st;
     const auto sp = [](float k) { Stat s; const std::string v = speed(k); const auto c = v.find(' '); s.value = v.substr(0, c); s.unit = c == std::string::npos ? "" : v.substr(c + 1); return s; };
     const auto sz = [](long long b) { Stat s; const std::string v = human(b); const auto c = v.find(' '); s.value = v.substr(0, c); s.unit = c == std::string::npos ? "" : v.substr(c + 1); return s; };
-    int eta = it.eta;
-    if (!it.bt && it.state == "active" && it.kbps > 0 && it.total > it.have) eta = static_cast<int>(static_cast<double>(it.total - it.have) / 1024.0 / static_cast<double>(it.kbps));
+    int eta = it.eta >= 0 ? it.eta : time_left(it);
+    if (eta < 0) eta = time_left(it);
+    const auto split2 = [](const std::string &v) { Stat s; const auto c = v.find(' '); s.value = v.substr(0, c); s.unit = c == std::string::npos ? "" : v.substr(c + 1); return s; };
     if (!done) { Stat s = sp(it.state == "active" ? it.kbps : 0.0f); s.label = "DOWN"; st.push_back(s); }
     if (it.bt && it.info) { Stat s = sp(it.up_kbps); s.label = "UP"; st.push_back(s); }
-    if (!done) { Stat s; s.label = "LEFT"; const std::string d = it.state == "active" ? duration(eta) : "-"; const auto c = d.find(' '); s.value = d.substr(0, c); s.unit = c == std::string::npos ? "" : d.substr(c + 1); st.push_back(s); }
+    if (!done) { Stat s = split2(it.state == "active" && eta >= 0 ? duration(eta) : "-"); s.label = "TIME LEFT"; st.push_back(s); }
+    if (!done && (it.have > 0 || it.total > 0)) { Stat s = sz(it.have); s.label = "DOWNLOADED"; st.push_back(s); }
+    if (it.total > 0) { Stat s = sz(it.total); s.label = "SIZE"; st.push_back(s); }
+    else if (done && it.have > 0) { Stat s = sz(it.have); s.label = "SIZE"; st.push_back(s); }
     if (it.bt) { Stat s; s.label = "PEERS"; s.value = std::to_string(it.peers); if (it.info) s.unit = std::to_string(it.peers_send) + " sending"; st.push_back(s); }
-    if (it.bt && it.info) { Stat s; s.label = "RATIO"; char t[16]; std::snprintf(t, sizeof t, "%.2f", it.ratio < 0 ? 0.0 : it.ratio / 100.0); s.value = t; st.push_back(s); }
-    if (done) { Stat s = sz(it.total > 0 ? it.total : it.have); s.label = "SIZE"; st.push_back(s); }
-    else if (it.total > 0) { Stat s = sz(it.have); s.label = "DONE"; s.unit += " of " + human(it.total); st.push_back(s); }
-    else if (it.have > 0) { Stat s = sz(it.have); s.label = "DONE"; st.push_back(s); }
-    // each column as wide as what it holds, the room left shared out between them (left-aligned when there are few)
-    std::vector<float> colw(st.size());
-    float used = 0.0f;
-    for (std::size_t i = 0; i < st.size(); ++i)
-    {
-        const float vw = f.semibold.measure(st[i].value, 30), uw = st[i].unit.empty() ? 0.0f : f.regular.measure(st[i].unit, 17) + 7;
-        colw[i] = std::max(f.semibold.measure(st[i].label, 13), vw + uw); used += colw[i];
-    }
-    const float room = W - 84 - 52;
-    const float gap = st.size() > 1 ? std::min(140.0f, (room - used) / static_cast<float>(st.size() - 1)) : 0.0f;
+    // equal columns, each unit cut to what is left of its column
+    const float colw = (W - 84 - 52) / static_cast<float>(std::max<std::size_t>(st.size(), 1));
     float cx = X + 68;
-    for (std::size_t i = 0; i < st.size(); ++i)
+    for (const auto &s : st)
     {
-        const Stat &s = st[i];
         ui::text(l, f.semibold, s.label, cx, sy + 36, 13, kDim);
         const float vw = ui::text(l, f.semibold, s.value, cx, sy + 76, 30, kWhite);
-        if (!s.unit.empty()) ui::text(l, f.regular, gap >= 12 ? s.unit : fit(f.regular, s.unit, 17, colw[i] - vw - 7 + gap - 12), cx + vw + 7, sy + 76, 17, kSub);
-        cx += colw[i] + std::max(gap, 12.0f);
+        if (!s.unit.empty()) ui::text(l, f.regular, fit(f.regular, s.unit, 17, colw - vw - 18), cx + vw + 7, sy + 76, 17, kSub);
+        cx += colw;
     }
     float y = sy + 140;
     if (it.bt && it.info && it.meta && !it.map.empty())
@@ -1189,6 +1184,7 @@ void TorrentDl::draw_panel(gfx::DrawList &l, const Item &it) const
         const int per = std::max(1, (it.pieces + n - 1) / std::max(1, n));
         std::string lab = std::to_string(it.pieces) + " PIECES OF " + (it.piece_kb >= 1024 ? std::to_string(it.piece_kb / 1024) + " MB" : std::to_string(it.piece_kb) + " KB");
         if (per > 1) lab += "  \xC2\xB7  ONE SQUARE = " + std::to_string(per);
+        if (it.ratio >= 0) { char t[24]; std::snprintf(t, sizeof t, "  \xC2\xB7  RATIO %.2f", it.ratio / 100.0); lab += t; }
         ui::text(l, f.semibold, lab, X + 42, y, 15, kDim);
         float lx = X + W - 42;
         const std::pair<const char *, Color> legend[] = {{"missing", kWhite.with_alpha(0.15f)}, {"arriving", Color::rgb(0xfcd34d)}, {"have", kAcc}};
@@ -1216,7 +1212,7 @@ void TorrentDl::draw_panel(gfx::DrawList &l, const Item &it) const
         std::vector<std::pair<std::string, std::string>> rows;
         rows.push_back({"Saved to", it.dest.empty() ? std::string(it.bt ? "known once the torrent has its files" : "-") : it.dest});
         if (!it.bt) rows.push_back({"From", sent ? std::string("a file sent from the web panel") : it.src.empty() ? std::string("-") : site_of(it.src)});
-        if (!it.err.empty()) rows.push_back({"Error", it.err});
+        if (!it.err.empty()) rows.push_back({it.state == "error" ? "Error" : "Status", it.err});
         for (const auto &r : rows)
         {
             ui::text(l, f.regular, r.first, X + 42, y, 17, kDim);

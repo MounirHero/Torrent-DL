@@ -67,7 +67,34 @@ typedef struct {
     char  source[16];      /* badge sorgente (STORE/CATALOG/TORRENT/...) */
     int   resolve_page;    /* 1 = risolvere pagina hosting -> link diretto */
     volatile int sched_paused; /* v8.13: paused by the download hours, resumes on its own */
+    /* Torrent & DL: a download the network let down waits and tries again by itself instead of ending in an error */
+    long long retry_at_ms;     /* not before this (monotonic ms); 0 = whenever there is room */
+    long long fail_since_ms;   /* first failure of this run of them; 0 = going fine */
+    int   net_wait;            /* 1 = the console has no network: it goes as soon as the network is back */
 } pp_dl_slot;
+
+static long long dl_now_ms(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+/* Is there a network at all? A UDP "connect" sends nothing: it only asks the system for a route. Without a network
+ * (cable out, Wi-Fi gone, hotspot switched off) there is none, and waiting is better than failing. */
+static int dl_net_up(void)
+{
+    struct sockaddr_in a;
+    int fd = socket(AF_INET, SOCK_DGRAM, 0), ok = 0;
+    if (fd < 0) return 1;   /* cannot tell: assume yes */
+    memset(&a, 0, sizeof a);
+    a.sin_family = AF_INET; a.sin_port = htons(53); a.sin_addr.s_addr = htonl(0x08080808u);
+    if (connect(fd, (struct sockaddr *)&a, sizeof a) == 0) {
+        struct sockaddr_in me; socklen_t ml = sizeof me;
+        ok = getsockname(fd, (struct sockaddr *)&me, &ml) == 0 && me.sin_addr.s_addr != 0;
+    }
+    close(fd);
+    return ok;
+}
 
 static pp_dl_slot   g_slots[PP_DL_MAX_ITEMS];
 static int          g_next_id = 1;
@@ -144,34 +171,55 @@ void pp_dl_set_default_dir(const char *d) {
 }
 
 /* ---------------------------------------------------------------- persist */
+/* Torrent & DL: the service keeps its queue in a file of its own (pp_dl_set_queue_file). Its engine is compiled with
+ * the app's flags, so it used PP_DL_QUEUE_FILE - PS Play's own queue file - and the two shared one list. */
+static char g_queue_file[256] = PP_DL_QUEUE_FILE;
+static char g_queue_import[256];   /* read once, its own downloads only, while g_queue_file does not exist yet */
+void pp_dl_set_queue_file(const char *path, const char *import_from) {
+    if (path && *path) snprintf(g_queue_file, sizeof g_queue_file, "%s", path);
+    snprintf(g_queue_import, sizeof g_queue_import, "%s", import_from ? import_from : "");
+}
 static void queue_save(void) {
-    FILE *f = fopen(PP_DL_QUEUE_FILE, "w");
+    /* written beside, then renamed over: switched off half-way, the console keeps the old list, not half of one */
+    char tmp[300];
+    snprintf(tmp, sizeof tmp, "%s.tmp", g_queue_file);
+    FILE *f = fopen(tmp, "w");
     if (!f) return;
     for (int i = 0; i < PP_DL_MAX_ITEMS; i++) {
         pp_dl_slot *s = &g_slots[i];
         if (!s->used) continue;
         if (s->state == PP_DL_DONE || s->state == PP_DL_CANCELED) continue;
-        /* error: non riparte automaticamente ma resta visibile -> salva come paused */
+        /* Torrent & DL: the state as it is, so that after a restart (the service, the app, the console) what was
+         * going goes on by itself, what the user paused stays paused and an error stays an error. ACTIVE and the
+         * ones waiting for the network or for the download hours are saved as QUEUED. Field 8 = 2 marks this
+         * format; field 9 is the error. Before, everything came back paused ("paused at restart: X to resume"). */
         int st = s->state;
-        if (st == PP_DL_ACTIVE || st == PP_DL_ERROR) st = PP_DL_PAUSED;
-        fprintf(f, "%d|%s|%s|%s|%ld|%s|%d\n", st, s->url, s->dest, s->label,
-                s->total, s->source, s->resolve_page);
+        if (st == PP_DL_ACTIVE || (st == PP_DL_PAUSED && s->sched_paused)) st = PP_DL_QUEUED;
+        char e[96]; snprintf(e, sizeof e, "%s", st == PP_DL_ERROR ? s->err : "");
+        for (char *c = e; *c; c++) if (*c == '|' || *c == '\n' || *c == '\r') *c = ' ';
+        fprintf(f, "%d|%s|%s|%s|%ld|%s|%d|2|%s\n", st, s->url, s->dest, s->label,
+                s->total, s->source, s->resolve_page, e);
     }
+    fflush(f); fsync(fileno(f));
     fclose(f);
+    rename(tmp, g_queue_file);
 }
 
 static void queue_load(void) {
-    FILE *f = fopen(PP_DL_QUEUE_FILE, "r");
+    FILE *f = fopen(g_queue_file, "r");
+    int importing = 0;
+    if (!f && g_queue_import[0] && (f = fopen(g_queue_import, "r")) != NULL) importing = 1;
     if (!f) return;
     char line[2400];
     while (fgets(line, sizeof(line), f)) {
-        int st; char url[1024], dest[512], label[128], source[16]; long total; int resolve;
-        url[0] = dest[0] = label[0] = source[0] = 0;
-        total = -1; resolve = 0;
-        int nf = sscanf(line, "%d|%1023[^|]|%511[^|]|%127[^|]|%ld|%15[^|]|%d",
-                        &st, url, dest, label, &total, source, &resolve);
+        int st; char url[1024], dest[512], label[128], source[16], err[96]; long total; int resolve, fmt;
+        url[0] = dest[0] = label[0] = source[0] = err[0] = 0;
+        total = -1; resolve = 0; fmt = 0;
+        int nf = sscanf(line, "%d|%1023[^|]|%511[^|]|%127[^|]|%ld|%15[^|]|%d|%d|%95[^\n]",
+                        &st, url, dest, label, &total, source, &resolve, &fmt, err);
         if (nf < 4) continue;
         if (!url[0] || !dest[0]) continue;
+        if (importing && strcmp(source, "PHONE") && strcmp(source, "PSPLAY")) continue;   /* PS Play's, not ours */
         char *nl;
         if ((nl = strchr(label, '\n'))) *nl = 0;
         if ((nl = strchr(source, '\n'))) *nl = 0;
@@ -180,11 +228,13 @@ static void queue_load(void) {
             pp_dl_slot *s = &g_slots[i];
             memset(s, 0, sizeof(*s));
             s->used = 1; s->id = g_next_id++;
-            /* v7.21: i link ancora da risolvere ripartono in pausa (niente ripresa automatica
-             * di una pagina che puo' bloccare l'app a ogni avvio); gli altri come prima */
-            s->state = resolve ? PP_DL_PAUSED : PP_DL_QUEUED;
-            if (resolve)
-                snprintf(s->err, sizeof(s->err), "%s", "paused at restart: X to resume");
+            /* Torrent & DL: back as it was (see queue_save). A file of the older format had every unfinished
+             * download saved as paused, the ones the user paused among them: those all go on. */
+            if (fmt == 2) {
+                s->state = st == PP_DL_PAUSED ? PP_DL_PAUSED : st == PP_DL_ERROR ? PP_DL_ERROR : PP_DL_QUEUED;
+                if (s->state == PP_DL_ERROR) snprintf(s->err, sizeof(s->err), "%s", err[0] ? err : "failed");
+            } else
+                s->state = PP_DL_QUEUED;
             snprintf(s->url, sizeof(s->url), "%s", url);
             snprintf(s->dest, sizeof(s->dest), "%s", dest);
             snprintf(s->label, sizeof(s->label), "%s", label[0] ? label : "download");
@@ -1638,11 +1688,23 @@ static void *worker_main(void *arg) {
         { int act = 0;
           for (int i = 0; i < PP_DL_MAX_ITEMS; i++)
               if (g_slots[i].used && g_slots[i].state == PP_DL_ACTIVE) act++;
+          const long long now = dl_now_ms();
+          static long long net_checked; static int net_was = 1;
+          if (now - net_checked >= 2000) {   /* the network back: the ones waiting for it go now */
+              net_checked = now;
+              const int up = dl_net_up();
+              if (up && !net_was)
+                  for (int i = 0; i < PP_DL_MAX_ITEMS; i++)
+                      if (g_slots[i].used && g_slots[i].net_wait) { g_slots[i].retry_at_ms = 0; g_slots[i].net_wait = 0; }
+              net_was = up;
+          }
           if (act < g_dl_max_active)
               for (int i = 0; i < PP_DL_MAX_ITEMS; i++) {
-                  if (g_slots[i].used && g_slots[i].state == PP_DL_QUEUED) {
+                  if (g_slots[i].used && g_slots[i].state == PP_DL_QUEUED && g_slots[i].retry_at_ms <= now) {
                       job = &g_slots[i];
                       job->state = PP_DL_ACTIVE;
+                      job->err[0] = 0;        /* "Waiting for the network" is over */
+                      job->net_wait = 0;
                       break;
                   }
               }
@@ -1652,6 +1714,7 @@ static void *worker_main(void *arg) {
         if (!job) { usleep(200 * 1000); continue; }
 
         queue_save();
+        const long have0 = job->have;
         int rc = download_slot(job);
 
         /* v101.102: retry con backoff esponenziale (2s/4s/8s) sui fallimenti
@@ -1661,9 +1724,10 @@ static void *worker_main(void *arg) {
         /* v1.005: filehosts like vikingfile drop the connection mid-transfer ("connection closed/failed"); the retry
          * resumes from the partial via Range, so more attempts just continue the same file. Raised 3 -> 6 with the
          * backoff capped at 30s (2,4,8,16,30,30) so a flaky host recovers instead of failing the whole download. */
-        while (rc == -1 && attempt < 6 && dl_err_is_transient(job->err)
+        while (rc == -1 && attempt < 6 && dl_err_is_transient(job->err) && dl_net_up()
                && !job->pause_req && !job->cancel_req && g_thread_run) {
             attempt++;
+            job->kbps = 0;   /* nothing is coming while it reconnects */
             int wait_s = 1 << attempt; if (wait_s > 30) wait_s = 30;
             PLOGW(PP_LOG_DOWNLOADS, "retry %d/6 tra %ds label=%s err=%s",
                   attempt, wait_s, job->label, job->err);
@@ -1680,7 +1744,29 @@ static void *worker_main(void *arg) {
                   attempt, rc == 0 ? "OK" : "FALLITO", job->label);
 
         pthread_mutex_lock(&g_lock);
+        if (rc == -1 && dl_err_is_transient(job->err) && !job->pause_req && !job->cancel_req && g_thread_run) {
+            /* Torrent & DL: the network went (or the server does not answer): it is not over. Without a network
+             * the download waits for it and goes on as soon as it is back (checked every 2 s); with a network but
+             * a server that does not answer it tries again every minute, for up to an hour, then it is an error.
+             * It goes on from where it was (Range). */
+            const long long now = dl_now_ms();
+            const int up = dl_net_up();
+            if (!job->fail_since_ms || job->have > have0) job->fail_since_ms = now;   /* it moved on: the hour starts again */
+            if (!up || now - job->fail_since_ms < 3600LL * 1000) {
+                char why[96]; snprintf(why, sizeof why, "%s", job->err);
+                job->state = PP_DL_QUEUED;
+                job->net_wait = !up;
+                job->retry_at_ms = now + (up ? 60000 : 30000);
+                job->kbps = 0;
+                snprintf(job->err, sizeof(job->err), "%s", up ? "The server is not answering: trying again in a minute" : "Waiting for the network");
+                pp_dl_elog("WAIT label=%s net=%d why=%s", job->label, up, why);
+                pthread_mutex_unlock(&g_lock);
+                queue_save();
+                continue;
+            }
+        }
         if (rc == 0) {
+            job->fail_since_ms = 0; job->retry_at_ms = 0; job->net_wait = 0; job->err[0] = 0;
             job->state = PP_DL_DONE;
             job->have = job->total > 0 ? job->total : job->have;
             ev_push("DONE", job->label, NULL);
@@ -1955,7 +2041,7 @@ void pp_dl_pause(int id) {
     pp_dl_slot *s = find_slot(id);
     if (s) {
         if (s->state == PP_DL_ACTIVE) s->pause_req = 1;
-        else if (s->state == PP_DL_QUEUED) s->state = PP_DL_PAUSED;
+        else if (s->state == PP_DL_QUEUED) { s->state = PP_DL_PAUSED; s->err[0] = 0; s->net_wait = 0; s->retry_at_ms = 0; }
     }
     pthread_mutex_unlock(&g_lock);
     queue_save();
@@ -1965,9 +2051,11 @@ void pp_dl_resume(int id) {
     if (remote_route("RESUME", id)) return; /* v7.78 */
     pthread_mutex_lock(&g_lock);
     pp_dl_slot *s = find_slot(id);
-    if (s && (s->state == PP_DL_PAUSED || s->state == PP_DL_ERROR)) {
+    if (s && (s->state == PP_DL_PAUSED || s->state == PP_DL_ERROR || s->state == PP_DL_QUEUED)) {
+        /* a waiting one (network, server) resumed by hand: now, not at its next try */
         s->state = PP_DL_QUEUED;
         s->err[0] = 0;
+        s->retry_at_ms = 0; s->net_wait = 0; s->fail_since_ms = 0;
     }
     pthread_mutex_unlock(&g_lock);
     queue_save();

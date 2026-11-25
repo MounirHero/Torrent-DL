@@ -94,7 +94,7 @@ int pp_bt_dl_slot_detail(int slot, pp_bt_dl_detail *d)
     if (!d || pp_bt_dl_slot_status(slot, &st) != 0) return -1;
     memset(d, 0, sizeof *d);
     d->size = 5046586573LL; d->have = d->size / 100 * st.progress; d->up_kbps = st.paused ? 0 : 820;
-    d->ratio_x100 = 14; d->eta_s = st.paused ? -1 : 720; d->peers_conn = st.peers_connected; d->peers_send = 17;
+    d->ratio_x100 = 14; d->eta_s = -1; /* as on the console: the engine has no estimate */ d->peers_conn = st.peers_connected; d->peers_send = 17;
     d->has_meta = 1; d->pieces = 600; d->piece_kb = 8192; d->files_total = 4;
     unsigned r = 7;
     for (int i = 0; i < PP_BT_MAP_CELLS; ++i)
@@ -125,6 +125,7 @@ int pp_bt_dl_slot_detail(int slot, pp_bt_dl_detail *d)
     }
     return 0;
 }
+int pp_bt_dl_restore(void) { return 0; }
 void pp_bt_dl_slot_pause(int slot, int on) { (void)slot; (void)on; }
 void pp_bt_dl_slot_stop(int slot) { if (slot == 0) remove(BT_FILE); }
 const char *pp_bt_dl_slot_stream_path(int slot) { (void)slot; return ""; }

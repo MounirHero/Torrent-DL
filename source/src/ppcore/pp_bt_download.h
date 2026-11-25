@@ -71,6 +71,9 @@ typedef struct {
     struct { char name[200]; long long size; int pct; int wanted; } file[PP_BT_DET_FILES];
 } pp_bt_dl_detail;
 int  pp_bt_dl_slot_detail(int slot, pp_bt_dl_detail *d); /* 0 = filled, -1 = no torrent in the slot */
+/* Torrent & DL: start again the torrents the service had when it stopped (its list, or the first time the torrents
+ * libtransmission saved progress for in the last two days). Call once when the service starts. Returns how many. */
+int  pp_bt_dl_restore(void);
 
 #ifdef __cplusplus
 }

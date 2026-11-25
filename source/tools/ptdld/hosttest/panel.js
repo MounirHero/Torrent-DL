@@ -18,6 +18,7 @@ const { chromium } = require(process.env.PLAYWRIGHT || 'playwright');   // PLAYW
     await cdp.send('Network.enable');
     await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: 6 * 1024 * 1024 });
     await page.setInputFiles('#file', file);
+    if (await page.isVisible('#dirbox')) await page.click('#dirdef');   // asked where it goes: the default folders
     await page.waitForTimeout(2400);
   }
   await page.screenshot({ path: out });

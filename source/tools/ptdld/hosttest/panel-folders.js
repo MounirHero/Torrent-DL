@@ -14,7 +14,10 @@ const { chromium } = require(process.env.PLAYWRIGHT || 'playwright');
   const shot = async n => { await page.waitForTimeout(500); await page.screenshot({ path: `${out}/${n}.png` }); };
   const toast = async () => (await page.textContent('#toast')).trim();
   await page.goto('http://127.0.0.1:7777/?pin=' + pin);
-  await page.waitForTimeout(2200);
+  await page.waitForTimeout(1200);
+  // this walk is about "Save to", which shows with "Ask where to save each download" off (panel-ask.js does it on)
+  const setAsk = v => page.evaluate(v => fetch('/api/settings', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: 'ask_dir=' + v}), v);
+  await setAsk(0); await page.reload(); await page.waitForTimeout(2200);
   await shot('p1-panel');
   await page.click('#destbtn'); await page.waitForTimeout(800); await shot('p2-places');                 // nothing chosen yet: the places
   await page.click('#dirlist .item >> text=Console storage'); await page.waitForTimeout(800); await shot('p3-data');

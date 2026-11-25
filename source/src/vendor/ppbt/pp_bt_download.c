@@ -37,6 +37,7 @@
 #include <pthread.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <dirent.h>
 
 /* ---- configurazione motore ------------------------------------------ */
 #define BT4_SLOTS        3                    /* contratto UI: 3 slot     */
@@ -1034,6 +1035,137 @@ static void bt4_refresh(void)
 }
 
 #include "../../ppcore/pp_prio.h"
+/* ---- Torrent & DL: the torrents come back by themselves ---------------------------------------------------------
+ * The service used to forget its torrents when it stopped (the console switched off, the service restarted or replaced
+ * by a new build of the app): the data and libtransmission's progress (resume/<hash>.resume) stayed on disk, but
+ * nothing started them again. Now the poller writes down the unfinished ones (info hash, paused, folder, the magnet
+ * if there is one) whenever that changes, and pp_bt_dl_restore() starts them again when the service starts: from
+ * libtransmission's own copy of the .torrent (torrents/<hash>.torrent), or from the magnet; libtransmission picks up
+ * the progress from its resume file. Finished ones are not written down: their files stay where they are. */
+#define BT4_LIST_FILE BT4_CFG_DIR "/ptdl-torrents.list"
+static volatile int g_persist_on;   /* 0 until the restore has run: an empty list must not replace the saved one */
+static char g_persist_sig[8192];
+static int g_persist_tick;
+
+static void bt4_persist_tick(void)   /* the poller, with the session lock */
+{
+    static char buf[8192];
+    size_t o = 0;
+    int i;
+    if (!__atomic_load_n(&g_persist_on, __ATOMIC_ACQUIRE)) return;
+    if (++g_persist_tick % 8) return;   /* every ~3 s */
+    buf[0] = 0;
+    bt4_try();
+    for (i = 0; i < BT4_SLOTS; i++) {
+        bt4_slot *s = &g_slots[i];
+        tr_info const *inf;
+        tr_stat const *st;
+        int n;
+        if (!s->tor) continue;
+        inf = tr_torrentInfo(s->tor);
+        st = tr_torrentStat(s->tor);
+        if (!inf || !st || !inf->hashString[0]) continue;
+        if (st->percentDone >= 1.0f && tr_torrentHasMetadata(s->tor)) continue;   /* finished */
+        n = snprintf(buf + o, sizeof buf - o, "%s|%d|%s|%s\n", inf->hashString, s->paused ? 1 : 0, s->dir,
+                     strncmp(s->magnet, "magnet:", 7) == 0 ? s->magnet : "");
+        if (n < 0 || (size_t)n >= sizeof buf - o) break;
+        o += (size_t)n;
+    }
+    pthread_mutex_unlock(&g_mtx);
+    if (!strcmp(buf, g_persist_sig)) return;
+    {
+        FILE *f = fopen(BT4_LIST_FILE ".tmp", "w");
+        if (!f) return;
+        fputs(buf, f);
+        fflush(f); fsync(fileno(f));
+        fclose(f);
+        if (rename(BT4_LIST_FILE ".tmp", BT4_LIST_FILE) != 0) return;
+    }
+    snprintf(g_persist_sig, sizeof g_persist_sig, "%s", buf);
+}
+
+static int bt4_restore_one(const char *hash, int paused, const char *dir, const char *magnet)
+{
+    char tp[600];
+    struct stat st;
+    int sl = -1;
+    if (!hash || !hash[0] || !dir || !dir[0]) return 0;
+    snprintf(tp, sizeof tp, BT4_CFG_DIR "/torrents/%s.torrent", hash);
+    if (stat(tp, &st) == 0 && st.st_size > 0) sl = pp_bt_dl_start_torrent_file(tp, dir);
+    if (sl < 0 && magnet && !strncmp(magnet, "magnet:", 7)) sl = pp_bt_dl_start_magnet(magnet, dir);
+    if (sl < 0) { bt4_log("RESTORE %s: could not start it again", hash); return 0; }
+    if (paused) pp_bt_dl_slot_pause(sl, 1);
+    bt4_log("RESTORE %s -> slot %d%s (%s)", hash, sl, paused ? ", paused" : "", dir);
+    return 1;
+}
+
+/* the folder a resume file says the torrent was in ("11:destination<n>:<path>"), "" if it says none */
+static void bt4_resume_dir(const char *path, char *out, size_t cap)
+{
+    static char b[65536];
+    size_t n;
+    char *p;
+    FILE *f = fopen(path, "rb");
+    out[0] = 0;
+    if (!f) return;
+    n = fread(b, 1, sizeof b - 1, f);
+    fclose(f);
+    b[n] = 0;
+    for (p = b; p + 14 < b + n; p++) {
+        if (memcmp(p, "11:destination", 14)) continue;
+        {
+            char *q = p + 14, *e;
+            long len = strtol(q, &e, 10);
+            if (e == q || *e != ':' || len <= 0 || (size_t)len >= cap || e + 1 + len > b + n) return;
+            memcpy(out, e + 1, (size_t)len);
+            out[len] = 0;
+        }
+        return;
+    }
+}
+
+int pp_bt_dl_restore(void)
+{
+    char line[2600];
+    int n = 0;
+    FILE *f = fopen(BT4_LIST_FILE, "r");
+    if (f) {
+        while (fgets(line, sizeof line, f) && n < BT4_SLOTS) {
+            char *hash = line, *pa, *dir, *mag, *nl;
+            if ((nl = strchr(line, '\n'))) *nl = 0;
+            if (!(pa = strchr(hash, '|'))) continue;
+            *pa++ = 0;
+            if (!(dir = strchr(pa, '|'))) continue;
+            *dir++ = 0;
+            if (!(mag = strchr(dir, '|'))) continue;
+            *mag++ = 0;
+            n += bt4_restore_one(hash, atoi(pa), dir, mag);
+        }
+        fclose(f);
+    } else {
+        /* the first start of a service that keeps a list: the one before kept none. The torrents it had last are
+         * the ones whose progress libtransmission saved in the last two days: those start again (unpaused). */
+        DIR *d = opendir(BT4_CFG_DIR "/resume");
+        struct dirent *e;
+        const time_t now = time(NULL);
+        while (d && (e = readdir(d)) != NULL && n < BT4_SLOTS) {
+            char rp[600], hash[64], dir[512];
+            struct stat st;
+            const size_t L = strlen(e->d_name);
+            if (L != 40 + 7 || strcmp(e->d_name + 40, ".resume")) continue;
+            snprintf(rp, sizeof rp, BT4_CFG_DIR "/resume/%s", e->d_name);
+            if (stat(rp, &st) != 0 || now - st.st_mtime > 2 * 86400) continue;
+            memcpy(hash, e->d_name, 40); hash[40] = 0;
+            bt4_resume_dir(rp, dir, sizeof dir);
+            n += bt4_restore_one(hash, 0, dir[0] ? dir : "/data/torrent", NULL);
+        }
+        if (d) closedir(d);
+    }
+    __atomic_store_n(&g_persist_on, 1, __ATOMIC_RELEASE);
+    bt4_log("RESTORE: %d torrent(s) started again", n);
+    return n;
+}
+
 static void *bt4_poller_main(void *arg)
 {
     (void)arg;
@@ -1065,6 +1197,7 @@ static void *bt4_poller_main(void *arg)
             }
         }
         bt4_refresh();
+        bt4_persist_tick();
         if (g_session) tr_sessionUnlock(g_session);
         if (__atomic_load_n(&g_dht_pending, __ATOMIC_ACQUIRE) &&
             __atomic_add_fetch(&g_dht_pending, 1, __ATOMIC_ACQ_REL) > 15) { /* ~6 s dopo: tutto bene */

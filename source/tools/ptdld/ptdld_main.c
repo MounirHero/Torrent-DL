@@ -300,6 +300,16 @@ static void *standby_watch(void *arg)
     return NULL;
 }
 
+/* the torrents this service had when it stopped start again (pp_bt_dl_restore); the downloads by link come back with
+ * the queue (pp_dl_engine_init). On a thread: libtransmission takes a few seconds to start. */
+static void *restore_torrents(void *arg)
+{
+    (void)arg;
+    const int n = pp_bt_dl_restore();
+    if (n > 0) ppdl_log("%d torrent(s) started again", n);
+    return NULL;
+}
+
 int main(void)
 {
     pp_mkdir_p(PPDL_DIR);
@@ -365,10 +375,14 @@ int main(void)
         ppdl_log("porta %d: listen fallita (errno %d), esco", PPDL_PORT, errno);
         return 0;
     }
+    /* its own queue file (it used PS Play's /data/ps_play/logs/queue.db, compiled in with the app's flags): what the one
+     * before left there that is ours (added from the panel or the app) is taken over once */
+    pp_dl_set_queue_file(PPDL_DIR "/queue.db", "/data/ps_play/logs/queue.db");
     pp_dl_engine_init(); /* ricarica la coda e riprende i download interrotti */
     extern void ptdl_web_start(void);
     ptdl_web_start(); /* ptdld: the web panel (7777), the PIN, the settings, the torrent guard */
     { pthread_t sw; if (pthread_create(&sw, NULL, standby_watch, NULL) == 0) pthread_detach(sw); } /* v8.13 */
+    { pthread_t rs; if (pthread_create(&rs, NULL, restore_torrents, NULL) == 0) pthread_detach(rs); } /* the torrents of the service before */
 #ifdef PPDL_TEST_CAP
     pp_dl_set_speed_cap(PPDL_TEST_CAP); /* solo per le prove sul PC: download lenti */
 #endif

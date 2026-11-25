@@ -33,8 +33,9 @@ All screenshots are in [`screenshots/`](screenshots).
 
 - **Direct links of any kind**: HTTP and HTTPS downloads of any file type. What a link is, is decided by what the server answers and not by the extension in its address; file-host pages the engine can resolve are followed to the file.
 - **Torrents and magnet links**, with up to 3 torrents active at once. `.torrent` files in the newer BitTorrent v2 hybrid format open too, and a link to a `.torrent` file (or an indexer's download link) starts the torrent instead of just saving the file.
-- **You choose where each download goes**: before a download starts, a folder picker opens on the PS5 (console storage, USB drives, extended storage, the folders used last, and new folders). In the web panel, "Save to" does the same for everything you send. It can be switched off, and the default folders changed, in Settings.
+- **You choose where each download goes**: before a download starts, a folder picker opens on the PS5 (console storage, USB drives, extended storage, the folders used last, and new folders). The web panel asks the same before anything you send is downloaded. It can be switched off (the panel then has a "Save to" choice), and the default folders changed, in Settings.
 - **Background downloads**: the work is done by `ptdld`, the app's own background service. Close the app and the downloads continue; open it again and you find them where they are.
+- **Downloads that go on by themselves**: after a restart of the service, of the app or of the console (open the app once, and it starts the service again), what was coming down goes on from where it was, links and torrents alike, and what you paused stays paused. When the network drops, downloads wait ("No network") and go on as soon as it is back; a server that stops answering is tried again every minute.
 - **Web panel for phone and PC**: scan the QR code on the PS5, then paste a link or a magnet, send `.torrent` files or **any other file of any size** (it is copied to `/data/download`), follow the queue live, pause, resume, remove and change the settings.
 - **Search** with five built-in sources (Torrents-CSV, The Pirate Bay, YTS, EZTV, NYAA) and, if you run them, your own **Prowlarr**, **Jackett** or other Torznab indexers. Every source can be switched on or off, from the PS5 and from the web panel.
 - **Updates itself**: a new build of the app replaces the service of the old one on its own, and the downloads that were running go on from where they were.
@@ -92,7 +93,7 @@ The left stick and the D-pad move the selection everywhere.
 
 The app has three tabs: **Downloading** (direct links and torrents together), **Completed** and **Settings**. The details of the selected download are always on the right of the list.
 
-The **OPTIONS** menu has two parts. For the selected download: pause or resume, retry, remove from the list (the file stays), delete with the file. For all downloads: simultaneous downloads, active torrents at once, total speed limit, restart the download service (what was coming down goes on in the new one; unfinished torrents have to be added again, so with any of them it asks for a second press).
+The **OPTIONS** menu has two parts. For the selected download: pause or resume, retry, remove from the list (the file stays), delete with the file. For all downloads: simultaneous downloads, active torrents at once, total speed limit, restart the download service (what was coming down, links and torrents, goes on in the new one).
 
 ## Web panel
 
@@ -101,10 +102,10 @@ Open `http://<PS5 address>:7777` on any device on the same network.
 - **Download**: paste a link or a magnet and press Download. An address without `https://` and a bare info-hash are understood too. A link to a `.torrent` file starts the torrent.
 - **Files**: tap the drop area or drag files onto it. `.torrent` files start as torrents; any other file, whatever its type and size, is copied to the PS5 and listed with the finished downloads.
 - **Upload rows**: every file sent gets a row with its progress; for a `.torrent` the row then says "Torrent started" and the folder, or why it did not start.
-- **Save to**: where what you send goes. *Default folders* (magnets and torrents to the torrents' folder, the rest to the links' folder), or any folder on the console's storage or a USB drive; you can make new folders there. Your browser remembers the choice.
+- **Where should it go?**: with "Ask where to save each download" on, the panel asks before each link, search result or file (once for a group of files): the default folders, the console's storage, a USB drive or extended storage, a recent folder, or a new one. With it off, **Save to** keeps one choice, which your browser remembers.
 - **Search**: type some words and press Search, then Send to PS5 on a result.
 - **On the PS5 now**: the live queue, with pause, resume and remove, and Clear finished.
-- **Settings**: simultaneous downloads, active torrents, speed limit, whether the PS5 asks for the folder, the two default folders, your Prowlarr and Jackett, and the search sources.
+- **Settings**: simultaneous downloads, active torrents, speed limit, whether to ask where each download goes, the two default folders, your Prowlarr and Jackett, and the search sources.
 
 ## Search sources
 
@@ -155,7 +156,6 @@ None of them clash with PS Play (2124 web panel, 2126 download service).
 
 - At most 3 torrents at once (the engine has 3 slots).
 - No scheduled downloads and no choice of single files inside a torrent yet.
-- A torrent that is not finished is not carried over a restart of the console or of the service: its data stays in `/data/torrent`, and it has to be added again.
 - Prowlarr, Jackett and your own sources can be set only from the web panel.
 - Links are HTTP and HTTPS only (no `ftp://`).
 - The screenshots above are off-screen renders of the app's own interface, not photos of a console.

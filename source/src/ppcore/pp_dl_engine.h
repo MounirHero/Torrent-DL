@@ -46,6 +46,9 @@ void pp_dl_set_speed_cap(int kbps);
 void pp_dl_set_max_active(int n);
 
 void pp_dl_engine_init(void);
+/* Torrent & DL: the queue file of this engine (before pp_dl_engine_init); import_from, if given, is read once - only
+ * the downloads added from the web panel or the app - while the file does not exist yet. */
+void pp_dl_set_queue_file(const char *path, const char *import_from);
 void pp_dl_engine_shutdown(void);
 
 /* Aggiunge un download. dest_dir deve esistere (viene creata se possibile).
