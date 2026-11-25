@@ -89,8 +89,22 @@ int pp_bt_dl_slot_status(int slot, pp_bt_dl_status *st)
 void pp_bt_dl_slot_pause(int slot, int on) { (void)slot; (void)on; }
 void pp_bt_dl_slot_stop(int slot) { if (slot == 0) remove(BT_FILE); }
 const char *pp_bt_dl_slot_stream_path(int slot) { (void)slot; return ""; }
-int pp_bt_dl_start_magnet(const char *magnet, const char *dir) { (void)magnet; (void)dir; return -1; }
-int pp_bt_dl_start_torrent_file(const char *path, const char *dir) { (void)path; (void)dir; return -1; }
+/* starting a torrent is recorded in /data/ptdl/test_started (what, where): the tests read it. A .torrent is taken
+ * when it has an info dictionary, as the real engine would (roughly); the rest is refused with a reason. */
+static char g_bt_err[160];
+static void bt_note(const char *what, const char *x, const char *dir)
+{ FILE *f = fopen("/data/ptdl/test_started", "a"); if (f) { fprintf(f, "%s\t%s\t%s\n", what, x, dir); fclose(f); } }
+int pp_bt_dl_start_magnet(const char *magnet, const char *dir) { g_bt_err[0] = 0; bt_note("magnet", magnet, dir); return 0; }
+int pp_bt_dl_start_torrent_file(const char *path, const char *dir)
+{
+    g_bt_err[0] = 0;
+    FILE *f = fopen(path, "rb"); char buf[65536]; size_t n = f ? fread(buf, 1, sizeof buf, f) : 0; if (f) fclose(f);
+    int ok = n > 10 && buf[0] == 'd';
+    int info = 0; for (size_t i = 0; ok && i + 7 <= n && !info; ++i) info = !memcmp(buf + i, "4:infod", 7);
+    if (!ok || !info) { snprintf(g_bt_err, sizeof g_bt_err, "the .torrent file could not be read"); bt_note("refused", path, dir); return -1; }
+    bt_note("torrent", path, dir); return 1;
+}
+void pp_bt_dl_last_error(char *out, size_t cap) { snprintf(out, cap, "%s", g_bt_err); }
 void pp_bt_dl_set_stream_pos(int slot, long long pos) { (void)slot; (void)pos; }
 void pp_bt_dl_seed_pause(int on) { (void)on; }
 int pp_bt_dl_range_ready(int slot, long long off, long long len) { (void)slot; (void)off; (void)len; return 0; }

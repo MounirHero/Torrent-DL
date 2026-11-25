@@ -319,7 +319,7 @@ function drawUps() {
 function stopUp(id) { const u = ups.find(x => x.id === id); if (u && u.xhr) u.xhr.abort(); }
 function sendFile(f) {
   return new Promise(done => {
-    const u = {id: ++upSeq, name: f.name, sent: 0, total: f.size, state: 'sending', msg: 'Sending...', t0: Date.now(), drawn: 0};
+    const u = {id: ++upSeq, name: f.name, sent: 0, total: f.size, state: 'sending', msg: /\.torrent$/i.test(f.name) ? 'Sending the torrent...' : 'Sending...', t0: Date.now(), drawn: 0};
     ups.push(u);
     const end = (ok, msg) => { u.state = ok ? 'done' : 'error'; u.msg = msg; drawUps();
       setTimeout(() => { const k = ups.indexOf(u); if (k >= 0) ups.splice(k, 1); drawUps(); }, ok ? 4000 : 9000); refresh(); done(ok); };
@@ -335,6 +335,7 @@ function sendFile(f) {
     x.onload = () => {
       if (x.status === 401) { $('#pinbox').style.display = 'flex'; end(false, 'The PIN is needed: type it, then send the file again'); return; }
       let j = {}; try { j = JSON.parse(x.responseText); } catch (e) {}
+      if (j.torrent) { end(!!j.ok, j.ok ? 'Torrent started \u2192 ' + (j.dir || '') : 'Torrent not started: ' + (j.err || 'the PS5 did not take it')); if (j.ok) toast(f.name + ': torrent started'); return; }
       end(!!j.ok, j.ok ? 'On the PS5: ' + (j.dir || '') + '/' + j.name : (j.err || 'The PS5 did not take the file')); };
     x.onerror = () => end(false, 'The connection was lost while sending');
     x.onabort = () => end(false, 'Stopped');
@@ -343,15 +344,9 @@ function sendFile(f) {
   });
 }
 async function upload(list) {
-  const files = Array.from(list || []);
-  for (const f of files) {
-    if (/\.torrent$/i.test(f.name) && f.size <= 8 * 1048576) {                // a torrent starts; anything else is saved as it is
-      const hd = {'X-Filename': encodeURIComponent(f.name)}; if (dest) hd['X-Dir'] = encodeURIComponent(dest);
-      const r = await fetch('/api/torrent', {method: 'POST', headers: hd, body: await f.arrayBuffer()});
-      if (r.status === 401) { $('#pinbox').style.display = 'flex'; break; }
-      const j = await r.json().catch(() => ({})); toast(j.ok ? f.name + ': torrent started' : f.name + ': not a valid torrent');
-    } else await sendFile(f);
-  }
+  // every file, .torrent files too, goes the same way: a row with progress, then what the PS5 made of it
+  // (a .torrent is started as a torrent there, and its row says so or says why not)
+  for (const f of Array.from(list || [])) await sendFile(f);
   $('#file').value = '';                                                      // the same file can be chosen again
   refresh();
 }

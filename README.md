@@ -32,7 +32,7 @@ All screenshots are in [`screenshots/`](screenshots).
 ## Features
 
 - **Direct links of any kind**: HTTP and HTTPS downloads of any file type. What a link is, is decided by what the server answers and not by the extension in its address; file-host pages the engine can resolve are followed to the file.
-- **Torrents and magnet links**, with up to 3 torrents active at once.
+- **Torrents and magnet links**, with up to 3 torrents active at once. `.torrent` files in the newer BitTorrent v2 hybrid format open too, and a link to a `.torrent` file (or an indexer's download link) starts the torrent instead of just saving the file.
 - **You choose where each download goes**: before a download starts, a folder picker opens on the PS5 (console storage, USB drives, extended storage, the folders used last, and new folders). In the web panel, "Save to" does the same for everything you send. It can be switched off, and the default folders changed, in Settings.
 - **Background downloads**: the work is done by `ptdld`, the app's own background service. Close the app and the downloads continue; open it again and you find them where they are.
 - **Web panel for phone and PC**: scan the QR code on the PS5, then paste a link or a magnet, send `.torrent` files or **any other file of any size** (it is copied to `/data/download`), follow the queue live, pause, resume, remove and change the settings.
@@ -99,8 +99,9 @@ The **OPTIONS** menu has two parts. For the selected download: pause or resume, 
 
 Open `http://<PS5 address>:7777` on any device on the same network.
 
-- **Download**: paste a link or a magnet and press Download. An address without `https://` and a bare info-hash are understood too.
+- **Download**: paste a link or a magnet and press Download. An address without `https://` and a bare info-hash are understood too. A link to a `.torrent` file starts the torrent.
 - **Files**: tap the drop area or drag files onto it. `.torrent` files start as torrents; any other file, whatever its type and size, is copied to the PS5 and listed with the finished downloads.
+- **Upload rows**: every file sent gets a row with its progress; for a `.torrent` the row then says "Torrent started" and the folder, or why it did not start.
 - **Save to**: where what you send goes. *Default folders* (magnets and torrents to the torrents' folder, the rest to the links' folder), or any folder on the console's storage or a USB drive; you can make new folders there. Your browser remembers the choice.
 - **Search**: type some words and press Search, then Send to PS5 on a result.
 - **On the PS5 now**: the live queue, with pause, resume and remove, and Clear finished.
@@ -148,6 +149,7 @@ None of them clash with PS Play (2124 web panel, 2126 download service).
 - **The search finds nothing**: check that at least one source is on (Settings on the PS5, or Search sources in the panel).
 - **"Service update waits for the torrents to finish"**: a new build of the app found the service of the old one still running, with a torrent that is not finished. It goes on using it and replaces it by itself as soon as the torrents are finished or removed.
 - **"Old download service in use: no ELF loader on port 9021"**: the same, but the ELF loader is not running, so the new service could not be started. Start the loader, then reopen the app.
+- **"Torrent not started"** after sending a `.torrent`: the reason follows on the same row (usually a damaged file). Hybrid v1/v2 torrents need this build or a later one.
 - **Logs**: `/data/ptdl/ptdld/ptdld.log`.
 
 ## Known limitations of this beta

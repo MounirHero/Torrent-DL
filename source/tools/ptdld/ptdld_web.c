@@ -355,27 +355,153 @@ static const char *dl_state(int st)
 }
 
 /* ------------------------------------------------------------------ adding: >= 1000 = a torrent slot (1000 + slot) */
-/* dir: the folder chosen for it ("" = the default one for its kind); a chosen folder joins the recent ones */
-int ptdl_add_to(const char *url, const char *label, const char *dir)
+/* ------------------------------------------------------------------ links to .torrent files */
+/* A link to a .torrent file (or to an indexer's download address, which answers with one, or sends to a magnet) is a
+ * torrent to start, not a file to keep: it used to be downloaded as a plain file and nothing else happened. */
+static int str_ends_ci(const char *s, size_t n, const char *end)
+{
+    const size_t m = strlen(end);
+    return n >= m && !strncasecmp(s + n - m, end, m);
+}
+static int looks_like_torrent_link(const char *url)
+{
+    if (strncasecmp(url, "http://", 7) && strncasecmp(url, "https://", 8)) return 0;
+    const size_t path_n = strcspn(url, "?#");
+    if (str_ends_ci(url, path_n, ".torrent")) return 1;
+    if (strstr(url, "jackett_apikey=")) return 1;                                   /* Jackett's /dl/ links */
+    if (strcasestr(url, "/download") && strcasestr(url, "apikey=")) return 1;      /* Prowlarr's download links */
+    return strcasestr(url + path_n, ".torrent") != NULL;                             /* ...?file=name.torrent */
+}
+typedef struct { char *p; size_t n, cap; int too_big; } tbuf;
+static size_t tbuf_write(void *ptr, size_t sz, size_t nm, void *ud)
+{
+    tbuf *b = ud; const size_t k = sz * nm;
+    if (b->n + k > (16u << 20)) { b->too_big = 1; return 0; }                       /* no .torrent is this big */
+    if (b->n + k + 1 > b->cap) { size_t c = b->cap ? b->cap * 2 : 65536; while (c < b->n + k + 1) c *= 2; char *q = realloc(b->p, c); if (!q) return 0; b->p = q; b->cap = c; }
+    memcpy(b->p + b->n, ptr, k); b->n += k; b->p[b->n] = 0;
+    return k;
+}
+/* Fetches a link that should be a torrent. 1 = a .torrent, in *out (*on), 2 = a magnet, in magnet, 0 = something
+ * else (it is then downloaded as a plain file). Redirects are followed by hand: an indexer may send to a magnet. */
+static int fetch_torrent_link(const char *url_in, tbuf *out, char *magnet, size_t mcap, char *ctype, size_t ccap)
+{
+    char url[4096]; snprintf(url, sizeof url, "%s", url_in);
+    ctype[0] = 0;
+    for (int hop = 0; hop < 6; ++hop)
+    {
+        CURL *c = curl_easy_init();
+        if (!c) return 0;
+        tbuf b = {0};
+        curl_easy_setopt(c, CURLOPT_URL, url);
+        curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, tbuf_write);
+        curl_easy_setopt(c, CURLOPT_WRITEDATA, &b);
+        curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 0L);
+        curl_easy_setopt(c, CURLOPT_SSL_VERIFYPEER, 0L);
+        curl_easy_setopt(c, CURLOPT_SSL_VERIFYHOST, 0L);
+        curl_easy_setopt(c, CURLOPT_TIMEOUT, 40L);
+        curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT, 12L);
+        curl_easy_setopt(c, CURLOPT_ACCEPT_ENCODING, "");
+        curl_easy_setopt(c, CURLOPT_USERAGENT, "Mozilla/5.0 (PlayStation 5; TorrentDL/1.0)");
+        const CURLcode rc = curl_easy_perform(c);
+        long code = 0; char *loc = NULL, *ct = NULL;
+        curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &code);
+        curl_easy_getinfo(c, CURLINFO_REDIRECT_URL, &loc);
+        curl_easy_getinfo(c, CURLINFO_CONTENT_TYPE, &ct);
+        char next[4096] = "";
+        if (loc) snprintf(next, sizeof next, "%s", loc);
+        if (ct) snprintf(ctype, ccap, "%s", ct);
+        curl_easy_cleanup(c);
+        if (rc == CURLE_OK && code >= 300 && code < 400 && next[0])
+        {
+            free(b.p);
+            if (!strncasecmp(next, "magnet:", 7)) { snprintf(magnet, mcap, "%s", next); return 2; }
+            snprintf(url, sizeof url, "%s", next);
+            continue;
+        }
+        /* a torrent is a bencoded dictionary with an "info" dictionary in it */
+        int has_info = 0;
+        for (size_t i = 0; b.p && i + 7 <= b.n && !has_info; ++i) has_info = !memcmp(b.p + i, "4:infod", 7);
+        if (rc == CURLE_OK && code == 200 && b.n > 10 && b.p[0] == 'd' && has_info) { *out = b; return 1; }
+        ppdl_log("web: %s did not give a torrent (curl %d, HTTP %ld, %zu bytes%s, %s)", url, (int)rc, code, b.n, b.too_big ? ", too big" : "", ctype[0] ? ctype : "no type");
+        free(b.p);
+        return 0;
+    }
+    return 0;
+}
+typedef struct { char url[4096], label[256], dir[256]; int paused, chosen; } tlink;
+static void *torrent_link_thread(void *arg)
+{
+    tlink *t = arg;
+    tbuf b = {0}; char magnet[4096] = "", ct[128];
+    const int r = fetch_torrent_link(t->url, &b, magnet, sizeof magnet, ct, sizeof ct);
+    int sl = -1;
+    char err[200] = "";
+    if (r == 2) sl = pp_bt_dl_start_magnet(magnet, t->dir);
+    else if (r == 1)
+    {   /* kept in incoming/, like a .torrent sent from the panel: the torrent engine reads it from a file */
+        static int seq; char path[400];
+        pthread_mutex_lock(&g_mx); const int mine = ++seq; pthread_mutex_unlock(&g_mx);
+        pp_mkdir_p(PPDL_DIR "/incoming");
+        snprintf(path, sizeof path, PPDL_DIR "/incoming/link-%ld-%d.torrent", (long)time(NULL), mine);
+        FILE *f = fopen(path, "wb");
+        if (f) { fwrite(b.p, 1, b.n, f); fclose(f); sl = pp_bt_dl_start_torrent_file(path, t->dir); }
+    }
+    free(b.p);
+    if (r && sl < 0) pp_bt_dl_last_error(err, sizeof err);
+    if (r && sl >= 0 && t->paused) pp_bt_dl_slot_pause(sl, 1);
+    ppdl_log("web: torrent link -> %s (%s)%s%s", r == 2 ? "magnet" : r == 1 ? ".torrent" : "not a torrent: plain download", t->dir,
+             sl >= 0 ? "" : r ? ", not started: " : "", sl >= 0 ? "" : err);
+    if (!r)
+    {   /* not a torrent after all: a file like any other */
+        char d[256];   /* the torrents' folder was only a guess: with no folder chosen, a plain file goes with the links */
+        pthread_mutex_lock(&g_mx); snprintf(d, sizeof d, "%s", t->chosen ? t->dir : g_cfg.dir_dl); pthread_mutex_unlock(&g_mx);
+        pp_mkdir_p(d);
+        const int id = pp_dl_add_ex(t->url, d, NULL, t->label, "PHONE", 1);
+        if (id >= 0 && t->paused) pp_dl_pause(id);
+    }
+    free(t);
+    return NULL;
+}
+
+/* dir: the folder chosen for it ("" = the default one for its kind); a chosen folder joins the recent ones.
+ * paused: added paused ("Later" in the app). Answers an id (>= 1000: a torrent's slot + 1000), 0 for a link to a
+ * torrent that is being fetched, -1 on failure. */
+int ptdl_add_full(const char *url, const char *label, const char *dir, int paused)
 {
     if (!url || !*url) return -1;
-    const int torrent = !strncasecmp(url, "magnet:", 7);
+    const int tlinkish = looks_like_torrent_link(url);
+    const int torrent = !strncasecmp(url, "magnet:", 7) || tlinkish;
     char d[256];
     pthread_mutex_lock(&g_mx);
     dir_pick(dir, torrent, d, sizeof d);
     if (dir && *dir && !strcmp(d, dir)) { recent_note(d); cfg_save(); }
     pthread_mutex_unlock(&g_mx);
     pp_mkdir_p(d);
+    if (tlinkish)
+    {   /* fetched away from the caller: the panel and the app are not kept waiting on a slow indexer */
+        tlink *t = calloc(1, sizeof *t);
+        if (!t) return -1;
+        snprintf(t->url, sizeof t->url, "%s", url); snprintf(t->label, sizeof t->label, "%s", label ? label : ""); snprintf(t->dir, sizeof t->dir, "%s", d);
+        t->paused = paused; t->chosen = dir && *dir && !strcmp(d, dir);
+        pthread_t th;
+        if (pthread_create(&th, NULL, torrent_link_thread, t) != 0) { free(t); return -1; }
+        pthread_detach(th);
+        ppdl_log("web: link to a torrent, fetching it (%s)", d);
+        return 0;
+    }
     if (torrent)
     {
         const int sl = pp_bt_dl_start_magnet(url, d);
         ppdl_log("web: magnet -> slot %d (%s)", sl, d);
+        if (sl >= 0 && paused) pp_bt_dl_slot_pause(sl, 1);
         return sl < 0 ? -1 : 1000 + sl;
     }
     const int id = pp_dl_add_ex(url, d, NULL, label && *label ? label : "", "PHONE", 1);
     ppdl_log("web: link -> id %d (%s)", id, d);
+    if (id >= 0 && paused) pp_dl_pause(id);
     return id;
 }
+int ptdl_add_to(const char *url, const char *label, const char *dir) { return ptdl_add_full(url, label, dir, 0); }
 int ptdl_add(const char *url, const char *label) { return ptdl_add_to(url, label, ""); }
 
 /* ------------------------------------------------------------------ the queue as JSON */
@@ -566,8 +692,12 @@ static void web_upload(int fd, const char *req, const char *first, size_t first_
 {
     char name[256]; upload_name(req, name, sizeof name, "upload.bin");
     if (total <= 0) { json_reply(fd, "{\"ok\":0,\"err\":\"the file is empty\"}"); return; }
-    char dir[256]; upload_dir(req, 0, dir, sizeof dir);
+    /* a .torrent starts as a torrent: kept in incoming/, its download going to the folder chosen for torrents */
+    const int is_torrent = str_ends_ci(name, strlen(name), ".torrent") && total <= (16LL << 20);
+    char dir[256]; upload_dir(req, is_torrent, dir, sizeof dir);
     pp_mkdir_p(dir);
+    char tdir[256]; snprintf(tdir, sizeof tdir, "%s", dir);
+    if (is_torrent) { snprintf(dir, sizeof dir, "%s", PPDL_DIR "/incoming"); pp_mkdir_p(dir); }
     struct statvfs vs;
     if (statvfs(dir, &vs) == 0)
     {
@@ -614,6 +744,16 @@ static void web_upload(int fd, const char *req, const char *first, size_t first_
     pthread_mutex_unlock(&g_mx);
     if (rr != 0) { remove(part); ppdl_log("web: file %s: rename failed (errno %d)", name, errno); json_reply(fd, "{\"ok\":0,\"err\":\"the PS5 could not save the file\"}"); return; }
     const char *shown = strrchr(final, '/') + 1;
+    if (is_torrent)
+    {
+        const int sl = pp_bt_dl_start_torrent_file(final, tdir);
+        char err[200] = ""; if (sl < 0) pp_bt_dl_last_error(err, sizeof err);
+        ppdl_log("web: .torrent %s -> slot %d (%s)%s%s", name, sl, tdir, sl < 0 ? ": " : "", err);
+        sbuf b = {0}; sb_printf(&b, "{\"ok\":%d,\"torrent\":1,\"slot\":%d,\"name\":", sl >= 0, sl); sb_json_str(&b, name);
+        sb_puts(&b, ",\"dir\":"); sb_json_str(&b, tdir); sb_puts(&b, ",\"err\":"); sb_json_str(&b, err[0] ? err : "the torrent did not start"); sb_puts(&b, "}");
+        respond(fd, 200, "application/json", b.p, b.n, NULL); free(b.p);
+        return;
+    }
     pp_dl_add_finished(final, shown, "UPLOAD");   /* listed with the finished downloads, on the console and in the panel */
     ppdl_log("web: file %s (%lld bytes) -> %s", name, total, final);
     sbuf b = {0}; sb_puts(&b, "{\"ok\":1,\"name\":"); sb_json_str(&b, shown); sb_puts(&b, ",\"dir\":"); sb_json_str(&b, dir); sb_printf(&b, ",\"size\":%lld}", total);
@@ -673,7 +813,9 @@ static void *serve(void *arg)
         char dir[256]; upload_dir(req, 1, dir, sizeof dir);
         if (f) { fwrite(body, 1, bn, f); fclose(f); pp_mkdir_p(dir); sl = pp_bt_dl_start_torrent_file(path, dir); }
         ppdl_log("web: .torrent %s -> slot %d (%s)", name, sl, dir);
-        char r[64]; snprintf(r, sizeof r, "{\"ok\":%d,\"slot\":%d}", sl >= 0, sl); json_reply(fd, r);
+        char err[200] = ""; if (sl < 0) pp_bt_dl_last_error(err, sizeof err);
+        sbuf b = {0}; sb_printf(&b, "{\"ok\":%d,\"slot\":%d,\"err\":", sl >= 0, sl); sb_json_str(&b, err); sb_puts(&b, "}");
+        respond(fd, 200, "application/json", b.p, b.n, NULL); free(b.p);
     }
     else if (!strcmp(target, "/api/cmd") && !strcmp(method, "POST"))
     {
@@ -923,6 +1065,7 @@ static void upload_sweep_in(const char *dir)
 static void upload_sweep(void)
 {
     upload_sweep_in(DIR_DL);
+    upload_sweep_in(PPDL_DIR "/incoming");
     if (strcmp(g_cfg.dir_dl, DIR_DL)) upload_sweep_in(g_cfg.dir_dl);
     for (int i = 0; i < g_cfg.recent_n; ++i) upload_sweep_in(g_cfg.recent[i]);
 }
@@ -970,8 +1113,7 @@ int ptdl_control(int fd, const char *line, void (*reply)(int, const char *))
         char dir[256] = ""; const char *p = line + (paused ? 6 : 5); const char *t = strchr(p, '\t');
         if (!t) { reply(fd, "ERR\n"); return 1; }
         snprintf(dir, sizeof dir, "%.*s", (int)(t - p), p);
-        const int id = ptdl_add_to(t + 1, "", dir);
-        if (paused) { if (id >= 1000) pp_bt_dl_slot_pause(id - 1000, 1); else if (id >= 0) pp_dl_pause(id); }
+        const int id = ptdl_add_full(t + 1, "", dir, paused);
         snprintf(out, sizeof out, id >= 0 ? "OK %d\n" : "ERR\n", id); reply(fd, out); return 1;
     }
     if (!strcmp(line, "SRCLIST"))
@@ -1022,8 +1164,7 @@ int ptdl_control(int fd, const char *line, void (*reply)(int, const char *))
     }
     if (!strncmp(line, "ADD2P\t", 6))
     {   /* added paused: "Later" in the app's search */
-        const int id = ptdl_add(line + 6, "");
-        if (id >= 1000) pp_bt_dl_slot_pause(id - 1000, 1); else if (id >= 0) pp_dl_pause(id);
+        const int id = ptdl_add_full(line + 6, "", "", 1);
         snprintf(out, sizeof out, id >= 0 ? "OK %d\n" : "ERR\n", id); reply(fd, out); return 1;
     }
     if (!strncmp(line, "ADD2\t", 5)) { const int id = ptdl_add(line + 5, ""); snprintf(out, sizeof out, id >= 0 ? "OK %d\n" : "ERR\n", id); reply(fd, out); return 1; }
