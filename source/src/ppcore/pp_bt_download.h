@@ -53,6 +53,7 @@ int  pp_bt_dl_slot_dest_dir(int slot, char *out, size_t cap);
 
 /* What a torrent's detail panel shows (Torrent & DL): sizes, upload, ratio, the pieces as a map, the fastest peers
  * and the files. Filled with the slot's status by the poller; read from the copy, never from libtransmission. */
+#define PP_BT_SLOTS 5       /* torrents at once (Torrent & DL; was 3) */
 #define PP_BT_MAP_CELLS 600 /* the piece map: one cell per piece, or per run of pieces past 600 */
 #define PP_BT_DET_PEERS 5
 #define PP_BT_DET_FILES 8

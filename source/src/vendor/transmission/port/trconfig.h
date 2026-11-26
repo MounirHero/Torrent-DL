@@ -44,7 +44,9 @@
 /* ---- assenti / non voluti ------------------------------------------------- */
 /* niente gettext/libintl: tr_gettext() torna la stringa originale */
 /* niente iconv: tr_utf8clean() usa il fallback interno */
-/* niente uTP (libutp e' C++): WITH_UTP non definito, tr-utp.c escluso */
+/* Torrent & DL: uTP on. libutp (C++, the 2013 API that Transmission 3.00 was written against: src/vendor/transmission/
+ * libutp, from transmission/libutp at fda9f4b) is built by tools/ptdld/build-deps.sh; tr-utp.c from Transmission 3.00. */
+#define WITH_UTP 1
 /* niente UPnP/NAT-PMP: upnp.c/natpmp.c esclusi, stub in port/ */
 /* niente RPC server (evhttp): rpc-server.c/rpcimpl.c esclusi, stub in port/ */
 /* niente inotify/kqueue-watchdir: watchdir*.c esclusi */

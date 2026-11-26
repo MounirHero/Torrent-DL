@@ -13,7 +13,7 @@
 
 #include <event2/event.h>
 
-#include <libutp/utp.h>
+#include "../libutp/utp.h" /* the 2013 libutp of this tree, not the newer one in the SDK packages */
 
 #include "transmission.h"
 #include "announcer.h"

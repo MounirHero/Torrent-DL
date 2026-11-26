@@ -52,6 +52,7 @@ int sceKernelDlsym(int h, const char *n, void **p) { (void)h; (void)n; (void)p; 
 int pp_tls_handshake(int *fdp, mbedtls_ssl_context *ssl, const char *host) { (void)fdp; (void)ssl; (void)host; return -1; }
 int pp_tls_last_error(void) { return -1; }
 void pp_tls_end(mbedtls_ssl_context *ssl) { (void)ssl; }
+size_t mbedtls_ssl_get_bytes_avail(const mbedtls_ssl_context *ssl) { (void)ssl; return 0; }   /* plain http only here */
 int mbedtls_ssl_read(mbedtls_ssl_context *ssl, unsigned char *buf, size_t len) { (void)ssl; (void)buf; (void)len; return -1; }
 int mbedtls_ssl_write(mbedtls_ssl_context *ssl, const unsigned char *buf, size_t len) { (void)ssl; (void)buf; (void)len; return -1; }
 

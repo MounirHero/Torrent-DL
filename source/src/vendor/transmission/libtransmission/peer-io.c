@@ -13,7 +13,7 @@
 #include <event2/buffer.h>
 #include <event2/bufferevent.h>
 
-#include <libutp/utp.h>
+#include "../libutp/utp.h" /* the 2013 libutp of this tree, not the newer one in the SDK packages */
 
 #include "transmission.h"
 #include "session.h"

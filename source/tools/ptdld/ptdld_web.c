@@ -65,13 +65,14 @@ typedef struct
     int max_dl, max_tr, cap;
     ptdl_srccfg src;
     int ask_dir;
+    int conns, dns;   /* connections per download by link (1-16); DNS: 0 the network's, 1 Cloudflare, 2 Google, 3 Quad9 */
     char dir_dl[256], dir_tr[256];
     char recent[PTDL_RECENT_MAX][256];
     int recent_n;
 } ptdl_cfg;
 static ptdl_cfg g_cfg = {.max_dl = 3, .max_tr = 3, .cap = 0,
                          .src = {.tcsv = 1, .tpb = 1, .yts = 1, .eztv = 1, .nyaa = 1, .prowlarr_on = 1, .jackett_on = 1},
-                         .ask_dir = 1, .dir_dl = DIR_DL, .dir_tr = DIR_TR};
+                         .ask_dir = 1, .conns = 8, .dns = 1, .dir_dl = DIR_DL, .dir_tr = DIR_TR};
 static char g_pin[8] = "";
 static pthread_mutex_t g_mx = PTHREAD_MUTEX_INITIALIZER;
 
@@ -86,7 +87,7 @@ static void cfg_save(void)
             s->tcsv, s->tpb, s->yts, s->eztv, s->nyaa, s->prowlarr_on, s->jackett_on);
     for (int i = 0; i < s->custom_n && i < PTDL_CUSTOM_MAX; ++i)   /* one line per custom source: name|url|key|on */
         fprintf(f, "custom=%s|%s|%s|%d\n", s->custom[i].name, s->custom[i].url, s->custom[i].key, s->custom[i].on);
-    fprintf(f, "ask_dir=%d\ndir_dl=%s\ndir_tr=%s\n", g_cfg.ask_dir, g_cfg.dir_dl, g_cfg.dir_tr);
+    fprintf(f, "ask_dir=%d\ndir_dl=%s\ndir_tr=%s\nconns=%d\ndns=%d\n", g_cfg.ask_dir, g_cfg.dir_dl, g_cfg.dir_tr, g_cfg.conns, g_cfg.dns);
     for (int i = g_cfg.recent_n - 1; i >= 0; --i)   /* oldest first: loading puts each one in front again */
         fprintf(f, "recent=%s\n", g_cfg.recent[i]);
     fclose(f);
@@ -96,6 +97,9 @@ static void cfg_apply(void)
 {
     pp_dl_set_max_active(g_cfg.max_dl);
     pp_dl_set_speed_cap(g_cfg.cap);
+    pp_dl_set_connections(g_cfg.conns);
+    extern void ptdl_dns_set(int which);
+    ptdl_dns_set(g_cfg.dns);
 }
 /* append a custom source from a "name|url|key|on" record (used by load and by the add endpoint) */
 static int custom_add(const char *name, const char *url, const char *key, int on)
@@ -242,7 +246,7 @@ static void cfg_set(const char *k, const char *v)
 {
     ptdl_srccfg *s = &g_cfg.src;
     if (!strcmp(k, "max_dl")) g_cfg.max_dl = clampi(atoi(v), 1, 5);
-    else if (!strcmp(k, "max_tr")) g_cfg.max_tr = clampi(atoi(v), 1, 3);   /* the torrent engine has 3 slots */
+    else if (!strcmp(k, "max_tr")) g_cfg.max_tr = clampi(atoi(v), 1, PP_BT_SLOTS);   /* the torrent engine has PP_BT_SLOTS slots */
     else if (!strcmp(k, "cap")) g_cfg.cap = clampi(atoi(v), 0, 1000000);
     else if (!strcmp(k, "prowlarr")) snprintf(s->prowlarr, sizeof s->prowlarr, "%s", v);
     else if (!strcmp(k, "prowlarr_key")) snprintf(s->prowlarr_key, sizeof s->prowlarr_key, "%s", v);
@@ -256,6 +260,8 @@ static void cfg_set(const char *k, const char *v)
     else if (!strcmp(k, "prowlarr_on")) s->prowlarr_on = atoi(v) != 0;
     else if (!strcmp(k, "jackett_on")) s->jackett_on = atoi(v) != 0;
     else if (!strcmp(k, "ask_dir")) g_cfg.ask_dir = atoi(v) != 0;
+    else if (!strcmp(k, "conns")) g_cfg.conns = clampi(atoi(v), 1, 16);
+    else if (!strcmp(k, "dns")) g_cfg.dns = clampi(atoi(v), 0, 3);
     else if (!strcmp(k, "dir_dl")) { if (ptdl_dir_ok(v)) snprintf(g_cfg.dir_dl, sizeof g_cfg.dir_dl, "%s", v); }
     else if (!strcmp(k, "dir_tr")) { if (ptdl_dir_ok(v)) snprintf(g_cfg.dir_tr, sizeof g_cfg.dir_tr, "%s", v); }
     else if (!strcmp(k, "recent")) recent_note(v);
@@ -511,9 +517,16 @@ static void state_json(sbuf *b)
     const int n = pp_dl_list(items, 64);
     struct statvfs vs; long long free_b = statvfs("/data", &vs) == 0 ? (long long)vs.f_bavail * (long long)(vs.f_frsize ? vs.f_frsize : vs.f_bsize) : -1;
     const ptdl_srccfg *s = &g_cfg.src;
-    sb_printf(b, "{\"pin_ok\":1,\"free\":%lld,\"settings\":{\"max_dl\":%d,\"max_tr\":%d,\"cap\":%d,\"prowlarr\":", free_b, g_cfg.max_dl, g_cfg.max_tr, g_cfg.cap);
+    {   /* whether the torrent port is open on the router (ptdld_portmap.c) */
+        extern void ptdl_portmap_status(char *out, size_t cap);
+        char pm[160]; ptdl_portmap_status(pm, sizeof pm);
+        sb_printf(b, "{\"portmap\":");
+        sb_json_str(b, pm);
+        sb_printf(b, ",");
+    }
+    sb_printf(b, "\"pin_ok\":1,\"free\":%lld,\"settings\":{\"max_dl\":%d,\"max_tr\":%d,\"cap\":%d,\"prowlarr\":", free_b, g_cfg.max_dl, g_cfg.max_tr, g_cfg.cap);
     sb_json_str(b, s->prowlarr); sb_puts(b, ",\"jackett\":"); sb_json_str(b, s->jackett);
-    sb_printf(b, ",\"prowlarr_key\":%d,\"jackett_key\":%d,\"ask_dir\":%d,\"dir_dl\":", s->prowlarr_key[0] != 0, s->jackett_key[0] != 0, g_cfg.ask_dir);
+    sb_printf(b, ",\"prowlarr_key\":%d,\"jackett_key\":%d,\"ask_dir\":%d,\"conns\":%d,\"dns\":%d,\"dir_dl\":", s->prowlarr_key[0] != 0, s->jackett_key[0] != 0, g_cfg.ask_dir, g_cfg.conns, g_cfg.dns);
     sb_json_str(b, g_cfg.dir_dl); sb_puts(b, ",\"dir_tr\":"); sb_json_str(b, g_cfg.dir_tr); sb_puts(b, ",\"recent\":[");
     for (int i = 0; i < g_cfg.recent_n; ++i) { if (i) sb_puts(b, ","); sb_json_str(b, g_cfg.recent[i]); }
     sb_puts(b, "]},");
@@ -536,7 +549,7 @@ static void state_json(sbuf *b)
         sb_puts(b, ",\"src\":"); sb_json_str(b, items[i].source); sb_puts(b, ",\"err\":"); sb_json_str(b, items[i].err); sb_puts(b, "}");
         first = 0;
     }
-    for (int sl = 0; sl < 3; ++sl)
+    for (int sl = 0; sl < PP_BT_SLOTS; ++sl)
     {
         pp_bt_dl_status st; memset(&st, 0, sizeof st);
         if (pp_bt_dl_slot_status(sl, &st) != 0 || st.status == 0) continue;
@@ -571,7 +584,7 @@ static void *torrent_guard(void *arg)
     {
         sleep(3);
         int active = 0;
-        for (int sl = 0; sl < 3; ++sl)
+        for (int sl = 0; sl < PP_BT_SLOTS; ++sl)
         {
             pp_bt_dl_status st; memset(&st, 0, sizeof st);
             if (pp_bt_dl_slot_status(sl, &st) != 0 || st.status == 0 || st.paused || st.status >= 4) continue;
@@ -838,7 +851,7 @@ static void *serve(void *arg)
     {
         static const char *keys[] = {"max_dl", "max_tr", "cap", "prowlarr", "prowlarr_key", "jackett", "jackett_key",
                                      "src_tcsv", "src_tpb", "src_yts", "src_eztv", "src_nyaa", "prowlarr_on", "jackett_on",
-                                     "ask_dir", "dir_dl", "dir_tr"};
+                                     "ask_dir", "dir_dl", "dir_tr", "conns", "dns"};
         pthread_mutex_lock(&g_mx);
         for (int i = 0; i < (int)(sizeof keys / sizeof keys[0]); ++i) { char v[300]; if (form_get(body ? body : "", keys[i], v, sizeof v)) cfg_set(keys[i], v); }
         cfg_save(); cfg_apply(); pthread_mutex_unlock(&g_mx);
@@ -1088,9 +1101,9 @@ int ptdl_control(int fd, const char *line, void (*reply)(int, const char *))
     if (!strcmp(line, "PIN")) { snprintf(out, sizeof out, "%s\n", g_pin); reply(fd, out); return 1; }
     if (!strcmp(line, "NEWPIN")) { ptdl_pin_new(); snprintf(out, sizeof out, "%s\n", g_pin); reply(fd, out); return 1; }
     if (!strcmp(line, "SETTINGS"))
-    {   /* max_dl max_tr cap prowlarr jackett prowlarr_key? jackett_key? ask_dir dir_dl dir_tr */
-        snprintf(out, sizeof out, "%d\t%d\t%d\t%s\t%s\t%d\t%d\t%d\t%s\t%s\n", g_cfg.max_dl, g_cfg.max_tr, g_cfg.cap, g_cfg.src.prowlarr, g_cfg.src.jackett,
-                 g_cfg.src.prowlarr_key[0] != 0, g_cfg.src.jackett_key[0] != 0, g_cfg.ask_dir, g_cfg.dir_dl, g_cfg.dir_tr);
+    {   /* max_dl max_tr cap prowlarr jackett prowlarr_key? jackett_key? ask_dir dir_dl dir_tr conns dns */
+        snprintf(out, sizeof out, "%d\t%d\t%d\t%s\t%s\t%d\t%d\t%d\t%s\t%s\t%d\t%d\n", g_cfg.max_dl, g_cfg.max_tr, g_cfg.cap, g_cfg.src.prowlarr, g_cfg.src.jackett,
+                 g_cfg.src.prowlarr_key[0] != 0, g_cfg.src.jackett_key[0] != 0, g_cfg.ask_dir, g_cfg.dir_dl, g_cfg.dir_tr, g_cfg.conns, g_cfg.dns);
         reply(fd, out); return 1;
     }
     if (!strncmp(line, "DIRS\t", 5) || !strcmp(line, "DIRS"))

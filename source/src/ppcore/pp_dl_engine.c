@@ -1314,10 +1314,235 @@ static int dl_slot_resolve(pp_dl_slot *s, char *url, size_t usz, int status, int
 }
 
 /* Scarica un slot. Ritorna 0 ok / -1 errore / 1 pausa / 2 cancel. */
+
+/* ---------------------------------------------------------------- several connections per file (Torrent & DL) */
+/* Many servers and CDNs hold each connection to a speed of their own, so one connection leaves most of the line idle.
+ * When the server answers a range (206) and the file is big enough, the part still missing is split into N parts
+ * (pp_dl_set_connections, 1-16, default 8), each fetched on its own connection with "Range: bytes=a-b" and written at
+ * its place in the file (pwrite). The parts are noted in "<file>.ptdlparts" every 2 s: after a pause, a restart or a
+ * failure each part goes on from where it was. A part that fails is tried again (5 times); if it still fails the
+ * download stops with that error, and the usual retry/wait logic of the worker takes over (the parts stay). With a
+ * speed limit set, or a server that sends no ranges, it stays on one connection. */
+static void pp_dl_elog(const char *fmt, ...);
+static int dl_err_is_transient(const char *err);
+#define PP_DL_PAR_MIN    (16L * 1024 * 1024)   /* less than this still to come: one connection is enough */
+#define PP_DL_PAR_MAX    16
+#define PP_DL_PAR_BUF    (256 * 1024)
+static volatile int g_dl_conns = 8;
+void pp_dl_set_connections(int n) { g_dl_conns = n < 1 ? 1 : n > PP_DL_PAR_MAX ? PP_DL_PAR_MAX : n; }
+
+typedef struct { long from, to; volatile long done; } dl_seg;
+typedef struct dl_par dl_par;
+struct dl_par {
+    pp_dl_slot *s;
+    char host[256], path[2048];
+    int port, use_tls;
+    int fd;                      /* the file */
+    long total, base;            /* [base, total) is split into the parts */
+    int nseg;
+    dl_seg seg[PP_DL_PAR_MAX];
+    volatile int stop;           /* the parts end (pause, cancel, a part that failed for good) */
+    volatile int failed, noranges;
+    char err[96];
+    pthread_mutex_t mx;
+};
+typedef struct { dl_par *p; int i; } dl_par_job;
+
+static void dl_par_side(const pp_dl_slot *s, char *out, size_t cap) { snprintf(out, cap, "%s.ptdlparts", s->dest); }
+
+static void dl_par_save(dl_par *p)
+{
+    char side[640], tmp[660];
+    dl_par_side(p->s, side, sizeof side);
+    snprintf(tmp, sizeof tmp, "%s.tmp", side);
+    FILE *f = fopen(tmp, "w");
+    if (!f) return;
+    fprintf(f, "PTDLPARTS 1 %ld %ld %d\n", p->total, p->base, p->nseg);
+    for (int i = 0; i < p->nseg; i++) fprintf(f, "%ld %ld %ld\n", p->seg[i].from, p->seg[i].to, p->seg[i].done);
+    fflush(f); fsync(fileno(f)); fclose(f);
+    rename(tmp, side);
+}
+/* the parts noted for this file, if they are for a file of this size; 0 = none */
+static int dl_par_load(dl_par *p)
+{
+    char side[640], line[160];
+    dl_par_side(p->s, side, sizeof side);
+    FILE *f = fopen(side, "r");
+    if (!f) return 0;
+    long total = 0, base = 0; int n = 0, ok = 0;
+    if (fgets(line, sizeof line, f) && sscanf(line, "PTDLPARTS 1 %ld %ld %d", &total, &base, &n) == 3 &&
+        total == p->total && n >= 1 && n <= PP_DL_PAR_MAX) {
+        ok = 1;
+        for (int i = 0; i < n && ok; i++) {
+            long a, b, d;
+            if (!fgets(line, sizeof line, f) || sscanf(line, "%ld %ld %ld", &a, &b, &d) != 3 || a < 0 || b > total || a > b || d < 0 || d > b - a) ok = 0;
+            else { p->seg[i].from = a; p->seg[i].to = b; p->seg[i].done = d; }
+        }
+        if (ok) { p->nseg = n; p->base = base; }
+    }
+    fclose(f);
+    return ok;
+}
+
+/* one connection for one part: from where it got to, to its end. 0 = the part is complete, -1 = it stopped short
+ * (p->err says why), -3 = the server sent the whole file instead of the range */
+static int dl_par_fetch(dl_par *p, dl_seg *g, char *buf)
+{
+    const long a = g->from + g->done, b = g->to - 1;
+    if (a > b) return 0;
+    int fd = tcp_connect(p->host, p->port, p->use_tls);
+    if (fd < 0) { snprintf(p->err, sizeof p->err, "connection failed"); return -1; }
+    dl_conn c; c.fd = fd; c.ssl = NULL;
+    if (p->use_tls) {
+        c.ssl = calloc(1, sizeof(mbedtls_ssl_context));
+        if (!c.ssl || pp_tls_handshake(&c.fd, c.ssl, p->host) != 0) { free(c.ssl); close(fd); snprintf(p->err, sizeof p->err, "TLS handshake failed"); return -1; }
+    }
+    char req[6400], cfh[4600];
+    extern int pp_cfproxy_headers_for(const char*, char*, size_t);
+    int rl;
+    if (pp_cfproxy_headers_for(p->host, cfh, sizeof cfh))
+        rl = snprintf(req, sizeof req, "GET %s HTTP/1.1\r\nHost: %s\r\n%sAccept: */*\r\nConnection: close\r\n", p->path, p->host, cfh);
+    else
+        rl = snprintf(req, sizeof req, "GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                      "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36\r\nAccept: */*\r\nReferer: %s://%s/\r\nConnection: close\r\n",
+                      p->path, p->host, p->use_tls ? "https" : "http", p->host);
+    rl += snprintf(req + rl, sizeof req - rl, "Range: bytes=%ld-%ld\r\n\r\n", a, b);
+    int rc = -1;
+    char line[1024];
+    if (send_all(&c, req, rl) != 0) { snprintf(p->err, sizeof p->err, "request send failed"); goto out; }
+    if (read_line(&c, line, sizeof line) <= 0) { snprintf(p->err, sizeof p->err, "no response"); goto out; }
+    int status = 0; sscanf(line, "HTTP/%*s %d", &status);
+    while (read_line(&c, line, sizeof line) > 0) {}
+    if (status == 200) { rc = -3; snprintf(p->err, sizeof p->err, "no ranges"); goto out; }
+    if (status != 206) { snprintf(p->err, sizeof p->err, "HTTP %d", status); goto out; }
+    for (;;) {
+        if (p->stop) { snprintf(p->err, sizeof p->err, "stopped"); break; }
+        const long left = g->to - (g->from + g->done);
+        if (left <= 0) { rc = 0; break; }
+        struct pollfd pf = { fd, POLLIN, 0 };
+        if (!c.ssl || mbedtls_ssl_get_bytes_avail(c.ssl) == 0)
+            if (poll(&pf, 1, PP_DL_IO_TIMEOUT_MS) <= 0) { snprintf(p->err, sizeof p->err, "network timeout"); break; }
+        ssize_t n = dl_recv(&c, buf, left < PP_DL_PAR_BUF ? (size_t)left : PP_DL_PAR_BUF);
+        if (n <= 0) { snprintf(p->err, sizeof p->err, "connection closed"); break; }
+        if (pwrite(p->fd, buf, (size_t)n, g->from + g->done) != n) { snprintf(p->err, sizeof p->err, "could not write file (errno=%d)", errno); p->failed = 1; p->stop = 1; break; }
+        __atomic_add_fetch(&g->done, n, __ATOMIC_RELAXED);
+    }
+out:
+    if (c.ssl) { pp_tls_end(c.ssl); free(c.ssl); }
+    close(fd);
+    return rc;
+}
+static void *dl_par_worker(void *arg)
+{
+    dl_par_job *j = arg;
+    dl_par *p = j->p;
+    dl_seg *g = &p->seg[j->i];
+    char *buf = malloc(PP_DL_PAR_BUF);
+    int tries = 0;
+    while (buf && !p->stop && g->done < g->to - g->from) {
+        const long before = g->done;
+        const int r = dl_par_fetch(p, g, buf);
+        if (r == 0) break;
+        if (r == -3) { p->noranges = 1; p->stop = 1; break; }
+        if (p->stop) break;
+        if (g->done > before) tries = 0;          /* it moved on: a fresh count */
+        if (++tries > 5 || !dl_err_is_transient(p->err)) {
+            pthread_mutex_lock(&p->mx);
+            if (!p->failed) { p->failed = 1; snprintf(p->s->err, sizeof p->s->err, "%s", p->err); }
+            pthread_mutex_unlock(&p->mx);
+            p->stop = 1; break;
+        }
+        for (int w = 0; w < (1 << (tries < 4 ? tries : 3)) * 10 && !p->stop; w++) usleep(100000);
+    }
+    free(buf);
+    return NULL;
+}
+/* the download in parts: 0 done, 1 paused, 2 cancelled, -1 failed (s->err), -3 the server sends no ranges after all */
+static int dl_par_run(pp_dl_slot *s, const char *host, int port, int use_tls, const char *path, long base, long total)
+{
+    dl_par *p = calloc(1, sizeof *p);
+    if (!p) return -1;
+    p->s = s; p->port = port; p->use_tls = use_tls; p->total = total; p->base = base;
+    snprintf(p->host, sizeof p->host, "%s", host); snprintf(p->path, sizeof p->path, "%s", path);
+    pthread_mutex_init(&p->mx, NULL);
+    if (!dl_par_load(p)) {
+        int n = g_dl_conns;
+        const long rest = total - base;
+        if (n > rest / (1024 * 1024)) n = (int)(rest / (1024 * 1024));   /* parts of at least 1 MB */
+        if (n < 1) n = 1;
+        p->nseg = n;
+        for (int i = 0; i < n; i++) {
+            p->seg[i].from = base + rest * i / n;
+            p->seg[i].to = base + rest * (i + 1) / n;
+            p->seg[i].done = 0;
+        }
+    }
+    p->fd = open(s->dest, O_WRONLY | O_CREAT, 0666);
+    if (p->fd < 0) { snprintf(s->err, sizeof s->err, "could not write file (errno=%d)", errno); free(p); return -1; }
+    dl_par_save(p);
+    pp_dl_elog("PARTS label=%s parts=%d base=%ld total=%ld", s->label, p->nseg, p->base, total);
+    pthread_t th[PP_DL_PAR_MAX]; dl_par_job jobs[PP_DL_PAR_MAX]; int started = 0;
+    for (int i = 0; i < p->nseg; i++) {
+        jobs[i].p = p; jobs[i].i = i;
+        if (p->seg[i].done >= p->seg[i].to - p->seg[i].from) { th[i] = 0; continue; }
+        if (pthread_create(&th[i], NULL, dl_par_worker, &jobs[i]) == 0) started++; else th[i] = 0;
+    }
+    s->total = total;
+    struct timespec t0, t1, tsave;
+    clock_gettime(CLOCK_MONOTONIC, &t0); tsave = t0;
+    long last = -1, win0 = -1;
+    int result = 0;
+    for (;;) {
+        long sum = 0, want = 0;
+        for (int i = 0; i < p->nseg; i++) { sum += p->seg[i].done; want += p->seg[i].to - p->seg[i].from; }
+        s->have = p->base + sum;
+        if (win0 < 0) win0 = sum;
+        if (sum >= want) break;
+        if (s->cancel_req) { result = 2; break; }
+        if (s->pause_req) { result = 1; break; }
+        if (!g_sched_open) { s->sched_paused = 1; snprintf(s->err, sizeof s->err, "waiting for download hours"); result = 1; break; }
+        if (p->noranges) { result = -3; break; }
+        if (p->failed || (p->stop && started)) { result = -1; break; }
+        usleep(250000);
+        clock_gettime(CLOCK_MONOTONIC, &t1);
+        const double dt = (double)(t1.tv_sec - t0.tv_sec) + (double)(t1.tv_nsec - t0.tv_nsec) / 1e9;
+        if (dt >= 1.0) {
+            s->kbps = (float)((double)(sum - win0) / dt / 1024.0);
+            const long long before = s->elapsed_ms;
+            s->elapsed_ms += (long long)(dt * 1000.0);
+            if (before / 60000 != s->elapsed_ms / 60000) queue_save();
+            win0 = sum; t0 = t1;
+        }
+        if (t1.tv_sec - tsave.tv_sec >= 2 && sum != last) { dl_par_save(p); last = sum; tsave = t1; }
+    }
+    p->stop = 1;
+    for (int i = 0; i < p->nseg; i++) if (th[i]) pthread_join(th[i], NULL);
+    long sum = 0, want = 0;
+    for (int i = 0; i < p->nseg; i++) { sum += p->seg[i].done; want += p->seg[i].to - p->seg[i].from; }
+    s->have = p->base + sum;
+    char side[640]; dl_par_side(s, side, sizeof side);
+    if (sum >= want) {
+        if (ftruncate(p->fd, total) != 0) {}   /* a longer leftover file of the same name: cut to size */
+        fsync(p->fd);
+        result = 0;
+        remove(side);
+    } else if (result == 2 || result == -3) remove(side);
+    else dl_par_save(p);
+    close(p->fd);
+    if (result == -1 && !s->err[0]) snprintf(s->err, sizeof s->err, "%s", p->err[0] ? p->err : "a part failed");
+    pthread_mutex_destroy(&p->mx);
+    free(p);
+    return result;
+}
+
 static int download_slot(pp_dl_slot *s) {
     char url[1024];
     snprintf(url, sizeof(url), "%s", s->url);
     long offset = s->have;
+    char par_side[640]; struct stat par_st;
+    dl_par_side(s, par_side, sizeof par_side);
+    const int par_resume = stat(par_side, &par_st) == 0;   /* a download in parts: its file has holes, ask from 0 */
+    if (par_resume) offset = 0;
 
     /* v71: se lo slot punta a una pagina di hosting, risolvila nel link
      * diretto prima di iniziare (salta se l'URL e' gia' un file noto).
@@ -1338,7 +1563,7 @@ static int download_slot(pp_dl_slot *s) {
         }
     }
 
-    int redirects = 0;
+    int redirects = 0, no_par = 0;
 redirect:;
     char host[256], path[2048];
     int port, use_tls;
@@ -1384,7 +1609,7 @@ redirect:;
             "Referer: %s://%s/\r\n"
             "Connection: close\r\n", path, host, use_tls ? "https" : "http", host);
     }
-    if (offset > 0)
+    if (offset > 0 || (!no_par && g_dl_conns > 1 && g_dl_speed_cap_kbps <= 0))   /* bytes=0- too: a 206 says it can do parts */
         rl += snprintf(req + rl, sizeof(req) - rl, "Range: bytes=%ld-\r\n", offset);
     rl += snprintf(req + rl, sizeof(req) - rl, "\r\n");
     if (send_all(&conn, req, rl) != 0) {
@@ -1528,6 +1753,23 @@ redirect:;
         }
     }
 
+    if (par_resume && status != 206) {   /* parts noted, but no ranges now: the holes cannot be filled, start over */
+        remove(par_side);
+        offset = 0;
+    } else if (!no_par && status == 206 && !chunked && s->total > 0 && g_dl_conns > 1 && g_dl_speed_cap_kbps <= 0 &&
+               (par_resume || s->total - offset >= PP_DL_PAR_MIN)) {
+        if (conn.ssl) { pp_tls_end(conn.ssl); free(conn.ssl); }
+        close(fd);
+        const int r = dl_par_run(s, host, port, use_tls, path, offset, s->total);
+        if (r != -3) return r;
+        /* the server sent the whole file to a part: one connection after all, from the start */
+        pp_dl_elog("PARTS refused by the server: one connection label=%s", s->label);
+        s->have = 0;
+        snprintf(url, sizeof(url), "%s", s->url);
+        no_par = 1;
+        offset = 0; redirects = 0;
+        goto redirect;
+    }
     DL_STEP("open-dest");
     FILE *out = fopen(s->dest, offset > 0 ? "ab" : "wb");
     if (!out && errno == EISDIR) {

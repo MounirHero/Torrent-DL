@@ -100,6 +100,9 @@ button.on{background:var(--acc);color:var(--accdk)}
           <span>Simultaneous downloads</span><span class="steps" id="s_dl"></span>
           <span>Active torrents at once</span><span class="steps" id="s_tr"></span>
           <span>Speed limit (kB/s, 0 = none)</span><input id="cap" inputmode="numeric" style="width:110px">
+          <span>Connections per download</span><span class="steps" id="s_conns"></span>
+          <span>DNS</span><span class="steps" id="s_dns"></span>
+          <span>Torrent port</span><span class="muted" id="portmap">...</span>
           <span>Ask where to save each download</span><span><button class="small" id="askdir">On</button></span>
           <span>Default folder for links</span><span class="folder"><span class="p" id="dir_dl"></span><button class="small" id="chg_dl">Change</button></span>
           <span>Default folder for torrents</span><span class="folder"><span class="p" id="dir_tr"></span><button class="small" id="chg_tr">Change</button></span>
@@ -164,6 +167,12 @@ function askThen(fn, what) {
   if (!askEach) { fn(dest); return; }
   dirs.then = fn; openDirs('ask', '', what);
 }
+// buttons for a fixed set of values (labels shown), the one in use lit
+function choices(id, vals, labels, val, key) {
+  const el = $(id); el.innerHTML = '';
+  vals.forEach((v, k) => { const b = document.createElement('button'); b.textContent = labels[k]; if (v === val) b.className = 'on';
+    b.onclick = async () => { await api('/api/settings', form({[key]: v})); cfg = null; refresh(); }; el.appendChild(b); });
+}
 function steps(id, val, max, key) {
   const el = $(id); el.innerHTML = '';
   for (let i = 1; i <= max; i++) { const b = document.createElement('button'); b.textContent = i; if (i === val) b.className = 'on';
@@ -187,7 +196,10 @@ async function refresh() {
         ${act ? `<button class="small" onclick="cmd('${act}','${i.id}')">${act === 'pause' ? 'Pause' : 'Resume'}</button>` : ''}
         <button class="small" onclick="cmd('${i.state === 'done' ? 'remove' : 'cancel'}','${i.id}')">&#10005;</button></div>`; }).join('') : '<div class="muted">Nothing yet: paste a link or search.</div>';
     if (!cfg || document.activeElement.tagName !== 'INPUT') {
-      cfg = s.settings; steps('#s_dl', cfg.max_dl, 5, 'max_dl'); steps('#s_tr', cfg.max_tr, 3, 'max_tr');
+      cfg = s.settings; steps('#s_dl', cfg.max_dl, 5, 'max_dl'); steps('#s_tr', cfg.max_tr, 5, 'max_tr');
+      choices('#s_conns', [1, 2, 4, 8, 16], ['1', '2', '4', '8', '16'], cfg.conns, 'conns');
+      choices('#s_dns', [0, 1, 2, 3], ['Network', 'Cloudflare', 'Google', 'Quad9'], cfg.dns, 'dns');
+      $('#portmap').textContent = (s.portmap || '').replace(/^Router: /, '');
       if (document.activeElement.id !== 'cap') $('#cap').value = cfg.cap;
       if (document.activeElement.id !== 'prowlarr') $('#prowlarr').value = cfg.prowlarr;
       if (document.activeElement.id !== 'jackett') $('#jackett').value = cfg.jackett;

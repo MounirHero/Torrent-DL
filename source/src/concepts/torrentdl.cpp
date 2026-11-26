@@ -46,7 +46,7 @@ namespace
 using gfx::Color;
 using gfx::Rect;
 
-constexpr int kSetRows = 6; // Settings: the rows above the search sources
+constexpr int kSetRows = 8; // Settings: the rows above the search sources
 const Color kBg0 = Color::rgb(0x03120d), kBg1 = Color::rgb(0x0a2a20), kAcc = Color::rgb(0x34d399), kAccL = Color::rgb(0xa7f3d0),
             kAccDk = Color::rgb(0x022c22), kLime = Color::rgb(0x86efac), kWhite = Color::rgb(0xffffff), kSub = Color::rgb(0xb8d2c7),
             kDim = Color::rgb(0x7a9a8e), kRed = Color::rgb(0xfca5a5);
@@ -283,6 +283,8 @@ class TorrentDl final : public app::Concept
     std::string svc_note_; // why the service of an older build is still the one running (in the header while it lasts)
     int max_dl_ = 3, max_tr_ = 3, cap_ = 0;
     bool ask_dir_ = true;                                            // a folder picker before each download
+    int conns_ = 8, dns_ = 1;                                        // connections per download by link; DNS (0 network, 1-3 public)
+    std::string portmap_;                                            // whether the torrent port is open on the router
     std::string dir_dl_ = "/data/download", dir_tr_ = "/data/torrent"; // the default folders (links / torrents)
     // folder listings: the UI asks (a path, and maybe a folder to make in it first), the worker answers with the lines
     // of ptdld's DIRS; a request number keeps an old answer from landing on a newer view
@@ -549,8 +551,8 @@ void TorrentDl::loop()
                 items.push_back(std::move(it));
             }
         }
-        std::string pin, sets, srcl;
-        if (up && (tick % 5 == 0 || pin_.empty())) { ctl("PIN", &pin); ctl("SETTINGS", &sets); ctl("SRCLIST", &srcl); }
+        std::string pin, sets, srcl, pmap;
+        if (up && (tick % 5 == 0 || pin_.empty())) { ctl("PIN", &pin); ctl("SETTINGS", &sets); ctl("SRCLIST", &srcl); ctl("PORTMAP", &pmap); }
         std::vector<Src> srcs; bool have_srcs = false;
         if (!srcl.empty())
         {   // builtin\t<key>\t<name>\t<detail>\t<on>   |   custom\t<name>\t<set|unset>\t<on>
@@ -577,12 +579,14 @@ void TorrentDl::loop()
             items_ = std::move(items);
             free_ = fr;
             if (!pin.empty()) pin_ = pin.substr(0, pin.find('\n'));
+            if (!pmap.empty() && pmap.rfind("Router", 0) == 0) portmap_ = pmap.substr(0, pmap.find('\n'));
             if (!ip.empty()) ip_ = ip;
             if (!sets.empty())
             {
                 const auto f = split(sets.substr(0, sets.find('\n')), '\t');
                 if (f.size() >= 3) { max_dl_ = std::atoi(f[0].c_str()); max_tr_ = std::atoi(f[1].c_str()); cap_ = std::atoi(f[2].c_str()); idx_set_ = f.size() >= 5 && (!f[3].empty() || !f[4].empty()); }
                 if (f.size() >= 10) { ask_dir_ = std::atoi(f[7].c_str()) != 0; if (!f[8].empty()) dir_dl_ = f[8]; if (!f[9].empty()) dir_tr_ = f[9]; }
+                if (f.size() >= 12) { conns_ = std::atoi(f[10].c_str()); dns_ = std::atoi(f[11].c_str()); }
             }
             if (have_srcs) srcs_ = std::move(srcs);
             status_ = up ? "" : "The download service is not running: is the ELF loader (port 9021) on?";
@@ -810,7 +814,7 @@ void TorrentDl::update(const InputFrame &in, float dt, app::Feedback &fb)
         {
             std::lock_guard<std::mutex> lk(mx_);
             if (opt_sel_ == 4) { max_dl_ = std::clamp(max_dl_ + d, 1, 5); pending_.push_back("SET\tmax_dl\t" + std::to_string(max_dl_)); }
-            if (opt_sel_ == 5) { max_tr_ = std::clamp(max_tr_ + d, 1, 3); pending_.push_back("SET\tmax_tr\t" + std::to_string(max_tr_)); }
+            if (opt_sel_ == 5) { max_tr_ = std::clamp(max_tr_ + d, 1, 5); pending_.push_back("SET\tmax_tr\t" + std::to_string(max_tr_)); }
             if (opt_sel_ == 6) { int k = 0; while (k < 5 && kCaps[k] != cap_) ++k; k = std::clamp(k + d, 0, 5); cap_ = kCaps[k]; pending_.push_back("SET\tcap\t" + std::to_string(cap_)); }
         }
         if (in.is_pressed(Action::confirm))
@@ -868,13 +872,13 @@ void TorrentDl::update(const InputFrame &in, float dt, app::Feedback &fb)
     if (in.is_pressed(Action::page_prev)) { tab_ = (tab_ + 2) % 3; fb.play(audio::Cue::select, 0.5f); }
     if (in.is_pressed(Action::west)) { page_ = Page::search; if (query_.empty()) { kbd_open_ = true; kbd_.enter(); } fb.play(audio::Cue::modal_open, 0.8f); return; }
     if (tab_ == 2)
-    {   // settings: 0-2 are the number rows, 3-5 where downloads go, 6+ the search sources (toggle on/off, Options
+    {   // settings: 0-4 are the number/choice rows, 5-7 where downloads go, 8+ the search sources (toggle on/off, Options
         // removes a custom one)
         int nsrc; { std::lock_guard<std::mutex> lk(mx_); nsrc = static_cast<int>(srcs_.size()); }
         const int d = in.is_pressed(Action::right) ? 1 : in.is_pressed(Action::left) ? -1 : 0;
         if (in.is_pressed(Action::down)) set_sel_ = std::min(set_sel_ + 1, kSetRows - 1 + nsrc);
         if (in.is_pressed(Action::up)) set_sel_ = std::max(set_sel_ - 1, 0);
-        if (set_sel_ == 3)
+        if (set_sel_ == 5)
         {   // ask where to save: Left = off, Right = on, Cross = flip
             std::lock_guard<std::mutex> lk(mx_);
             const bool want = in.is_pressed(Action::confirm) ? !ask_dir_ : d > 0 ? true : d < 0 ? false : ask_dir_;
@@ -886,25 +890,32 @@ void TorrentDl::update(const InputFrame &in, float dt, app::Feedback &fb)
             }
             return;
         }
-        if (set_sel_ == 4 || set_sel_ == 5)
+        if (set_sel_ == 6 || set_sel_ == 7)
         {   // a default folder: Cross opens the picker on it
             if (in.is_pressed(Action::confirm))
             {
-                std::string start; { std::lock_guard<std::mutex> lk(mx_); start = set_sel_ == 4 ? dir_dl_ : dir_tr_; }
-                open_picker(set_sel_ == 4 ? Picker::dl : Picker::tr, start);
+                std::string start; { std::lock_guard<std::mutex> lk(mx_); start = set_sel_ == 6 ? dir_dl_ : dir_tr_; }
+                open_picker(set_sel_ == 6 ? Picker::dl : Picker::tr, start);
                 fb.play(audio::Cue::modal_open, 0.8f);
             }
             return;
         }
-        if (set_sel_ <= 2)
+        if (set_sel_ <= 4)
         {
             if (d)
             {
                 static const int kCaps[] = {0, 512, 1024, 2048, 5120, 10240};
                 std::lock_guard<std::mutex> lk(mx_);
                 if (set_sel_ == 0) { max_dl_ = std::clamp(max_dl_ + d, 1, 5); pending_.push_back("SET\tmax_dl\t" + std::to_string(max_dl_)); }
-                if (set_sel_ == 1) { max_tr_ = std::clamp(max_tr_ + d, 1, 3); pending_.push_back("SET\tmax_tr\t" + std::to_string(max_tr_)); }
+                if (set_sel_ == 1) { max_tr_ = std::clamp(max_tr_ + d, 1, 5); pending_.push_back("SET\tmax_tr\t" + std::to_string(max_tr_)); }
                 if (set_sel_ == 2) { int k = 0; while (k < 5 && kCaps[k] != cap_) ++k; k = std::clamp(k + d, 0, 5); cap_ = kCaps[k]; pending_.push_back("SET\tcap\t" + std::to_string(cap_)); }
+                if (set_sel_ == 3)
+                {   // connections per download: 1 2 4 8 16
+                    static const int kConns[] = {1, 2, 4, 8, 16};
+                    int k = 0; while (k < 4 && kConns[k] < conns_) ++k;
+                    k = std::clamp(k + d, 0, 4); conns_ = kConns[k]; pending_.push_back("SET\tconns\t" + std::to_string(conns_));
+                }
+                if (set_sel_ == 4) { dns_ = std::clamp(dns_ + d, 0, 3); pending_.push_back("SET\tdns\t" + std::to_string(dns_)); }
                 fb.play(audio::Cue::select, 0.6f);
             }
         }
@@ -1290,24 +1301,26 @@ void TorrentDl::draw_invite(gfx::DrawList &l) const
 void TorrentDl::draw_settings(gfx::DrawList &l) const
 {
     const ui::Fonts &f = context_.fonts;
-    int md, mt, cp; bool ask; std::string ip, pin, ddl, dtr; std::vector<Src> srcs;
-    { std::lock_guard<std::mutex> lk(mx_); md = max_dl_; mt = max_tr_; cp = cap_; ask = ask_dir_; ddl = dir_dl_; dtr = dir_tr_; ip = ip_; pin = pin_; srcs = srcs_; }
+    int md, mt, cp, cn, dn; bool ask; std::string ip, pin, ddl, dtr, pm; std::vector<Src> srcs;
+    { std::lock_guard<std::mutex> lk(mx_); md = max_dl_; mt = max_tr_; cp = cap_; cn = conns_; dn = dns_; ask = ask_dir_; ddl = dir_dl_; dtr = dir_tr_; ip = ip_; pin = pin_; srcs = srcs_; pm = portmap_; }
+    static const char *kDns[] = {"Network's own", "Cloudflare 1.1.1.1", "Google 8.8.8.8", "Quad9 9.9.9.9"};
     const std::string capt = cp <= 0 ? std::string("No limit") : cp >= 1024 ? std::to_string(cp / 1024) + " MB/s" : std::to_string(cp) + " KB/s";
     // the numbers (Left/Right), then where downloads go: ask each time (on/off), and the two default folders (Cross)
     const std::pair<std::string, std::string> rows[kSetRows] = {{"Simultaneous downloads", std::to_string(md)}, {"Active torrents at once", std::to_string(mt)},
-        {"Total speed limit", capt}, {"Ask where to save each download", ask ? "On" : "Off"}, {"Default folder for links", ddl}, {"Default folder for torrents", dtr}};
+        {"Total speed limit", capt}, {"Connections per download", std::to_string(cn)}, {"DNS", kDns[std::clamp(dn, 0, 3)]},
+        {"Ask where to save each download", ask ? "On" : "Off"}, {"Default folder for links", ddl}, {"Default folder for torrents", dtr}};
     for (int i = 0; i < kSetRows; ++i)
     {
-        const float y = 214 + i * 68; const bool on = i == set_sel_;
-        l.bordered_rect({80, y, 1140, 58}, 18, kWhite.with_alpha(on ? 0.12f : 0.06f), on ? 3.0f : 0.0f, on ? Color::rgb(0xecfdf5) : kWhite.with_alpha(0.0f));
-        ui::text(l, f.semibold, rows[i].first, 112, y + 38, 23, kWhite);
-        if (i <= 2) ui::text(l, f.semibold, "<  " + rows[i].second + "  >", 1190, y + 38, 23, on ? kAcc : kSub, gfx::Align::right);
-        else if (i == 3) ui::text(l, f.semibold, rows[i].second, 1190, y + 38, 23, ask ? kAcc : kDim, gfx::Align::right);
+        const float y = 208 + i * 52; const bool on = i == set_sel_;
+        l.bordered_rect({80, y, 1140, 46}, 15, kWhite.with_alpha(on ? 0.12f : 0.06f), on ? 3.0f : 0.0f, on ? Color::rgb(0xecfdf5) : kWhite.with_alpha(0.0f));
+        ui::text(l, f.semibold, rows[i].first, 112, y + 31, 21, kWhite);
+        if (i <= 4) ui::text(l, f.semibold, "<  " + rows[i].second + "  >", 1190, y + 31, 21, on ? kAcc : kSub, gfx::Align::right);
+        else if (i == 5) ui::text(l, f.semibold, rows[i].second, 1190, y + 31, 21, ask ? kAcc : kDim, gfx::Align::right);
         else
         {   // a folder: its path, and how to change it
             float x = 1190;
-            if (on) { x -= ui::text(l, f.regular, "Change", x, y + 37, 18, kAccL, gfx::Align::right) + 8; ui::draw_button(l, f, ui::GlyphStyle::dark(), ui::Button::cross, x - 12, y + 30, 20); x -= 40; }
-            ui::text(l, f.regular, clip_tail(rows[i].second, on ? 34 : 44), x, y + 38, 20, on ? kWhite : kSub, gfx::Align::right);
+            if (on) { x -= ui::text(l, f.regular, "Change", x, y + 30, 18, kAccL, gfx::Align::right) + 8; ui::draw_button(l, f, ui::GlyphStyle::dark(), ui::Button::cross, x - 12, y + 24, 20); x -= 40; }
+            ui::text(l, f.regular, clip_tail(rows[i].second, on ? 34 : 44), x, y + 31, 19, on ? kWhite : kSub, gfx::Align::right);
         }
     }
     // the search sources: every row toggles on/off; a custom row is removed with Options
@@ -1342,6 +1355,12 @@ void TorrentDl::draw_settings(gfx::DrawList &l) const
     ui::text(l, f.regular, ask ? "You choose the folder before" : "Downloads go to the default", 1286, 768, 18, kDim);
     ui::text(l, f.regular, ask ? "each download starts." : "folders set here.", 1286, 792, 18, kDim);
     ui::text(l, f.regular, "Keeps running with the app closed.", 1286, 842, 18, kDim);
+    if (!pm.empty())
+    {   // the torrent port on the router (UPnP / NAT-PMP): open means peers can reach the PS5 too
+        const bool open = pm.find(" open (") != std::string::npos;   // "port N open (UPnP)", not "not opened"
+        ui::text(l, f.semibold, "Torrent port", 1286, 898, 19, kWhite);
+        ui::text(l, f.regular, fit(f.regular, pm.substr(pm.rfind("Router: ", 0) == 0 ? 8 : 0), 17, 540), 1286, 926, 17, open ? kAcc : kDim);
+    }
 }
 void TorrentDl::draw_search(gfx::DrawList &l) const
 {
@@ -1532,7 +1551,7 @@ void TorrentDl::draw(app::Frame &frame) const
         header(l);
         if (tab_ == 2) draw_settings(l); else draw_queue(l);
         if (pick_.open) {} // the picker has hints of its own
-        else if (tab_ == 2 && (set_sel_ == 4 || set_sel_ == 5)) hints(l, {{"x", "Change the folder"}, {"L1 / R1", "Tabs"}, {"sq", "Search"}, {"o", "Back"}});
+        else if (tab_ == 2 && (set_sel_ == 6 || set_sel_ == 7)) hints(l, {{"x", "Change the folder"}, {"L1 / R1", "Tabs"}, {"sq", "Search"}, {"o", "Back"}});
         else if (tab_ == 2) hints(l, {{"\xE2\x86\x90 \xE2\x86\x92", "Change / on-off"}, {"OPTIONS", "Remove source"}, {"L1 / R1", "Tabs"}, {"sq", "Search"}, {"o", "Back"}});
         else hints(l, {{"tri", "Pause / resume"}, {"x", "Actions"}, {"sq", "Search"}, {"OPTIONS", "Options"}, {"L1 / R1", "Tabs"}, {"TOUCHPAD", "Phone panel"}});
     }

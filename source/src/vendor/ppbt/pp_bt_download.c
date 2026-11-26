@@ -40,12 +40,14 @@
 #include <dirent.h>
 
 /* ---- configurazione motore ------------------------------------------ */
-#define BT4_SLOTS        3                    /* contratto UI: 3 slot     */
+#define BT4_SLOTS        PP_BT_SLOTS          /* Torrent & DL: 5 torrents at once (was 3) */
 #define BT4_PEER_PORT    51413
 #define BT4_CFG_DIR      "/data/ps_play/torrents"
-#define BT4_UPLOAD_CAP   512                  /* KB/s: lo streaming prima */
-#define BT4_PEER_GLOBAL  200
-#define BT4_PEER_PER_TOR 60
+/* Torrent & DL: no upload cap (it was 512 KB/s): in BitTorrent the peers you send to send back, so a capped upload
+ * held the download down too. More peers (was 60 per torrent, 200 in all), within what the system lets the service
+ * keep open: see bt4_peer_limits(). */
+#define BT4_PEER_GLOBAL  600
+#define BT4_PEER_PER_TOR 200
 
 typedef struct {
     tr_torrent *tor;         /* NULL = slot libero                        */
@@ -107,6 +109,23 @@ static void bt4_log(const char *fmt, ...)
     /* v7.24: nel log dell'app (prima solo stderr: il motore torrent era invisibile) */
     extern void pp_log_write(const char*, const char*, const char*, ...);
     pp_log_write("torrent", "bt", "%s", buf);
+}
+
+#include <sys/resource.h>
+/* as many peers as the files the service may keep open allow: raise its limit as far as the system lets it, keep 200
+ * for everything else (downloads by link, the web panel, the disk), and share the rest out */
+static void bt4_peer_limits(int *all, int *one)
+{
+    struct rlimit rl;
+    if (getrlimit(RLIMIT_NOFILE, &rl) != 0) return;
+    if (rl.rlim_cur < rl.rlim_max) { struct rlimit up = rl; up.rlim_cur = rl.rlim_max; if (setrlimit(RLIMIT_NOFILE, &up) == 0) rl = up; }
+    if (rl.rlim_cur == RLIM_INFINITY || rl.rlim_cur > 100000) return;
+    {
+        const int room = (int)rl.rlim_cur - 200;
+        if (room < 60) { *all = 60; *one = 40; }
+        else if (room < *all) { *all = room; if (*one > room) *one = room; }
+        bt4_log("peers: up to %d in all, %d per torrent (open files allowed: %d)", *all, *one, (int)rl.rlim_cur);
+    }
 }
 
 /* ---- piccole utility filesystem -------------------------------------- */
@@ -193,6 +212,8 @@ int pp_bt_dl_init(void)
 
     tr_variantInitDict(&d, 0);
     tr_sessionGetDefaultSettings(&d);
+    int peers_all = BT4_PEER_GLOBAL, peers_one = BT4_PEER_PER_TOR;
+    bt4_peer_limits(&peers_all, &peers_one);
 
     tr_variantDictAddStr (&d, TR_KEY_download_dir,              "/data/ps_play/torrents");
     tr_variantDictAddInt (&d, TR_KEY_peer_port,                 BT4_PEER_PORT);
@@ -201,9 +222,10 @@ int pp_bt_dl_init(void)
     tr_variantDictAddBool(&d, TR_KEY_pex_enabled,               true);
     tr_variantDictAddBool(&d, TR_KEY_lpd_enabled,               false); /* no multicast su PS5 */
     tr_variantDictAddInt (&d, TR_KEY_encryption,                TR_ENCRYPTION_PREFERRED);
-    tr_variantDictAddInt (&d, TR_KEY_peer_limit_global,         BT4_PEER_GLOBAL);
-    tr_variantDictAddInt (&d, TR_KEY_peer_limit_per_torrent,    BT4_PEER_PER_TOR);
-    tr_variantDictAddBool(&d, TR_KEY_utp_enabled,               false); /* non compilato */
+    tr_variantDictAddInt (&d, TR_KEY_peer_limit_global,         peers_all);
+    tr_variantDictAddInt (&d, TR_KEY_peer_limit_per_torrent,    peers_one);
+    tr_variantDictAddInt (&d, TR_KEY_upload_slots_per_torrent,  24);   /* default 14: more peers unchoked, more sent back */
+    tr_variantDictAddBool(&d, TR_KEY_utp_enabled,               true);  /* Torrent & DL: uTP built in (many peers prefer it) */
     tr_variantDictAddBool(&d, TR_KEY_port_forwarding_enabled,   false); /* stub */
     tr_variantDictAddBool(&d, TR_KEY_blocklist_enabled,         false);
     tr_variantDictAddBool(&d, TR_KEY_download_queue_enabled,    false); /* gestiamo noi gli slot */
@@ -213,11 +235,10 @@ int pp_bt_dl_init(void)
     tr_variantDictAddBool(&d, TR_KEY_incomplete_dir_enabled,    false); /* path finale = path stream */
     tr_variantDictAddBool(&d, TR_KEY_rename_partial_files,      false); /* niente ".part" */
     tr_variantDictAddBool(&d, TR_KEY_script_torrent_done_enabled, false);
-    tr_variantDictAddBool(&d, TR_KEY_speed_limit_up_enabled,    true);
-    tr_variantDictAddInt (&d, TR_KEY_speed_limit_up,            BT4_UPLOAD_CAP);
+    tr_variantDictAddBool(&d, TR_KEY_speed_limit_up_enabled,    false);
     tr_variantDictAddBool(&d, TR_KEY_ratio_limit_enabled,       false);
     tr_variantDictAddInt (&d, TR_KEY_message_level,             TR_LOG_ERROR);
-    tr_variantDictAddInt (&d, TR_KEY_cache_size_mb,             32); /* v8.05: prima 8 */
+    tr_variantDictAddInt (&d, TR_KEY_cache_size_mb,             64); /* fewer, bigger writes to the disk (was 32) */
 
     sess = tr_sessionInit(BT4_CFG_DIR, false, &d);
     tr_variantFree(&d);
@@ -1194,8 +1215,9 @@ static void *bt4_poller_main(void *arg)
             case BT4C_STREAM_POS: bt4_impl_stream_pos(cmds[i].a, cmds[i].b); break;
             case BT4C_SEED_PAUSE: /* v8.06 */
                 if (g_session) {
-                    tr_sessionLimitSpeed(g_session, TR_UP, true);
-                    tr_sessionSetSpeedLimit_KBps(g_session, TR_UP, cmds[i].a ? 1u : (unsigned)BT4_UPLOAD_CAP);
+                    /* paused seeding: 1 KB/s up; otherwise no cap (Torrent & DL: it was 512 KB/s) */
+                    tr_sessionLimitSpeed(g_session, TR_UP, cmds[i].a != 0);
+                    if (cmds[i].a) tr_sessionSetSpeedLimit_KBps(g_session, TR_UP, 1u);
                 }
                 break;
             }

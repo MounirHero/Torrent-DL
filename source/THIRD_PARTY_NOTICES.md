@@ -32,6 +32,7 @@ PS Play links against the following components. Because of them, PS Play as a wh
 | **FFmpeg** | audio and video decoding, encoding, filters | https://ffmpeg.org · https://github.com/FFmpeg/FFmpeg | FFmpeg developers | GPL-2.0-or-later as built (with x264); its sources are LGPL-2.1-or-later |
 | **x264** | H.264 encoding, through FFmpeg | https://code.videolan.org/videolan/x264 | VideoLAN and x264 contributors | GPL-2.0-or-later |
 | **libtransmission** 3.00 | torrent downloads (ppdl) | https://github.com/transmission/transmission | Transmission project | GPL-2.0 or GPL-3.0 (some files MIT/BSD) |
+| **libutp** (transmission/libutp, commit fda9f4b) | uTP for torrents (Torrent & DL's service, src/vendor/transmission/libutp) | https://github.com/transmission/libutp | BitTorrent, Inc. | MIT |
 | **UxPlay**, from **RPiPlay** | AirPlay receiver (ppcast); includes playfair and llhttp (see below) | https://github.com/FDH2/UxPlay · https://github.com/FD-/RPiPlay | F. Duncanh; Florian Draschbacher | GPL-3.0 |
 | **FGG-PlayPods** / **FGG-PlayPods-GUI** | Bluetooth audio helper (ppbt) | https://github.com/FGGstore/FGG-PlayPods · https://github.com/menfis911/FGG-PlayPods-GUI | StonedModder (original project); FGGstore; menfis911 | GPL-3.0 |
 | **LZ4 Game Compressor** | AMPR LZ4 packing backend (third_party/src/lz4gc), run as PS Play's own payload (ppampr) | https://github.com/gameboy829/PS5-LZ4-Game-Compressor | gameboy829 | GPL-3.0 |

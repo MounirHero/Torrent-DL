@@ -46,6 +46,8 @@ for f in src/vendor/transmission/libtransmission/*.c src/vendor/transmission/dht
     [ "$(basename "$f")" = crypto-utils-fallback.c ] && continue   # the crypto backend is mbedTLS
     cc "$f" "${TRF[@]}"
 done
+# libutp (uTP for torrents) is C++: the same wrapper with clang++ (no exceptions, no RTTI)
+for f in src/vendor/transmission/libutp/*.cpp; do [ -e "$f" ] && PS5_CLANG=/usr/bin/clang++-18 cc "$f" -std=gnu++11 -fno-exceptions -fno-rtti -DPOSIX "-I$TR/libutp"; done
 for f in src/psplay/mbedtls/*.c; do [ -e "$f" ] && cc "$f" "${MBF[@]}"; done
 for f in src/ppcore/*.c; do [ -e "$f" ] && cc "$f" "${PPF[@]}"; done
 

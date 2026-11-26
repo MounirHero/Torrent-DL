@@ -51,6 +51,8 @@
 #endif
 
 void ppdl_log(const char *fmt, ...);
+void ptdl_portmap_start(int port);
+void ptdl_portmap_status(char *out, size_t cap);
 int pp_mkdir_p(const char *path);
 
 static void reply(int fd, const char *s)
@@ -186,7 +188,7 @@ static int handle(int fd)
     }
     else if (strcmp(line, "TLIST") == 0)
     {
-        for (int sl = 0; sl < 3; ++sl)
+        for (int sl = 0; sl < PP_BT_SLOTS; ++sl)
         {
             pp_bt_dl_status st;
             memset(&st, 0, sizeof(st));
@@ -199,6 +201,13 @@ static int handle(int fd)
             reply(fd, row);
         }
         reply(fd, ".\n");
+    }
+    else if (strcmp(line, "PORTMAP") == 0)
+    {   /* whether the torrent port is open on the router */
+        char st[160];
+        ptdl_portmap_status(st, sizeof st);
+        snprintf(out, sizeof(out), "%s\n", st);
+        reply(fd, out);
     }
     else if (strcmp(line, "FREE") == 0)
     {   /* free space on the console storage: the app's own statvfs("/data") sees its sandbox, not the disk */
@@ -282,7 +291,7 @@ static void *standby_watch(void *arg)
             if (items[i].state == PP_DL_QUEUED || items[i].state == PP_DL_ACTIVE ||
                 (items[i].state == PP_DL_PAUSED && strstr(items[i].err, "download hours")))
                 busy = 1;
-        for (int sl = 0; sl < 3 && !busy; ++sl)
+        for (int sl = 0; sl < PP_BT_SLOTS && !busy; ++sl)
         {
             pp_bt_dl_status st;
             memset(&st, 0, sizeof(st));
@@ -383,6 +392,7 @@ int main(void)
     ptdl_web_start(); /* ptdld: the web panel (7777), the PIN, the settings, the torrent guard */
     { pthread_t sw; if (pthread_create(&sw, NULL, standby_watch, NULL) == 0) pthread_detach(sw); } /* v8.13 */
     { pthread_t rs; if (pthread_create(&rs, NULL, restore_torrents, NULL) == 0) pthread_detach(rs); } /* the torrents of the service before */
+    ptdl_portmap_start(51413); /* the torrent port opened on the router (UPnP / NAT-PMP), see ptdld_portmap.c */
 #ifdef PPDL_TEST_CAP
     pp_dl_set_speed_cap(PPDL_TEST_CAP); /* solo per le prove sul PC: download lenti */
 #endif
