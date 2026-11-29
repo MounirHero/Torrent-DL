@@ -69,6 +69,8 @@ int  pp_dl_add_ex(const char *url, const char *dest_dir, const char *fname,
  * can turn into a file is saved as the page it is, and a full list drops its oldest finished entry instead of
  * refusing a new download. Off by default: PS Play keeps its behaviour. */
 void pp_dl_set_accept_any(int on);
+/* Torrent & DL: who unlocks a hoster's page before anything else (its cloud accounts); NULL = nobody. 0 = out is the file. */
+void pp_dl_set_unlocker(int (*fn)(const char *, char *, size_t));
 /* A file that reached the console another way (sent from the web panel), listed as a finished download.
  * dest = the complete file. Returns its id, or -1 when the list has no place. */
 int  pp_dl_add_finished(const char *dest, const char *label, const char *source);

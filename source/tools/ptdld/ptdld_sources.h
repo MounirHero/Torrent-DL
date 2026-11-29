@@ -12,7 +12,8 @@
 #define PTDL_CUSTOM_MAX 12
 
 /* one search result (same shape ptdld_web.c already used) */
-typedef struct { char title[256], link[2048], source[64]; long long size; int seeds, peers; } ptdl_hit;
+/* cloud: the connected service that already has it (ready at once), "" when none does */
+typedef struct { char title[256], link[2048], source[64]; long long size; int seeds, peers; char cloud[24]; } ptdl_hit;
 
 /* a user-added Torznab/Jackett-style source: a base URL and an API key */
 typedef struct { char name[64], url[512], key[96]; int on; } ptdl_custom;

@@ -85,8 +85,40 @@ int pp_bt_dl_slot_status(int slot, pp_bt_dl_status *st)
     st->status = status; st->progress = progress; st->paused = paused; st->peers_connected = 23;
     st->pieces_total = 1840; st->pieces_done = 1840 * progress / 100;
     st->down_speed_kbps = paused ? 0 : 1740; snprintf(st->name, sizeof st->name, "%s", name[0] ? name : "Open.Movie.2026.1080p");
+    extern int g_bt_seq;
+    st->await_pick = access("/data/ptdl/test_bt_await", F_OK) == 0; st->seq = g_bt_seq;
+    if (st->await_pick) { st->paused = 1; st->down_speed_kbps = 0; }
     return 0;
 }
+/* choosing its files: the four of the detail panel and a season's worth more, their choices kept here */
+int g_bt_seq = 0;
+static int g_fmode[16] = {2, 2, 2, 0, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2};
+void pp_bt_dl_set_defaults(int seq, int pick) { (void)seq; (void)pick; }
+int pp_bt_dl_slot_files(int slot, pp_bt_dl_file *out, int max)
+{
+    pp_bt_dl_status st;
+    if (pp_bt_dl_slot_status(slot, &st) != 0) return -1;
+    static const char *kFile[] = {"%s.mkv", "Subs/%s.it.srt", "Subs/%s.en.srt", "Extras/Making Of.mkv", "Extras/Interview.mkv",
+                                  "Extras/Trailer.mkv", "Extras/Deleted Scenes.mkv", "Poster.jpg", "Soundtrack/01 Open Water.flac",
+                                  "Soundtrack/02 Harbour Lights.flac", "Soundtrack/03 Paper Sails.flac", "Soundtrack/04 Low Tide.flac"};
+    static const long long kSize[] = {4402341478LL, 86016, 82944, 641728512LL, 402653184LL, 98566144LL, 734003200LL, 2457600,
+                                      41943040, 38797312, 45088768, 36700160};
+    int n = 0;
+    for (int i = 0; i < 12 && n < max; ++i, ++n)
+    {
+        snprintf(out[n].name, sizeof out[n].name, kFile[i], st.name);
+        out[n].index = i; out[n].size = kSize[i]; out[n].wanted = g_fmode[i] != 0;
+        out[n].priority = g_fmode[i] == 1 ? -1 : g_fmode[i] == 3 ? 1 : 0;
+        out[n].pct = !out[n].wanted ? 0 : i == 0 ? st.progress - 2 : i < 3 ? 100 : st.await_pick ? 0 : 12;
+    }
+    return n;
+}
+void pp_bt_dl_slot_file_set(int slot, int idx, int mode)
+{
+    (void)slot;
+    for (int i = 0; i < 16; ++i) if (idx < 0 || idx == i) g_fmode[i] = mode;
+}
+void pp_bt_dl_slot_seq(int slot, int on) { (void)slot; g_bt_seq = on != 0; }
 /* the detail panel of that torrent: invented sizes, a piece map that follows its progress, four peers (documentation
  * addresses) and four files, the last one left out */
 int pp_bt_dl_slot_detail(int slot, pp_bt_dl_detail *d)
@@ -127,7 +159,7 @@ int pp_bt_dl_slot_detail(int slot, pp_bt_dl_detail *d)
     return 0;
 }
 int pp_bt_dl_restore(void) { return 0; }
-void pp_bt_dl_slot_pause(int slot, int on) { (void)slot; (void)on; }
+void pp_bt_dl_slot_pause(int slot, int on) { (void)slot; if (!on) remove("/data/ptdl/test_bt_await"); }
 void pp_bt_dl_slot_stop(int slot) { if (slot == 0) remove(BT_FILE); }
 const char *pp_bt_dl_slot_stream_path(int slot) { (void)slot; return ""; }
 /* starting a torrent is recorded in /data/ptdl/test_started (what, where): the tests read it. A .torrent is taken

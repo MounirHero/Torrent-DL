@@ -21,6 +21,7 @@
 #include "pp_dl_engine.h"
 #include "pp_bt_download.h"
 #include "ptdld_sources.h"
+#include "ptdld_cloud.h"
 #include <arpa/inet.h>
 #include <curl/curl.h>
 #include <dirent.h>
@@ -66,13 +67,16 @@ typedef struct
     ptdl_srccfg src;
     int ask_dir;
     int conns, dns;   /* connections per download by link (1-16); DNS: 0 the network's, 1 Cloudflare, 2 Google, 3 Quad9 */
+    int cloud_tr, cloud_links;   /* torrents through a connected cloud account; hosters' links unlocked by it */
+    int pick_files, seq;         /* a new torrent waits for its files to be chosen; its pieces come in order */
     char dir_dl[256], dir_tr[256];
     char recent[PTDL_RECENT_MAX][256];
     int recent_n;
 } ptdl_cfg;
 static ptdl_cfg g_cfg = {.max_dl = 3, .max_tr = 3, .cap = 0,
                          .src = {.tcsv = 1, .tpb = 1, .yts = 1, .eztv = 1, .nyaa = 1, .prowlarr_on = 1, .jackett_on = 1},
-                         .ask_dir = 1, .conns = 8, .dns = 1, .dir_dl = DIR_DL, .dir_tr = DIR_TR};
+                         .ask_dir = 1, .conns = 8, .dns = 1, .cloud_tr = 1, .cloud_links = 1, .pick_files = 0, .seq = 0,
+                         .dir_dl = DIR_DL, .dir_tr = DIR_TR};
 static char g_pin[8] = "";
 static pthread_mutex_t g_mx = PTHREAD_MUTEX_INITIALIZER;
 
@@ -88,6 +92,7 @@ static void cfg_save(void)
     for (int i = 0; i < s->custom_n && i < PTDL_CUSTOM_MAX; ++i)   /* one line per custom source: name|url|key|on */
         fprintf(f, "custom=%s|%s|%s|%d\n", s->custom[i].name, s->custom[i].url, s->custom[i].key, s->custom[i].on);
     fprintf(f, "ask_dir=%d\ndir_dl=%s\ndir_tr=%s\nconns=%d\ndns=%d\n", g_cfg.ask_dir, g_cfg.dir_dl, g_cfg.dir_tr, g_cfg.conns, g_cfg.dns);
+    fprintf(f, "cloud_tr=%d\ncloud_links=%d\npick_files=%d\nseq=%d\n", g_cfg.cloud_tr, g_cfg.cloud_links, g_cfg.pick_files, g_cfg.seq);
     for (int i = g_cfg.recent_n - 1; i >= 0; --i)   /* oldest first: loading puts each one in front again */
         fprintf(f, "recent=%s\n", g_cfg.recent[i]);
     fclose(f);
@@ -100,6 +105,8 @@ static void cfg_apply(void)
     pp_dl_set_connections(g_cfg.conns);
     extern void ptdl_dns_set(int which);
     ptdl_dns_set(g_cfg.dns);
+    ptdl_cloud_set_opts(g_cfg.cloud_tr, g_cfg.cloud_links);
+    pp_bt_dl_set_defaults(g_cfg.seq, g_cfg.pick_files);
 }
 /* append a custom source from a "name|url|key|on" record (used by load and by the add endpoint) */
 static int custom_add(const char *name, const char *url, const char *key, int on)
@@ -262,6 +269,10 @@ static void cfg_set(const char *k, const char *v)
     else if (!strcmp(k, "ask_dir")) g_cfg.ask_dir = atoi(v) != 0;
     else if (!strcmp(k, "conns")) g_cfg.conns = clampi(atoi(v), 1, 16);
     else if (!strcmp(k, "dns")) g_cfg.dns = clampi(atoi(v), 0, 3);
+    else if (!strcmp(k, "cloud_tr")) g_cfg.cloud_tr = atoi(v) != 0;
+    else if (!strcmp(k, "cloud_links")) g_cfg.cloud_links = atoi(v) != 0;
+    else if (!strcmp(k, "pick_files")) g_cfg.pick_files = atoi(v) != 0;
+    else if (!strcmp(k, "seq")) g_cfg.seq = atoi(v) != 0;
     else if (!strcmp(k, "dir_dl")) { if (ptdl_dir_ok(v)) snprintf(g_cfg.dir_dl, sizeof g_cfg.dir_dl, "%s", v); }
     else if (!strcmp(k, "dir_tr")) { if (ptdl_dir_ok(v)) snprintf(g_cfg.dir_tr, sizeof g_cfg.dir_tr, "%s", v); }
     else if (!strcmp(k, "recent")) recent_note(v);
@@ -434,6 +445,26 @@ static int fetch_torrent_link(const char *url_in, tbuf *out, char *magnet, size_
     }
     return 0;
 }
+/* A .torrent on disk: to the cloud when a connected account takes torrents (its magnet, the file kept for the way back
+ * to the torrent engine), otherwise to the torrent engine. A slot (>= 0), 2000 + a cloud job, or -1. */
+static int torrent_file_start(const char *path, const char *dir, const char *label, int paused)
+{
+    FILE *f = fopen(path, "rb");
+    if (f)
+    {
+        static unsigned char buf[16 << 20]; static pthread_mutex_t bm = PTHREAD_MUTEX_INITIALIZER;
+        pthread_mutex_lock(&bm);
+        const size_t n = fread(buf, 1, sizeof buf, f);
+        fclose(f);
+        char mag[2048];
+        const int ok = ptdl_cloud_magnet_of(buf, n, mag, sizeof mag) == 0;
+        pthread_mutex_unlock(&bm);
+        if (ok) { const int j = ptdl_cloud_try(mag, path, dir, label, paused); if (j >= 0) return 2000 + j; }
+    }
+    const int sl = pp_bt_dl_start_torrent_file(path, dir);
+    if (sl >= 0 && paused) pp_bt_dl_slot_pause(sl, 1);
+    return sl;
+}
 typedef struct { char url[4096], label[256], dir[256]; int paused, chosen; } tlink;
 static void *torrent_link_thread(void *arg)
 {
@@ -442,7 +473,7 @@ static void *torrent_link_thread(void *arg)
     const int r = fetch_torrent_link(t->url, &b, magnet, sizeof magnet, ct, sizeof ct);
     int sl = -1;
     char err[200] = "";
-    if (r == 2) sl = pp_bt_dl_start_magnet(magnet, t->dir);
+    if (r == 2) { const int j = ptdl_cloud_try(magnet, NULL, t->dir, t->label, t->paused); sl = j >= 0 ? 2000 + j : pp_bt_dl_start_magnet(magnet, t->dir); }
     else if (r == 1)
     {   /* kept in incoming/, like a .torrent sent from the panel: the torrent engine reads it from a file */
         static int seq; char path[400];
@@ -450,11 +481,11 @@ static void *torrent_link_thread(void *arg)
         pp_mkdir_p(PPDL_DIR "/incoming");
         snprintf(path, sizeof path, PPDL_DIR "/incoming/link-%ld-%d.torrent", (long)time(NULL), mine);
         FILE *f = fopen(path, "wb");
-        if (f) { fwrite(b.p, 1, b.n, f); fclose(f); sl = pp_bt_dl_start_torrent_file(path, t->dir); }
+        if (f) { fwrite(b.p, 1, b.n, f); fclose(f); sl = torrent_file_start(path, t->dir, t->label, t->paused); }
     }
     free(b.p);
     if (r && sl < 0) pp_bt_dl_last_error(err, sizeof err);
-    if (r && sl >= 0 && t->paused) pp_bt_dl_slot_pause(sl, 1);
+    if (r == 2 && sl >= 0 && sl < 2000 && t->paused) pp_bt_dl_slot_pause(sl, 1);
     ppdl_log("web: torrent link -> %s (%s)%s%s", r == 2 ? "magnet" : r == 1 ? ".torrent" : "not a torrent: plain download", t->dir,
              sl >= 0 ? "" : r ? ", not started: " : "", sl >= 0 ? "" : err);
     if (!r)
@@ -496,7 +527,9 @@ int ptdl_add_full(const char *url, const char *label, const char *dir, int pause
         return 0;
     }
     if (torrent)
-    {
+    {   /* a connected cloud account takes it first (ptdld_cloud.c); otherwise the torrent engine */
+        const int cj = ptdl_cloud_try(url, NULL, d, label, paused);
+        if (cj >= 0) { ppdl_log("web: magnet -> cloud job %d (%s)", cj, d); return 2000 + cj; }
         const int sl = pp_bt_dl_start_magnet(url, d);
         ppdl_log("web: magnet -> slot %d (%s)", sl, d);
         if (sl >= 0 && paused) pp_bt_dl_slot_pause(sl, 1);
@@ -526,7 +559,8 @@ static void state_json(sbuf *b)
     }
     sb_printf(b, "\"pin_ok\":1,\"free\":%lld,\"settings\":{\"max_dl\":%d,\"max_tr\":%d,\"cap\":%d,\"prowlarr\":", free_b, g_cfg.max_dl, g_cfg.max_tr, g_cfg.cap);
     sb_json_str(b, s->prowlarr); sb_puts(b, ",\"jackett\":"); sb_json_str(b, s->jackett);
-    sb_printf(b, ",\"prowlarr_key\":%d,\"jackett_key\":%d,\"ask_dir\":%d,\"conns\":%d,\"dns\":%d,\"dir_dl\":", s->prowlarr_key[0] != 0, s->jackett_key[0] != 0, g_cfg.ask_dir, g_cfg.conns, g_cfg.dns);
+    sb_printf(b, ",\"prowlarr_key\":%d,\"jackett_key\":%d,\"ask_dir\":%d,\"conns\":%d,\"dns\":%d,\"cloud_tr\":%d,\"cloud_links\":%d,\"pick_files\":%d,\"seq\":%d,\"dir_dl\":",
+              s->prowlarr_key[0] != 0, s->jackett_key[0] != 0, g_cfg.ask_dir, g_cfg.conns, g_cfg.dns, g_cfg.cloud_tr, g_cfg.cloud_links, g_cfg.pick_files, g_cfg.seq);
     sb_json_str(b, g_cfg.dir_dl); sb_puts(b, ",\"dir_tr\":"); sb_json_str(b, g_cfg.dir_tr); sb_puts(b, ",\"recent\":[");
     for (int i = 0; i < g_cfg.recent_n; ++i) { if (i) sb_puts(b, ","); sb_json_str(b, g_cfg.recent[i]); }
     sb_puts(b, "]},");
@@ -554,12 +588,17 @@ static void state_json(sbuf *b)
         pp_bt_dl_status st; memset(&st, 0, sizeof st);
         if (pp_bt_dl_slot_status(sl, &st) != 0 || st.status == 0) continue;
         const char *s = st.paused ? "paused" : st.status == 5 ? "error" : st.status == 4 ? "seeding" : "active";
-        sb_printf(b, "%s{\"id\":\"t%d\",\"kind\":\"bt\",\"state\":\"%s\",\"progress\":%d,\"peers\":%d,\"pieces\":%d,\"pieces_total\":%d,\"kbps\":%.0f,\"label\":", first ? "" : ",",
-                  sl, s, st.progress, st.peers_connected, st.pieces_done, st.pieces_total, (double)st.down_speed_kbps);
+        sb_printf(b, "%s{\"id\":\"t%d\",\"kind\":\"bt\",\"state\":\"%s\",\"progress\":%d,\"peers\":%d,\"pieces\":%d,\"pieces_total\":%d,\"kbps\":%.0f,\"await\":%d,\"seq\":%d,\"label\":", first ? "" : ",",
+                  sl, s, st.progress, st.peers_connected, st.pieces_done, st.pieces_total, (double)st.down_speed_kbps, st.await_pick, st.seq);
         const char *sp = pp_bt_dl_slot_stream_path(sl);   /* the torrent's file where it is being written, once known */
         sb_json_str(b, st.name[0] ? st.name : "torrent"); sb_puts(b, ",\"dest\":"); sb_json_str(b, sp && *sp ? sp : g_cfg.dir_tr);
         sb_puts(b, ",\"err\":"); sb_json_str(b, st.error_msg); sb_puts(b, "}");
         first = 0;
+    }
+    {   /* torrents the cloud is downloading (ptdld_cloud.c): ",{...},{...}" */
+        char *cj = ptdl_cloud_jobs_json();
+        if (cj && cj[0]) sb_puts(b, first ? cj + 1 : cj);
+        free(cj);
     }
     sb_puts(b, "]}");
 }
@@ -572,6 +611,7 @@ int ptdl_search(const char *q, ptdl_hit *out, int max)
     ptdl_srccfg s;
     pthread_mutex_lock(&g_mx); s = g_cfg.src; pthread_mutex_unlock(&g_mx);
     const int n = ptdl_sources_search(q, &s, out, max);
+    ptdl_cloud_mark_cached(out, n);   /* what a connected cloud account already has: ready at once */
     ppdl_log("search: %d results for \"%s\"", n, q ? q : "");
     return n;
 }
@@ -759,7 +799,7 @@ static void web_upload(int fd, const char *req, const char *first, size_t first_
     const char *shown = strrchr(final, '/') + 1;
     if (is_torrent)
     {
-        const int sl = pp_bt_dl_start_torrent_file(final, tdir);
+        const int sl = torrent_file_start(final, tdir, "", 0);
         char err[200] = ""; if (sl < 0) pp_bt_dl_last_error(err, sizeof err);
         ppdl_log("web: .torrent %s -> slot %d (%s)%s%s", name, sl, tdir, sl < 0 ? ": " : "", err);
         sbuf b = {0}; sb_printf(&b, "{\"ok\":%d,\"torrent\":1,\"slot\":%d,\"name\":", sl >= 0, sl); sb_json_str(&b, name);
@@ -824,7 +864,7 @@ static void *serve(void *arg)
         char path[400]; pp_mkdir_p(PPDL_DIR "/incoming"); snprintf(path, sizeof path, PPDL_DIR "/incoming/%s", name);
         FILE *f = fopen(path, "wb"); int sl = -1;
         char dir[256]; upload_dir(req, 1, dir, sizeof dir);
-        if (f) { fwrite(body, 1, bn, f); fclose(f); pp_mkdir_p(dir); sl = pp_bt_dl_start_torrent_file(path, dir); }
+        if (f) { fwrite(body, 1, bn, f); fclose(f); pp_mkdir_p(dir); sl = torrent_file_start(path, dir, "", 0); }
         ppdl_log("web: .torrent %s -> slot %d (%s)", name, sl, dir);
         char err[200] = ""; if (sl < 0) pp_bt_dl_last_error(err, sizeof err);
         sbuf b = {0}; sb_printf(&b, "{\"ok\":%d,\"slot\":%d,\"err\":", sl >= 0, sl); sb_json_str(&b, err); sb_puts(&b, "}");
@@ -833,7 +873,8 @@ static void *serve(void *arg)
     else if (!strcmp(target, "/api/cmd") && !strcmp(method, "POST"))
     {
         char verb[16], id[16]; form_get(body ? body : "", "verb", verb, sizeof verb); form_get(body ? body : "", "id", id, sizeof id);
-        if (id[0] == 't')
+        if (id[0] == 'c') ptdl_cloud_job_cmd(verb, atoi(id + 1));
+        else if (id[0] == 't')
         {
             const int sl = atoi(id + 1);
             if (!strcmp(verb, "pause")) pp_bt_dl_slot_pause(sl, 1);
@@ -851,7 +892,7 @@ static void *serve(void *arg)
     {
         static const char *keys[] = {"max_dl", "max_tr", "cap", "prowlarr", "prowlarr_key", "jackett", "jackett_key",
                                      "src_tcsv", "src_tpb", "src_yts", "src_eztv", "src_nyaa", "prowlarr_on", "jackett_on",
-                                     "ask_dir", "dir_dl", "dir_tr", "conns", "dns"};
+                                     "ask_dir", "dir_dl", "dir_tr", "conns", "dns", "cloud_tr", "cloud_links", "pick_files", "seq"};
         pthread_mutex_lock(&g_mx);
         for (int i = 0; i < (int)(sizeof keys / sizeof keys[0]); ++i) { char v[300]; if (form_get(body ? body : "", keys[i], v, sizeof v)) cfg_set(keys[i], v); }
         cfg_save(); cfg_apply(); pthread_mutex_unlock(&g_mx);
@@ -916,11 +957,67 @@ static void *serve(void *arg)
         for (int i = 0; i < nh; ++i)
         {
             sb_printf(&b, "%s{\"size\":%lld,\"seeds\":%d,\"peers\":%d,\"title\":", i ? "," : "", hits[i].size, hits[i].seeds, hits[i].peers);
-            sb_json_str(&b, hits[i].title); sb_puts(&b, ",\"link\":"); sb_json_str(&b, hits[i].link); sb_puts(&b, ",\"source\":"); sb_json_str(&b, hits[i].source); sb_puts(&b, "}");
+            sb_json_str(&b, hits[i].title); sb_puts(&b, ",\"link\":"); sb_json_str(&b, hits[i].link); sb_puts(&b, ",\"source\":"); sb_json_str(&b, hits[i].source);
+            sb_puts(&b, ",\"cloud\":"); sb_json_str(&b, hits[i].cloud); sb_puts(&b, "}");
         }
         sb_puts(&b, "]}");
         pthread_mutex_unlock(&smx);
         respond(fd, 200, "application/json", b.p, b.n, NULL); free(b.p);
+    }
+    else if (!strcmp(target, "/api/accounts"))
+    {   /* the cloud accounts and any sign-in in progress */
+        char *j = ptdl_cloud_accounts_json(); json_reply(fd, j ? j : "{}"); free(j);
+    }
+    else if (!strcmp(target, "/api/account") && !strcmp(method, "POST"))
+    {   /* id=<service>&action=login|key|off|use|cancel&value=<the key, or 0/1> */
+        char id[16], act[16], val[600];
+        form_get(body ? body : "", "id", id, sizeof id); form_get(body ? body : "", "action", act, sizeof act); form_get(body ? body : "", "value", val, sizeof val);
+        char *j = ptdl_cloud_account_action(id, act, val); json_reply(fd, j ? j : "{\"ok\":0}"); free(j);
+    }
+    else if (!strcmp(target, "/api/cloud"))
+    {   /* ?id=<service>&parent=<folder or torrent>: what is in the service's cloud */
+        char id[16], parent[1100]; form_get(query, "id", id, sizeof id); form_get(query, "parent", parent, sizeof parent);
+        char *j = ptdl_cloud_list_json(id, parent); json_reply(fd, j ? j : "{\"ok\":0}"); free(j);
+    }
+    else if (!strcmp(target, "/api/cloudget") && !strcmp(method, "POST"))
+    {   /* id, kind (d|f), item, dir: files from the cloud to the PS5 */
+        char id[16], kind[4], item[1100], dir[256];
+        form_get(body ? body : "", "id", id, sizeof id); form_get(body ? body : "", "kind", kind, sizeof kind);
+        form_get(body ? body : "", "item", item, sizeof item); form_get(body ? body : "", "dir", dir, sizeof dir);
+        char d[256]; pthread_mutex_lock(&g_mx); dir_pick(dir, 0, d, sizeof d); pthread_mutex_unlock(&g_mx);
+        const int q = ptdl_cloud_get(id, kind, item, d, 0);
+        char r[80]; snprintf(r, sizeof r, "{\"ok\":%d,\"files\":%d}", q > 0, q); json_reply(fd, r);
+    }
+    else if (!strcmp(target, "/api/files"))
+    {   /* GET ?id=t<slot>: every file of a torrent. POST id, i (-1 = all), mode (0 skip .. 3 high) | seq=0/1 | start=1 */
+        char id[16]; form_get(!strcmp(method, "POST") && body ? body : query, "id", id, sizeof id);
+        const int sl = id[0] == 't' ? atoi(id + 1) : -1;
+        if (!strcmp(method, "POST"))
+        {
+            char iv[16] = "", mv[8] = "", sq[8] = "", go[8] = "";
+            form_get(body ? body : "", "i", iv, sizeof iv); form_get(body ? body : "", "mode", mv, sizeof mv);
+            form_get(body ? body : "", "seq", sq, sizeof sq); form_get(body ? body : "", "start", go, sizeof go);
+            if (mv[0]) pp_bt_dl_slot_file_set(sl, iv[0] ? atoi(iv) : -1, atoi(mv));
+            if (sq[0]) pp_bt_dl_slot_seq(sl, atoi(sq));
+            if (go[0]) pp_bt_dl_slot_pause(sl, 0);
+            json_reply(fd, "{\"ok\":1}");
+        }
+        else
+        {
+            static pp_bt_dl_file fl[600]; static pthread_mutex_t fm = PTHREAD_MUTEX_INITIALIZER;
+            pthread_mutex_lock(&fm);
+            const int nf = pp_bt_dl_slot_files(sl, fl, 600);
+            pp_bt_dl_status st; memset(&st, 0, sizeof st); pp_bt_dl_slot_status(sl, &st);
+            sbuf b = {0}; sb_printf(&b, "{\"ok\":%d,\"await\":%d,\"seq\":%d,\"name\":", nf >= 0, st.await_pick, st.seq); sb_json_str(&b, st.name); sb_puts(&b, ",\"files\":[");
+            for (int i = 0; i < nf; ++i)
+            {
+                sb_printf(&b, "%s{\"i\":%d,\"w\":%d,\"p\":%d,\"size\":%lld,\"pct\":%d,\"name\":", i ? "," : "", fl[i].index, fl[i].wanted, fl[i].priority, fl[i].size, fl[i].pct);
+                sb_json_str(&b, fl[i].name); sb_puts(&b, "}");
+            }
+            sb_puts(&b, "]}");
+            pthread_mutex_unlock(&fm);
+            respond(fd, 200, "application/json", b.p, b.n, NULL); free(b.p);
+        }
     }
     else respond(fd, 404, "application/json", "{\"ok\":0}", 8, NULL);
     free(body); free(req); close(fd);
@@ -1088,6 +1185,7 @@ void ptdl_web_start(void)
     curl_global_init(CURL_GLOBAL_DEFAULT);
     pp_dl_set_accept_any(1);   /* Torrent & DL downloads every link, whatever the file's name or type (pp_dl_engine.h) */
     cfg_load(); pin_load();
+    ptdl_cloud_start();   /* the cloud accounts (ptdld_cloud.c), after the settings: they say whether it is used */
     upload_sweep();
     pthread_t t;
     if (pthread_create(&t, NULL, web_main, NULL) == 0) pthread_detach(t);
@@ -1098,12 +1196,14 @@ void ptdl_web_start(void)
 int ptdl_control(int fd, const char *line, void (*reply)(int, const char *))
 {
     char out[1024];
+    if (ptdl_cloud_control(fd, line, reply)) return 1;   /* ACC*, CLOUD*, CJOB* */
     if (!strcmp(line, "PIN")) { snprintf(out, sizeof out, "%s\n", g_pin); reply(fd, out); return 1; }
     if (!strcmp(line, "NEWPIN")) { ptdl_pin_new(); snprintf(out, sizeof out, "%s\n", g_pin); reply(fd, out); return 1; }
     if (!strcmp(line, "SETTINGS"))
-    {   /* max_dl max_tr cap prowlarr jackett prowlarr_key? jackett_key? ask_dir dir_dl dir_tr conns dns */
-        snprintf(out, sizeof out, "%d\t%d\t%d\t%s\t%s\t%d\t%d\t%d\t%s\t%s\t%d\t%d\n", g_cfg.max_dl, g_cfg.max_tr, g_cfg.cap, g_cfg.src.prowlarr, g_cfg.src.jackett,
-                 g_cfg.src.prowlarr_key[0] != 0, g_cfg.src.jackett_key[0] != 0, g_cfg.ask_dir, g_cfg.dir_dl, g_cfg.dir_tr, g_cfg.conns, g_cfg.dns);
+    {   /* max_dl max_tr cap prowlarr jackett prowlarr_key? jackett_key? ask_dir dir_dl dir_tr conns dns cloud_tr cloud_links pick_files seq */
+        snprintf(out, sizeof out, "%d\t%d\t%d\t%s\t%s\t%d\t%d\t%d\t%s\t%s\t%d\t%d\t%d\t%d\t%d\t%d\n", g_cfg.max_dl, g_cfg.max_tr, g_cfg.cap, g_cfg.src.prowlarr, g_cfg.src.jackett,
+                 g_cfg.src.prowlarr_key[0] != 0, g_cfg.src.jackett_key[0] != 0, g_cfg.ask_dir, g_cfg.dir_dl, g_cfg.dir_tr, g_cfg.conns, g_cfg.dns,
+                 g_cfg.cloud_tr, g_cfg.cloud_links, g_cfg.pick_files, g_cfg.seq);
         reply(fd, out); return 1;
     }
     if (!strncmp(line, "DIRS\t", 5) || !strcmp(line, "DIRS"))
@@ -1188,7 +1288,7 @@ int ptdl_control(int fd, const char *line, void (*reply)(int, const char *))
         for (int i = 0; i < nh; ++i)
         {
             for (char *c = hits[i].title; *c; ++c) if (*c == '\t' || *c == '\n') *c = ' ';
-            char row[2600]; snprintf(row, sizeof row, "%lld\t%d\t%d\t%s\t%s\t%s\n", hits[i].size, hits[i].seeds, hits[i].peers, hits[i].source, hits[i].title, hits[i].link);
+            char row[2700]; snprintf(row, sizeof row, "%lld\t%d\t%d\t%s\t%s\t%s\t%s\n", hits[i].size, hits[i].seeds, hits[i].peers, hits[i].source, hits[i].title, hits[i].link, hits[i].cloud);
             reply(fd, row);
         }
         reply(fd, ".\n"); return 1;

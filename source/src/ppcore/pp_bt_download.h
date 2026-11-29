@@ -21,6 +21,8 @@ typedef struct {
     char error_msg[256];
     char last_log[200];  /* ultimo evento motore (diagnostica live) */
     int  paused;       /* 1 = download in pausa (stato conservato) */
+    int  await_pick;   /* Torrent & DL: paused until its files are chosen */
+    int  seq;          /* pieces in order */
 } pp_bt_dl_status;
 
 int  pp_bt_dl_start_magnet(const char *magnet, const char *download_dir);
@@ -76,6 +78,13 @@ int  pp_bt_dl_slot_detail(int slot, pp_bt_dl_detail *d); /* 0 = filled, -1 = no 
 /* Torrent & DL: start again the torrents the service had when it stopped (its list, or the first time the torrents
  * libtransmission saved progress for in the last two days). Call once when the service starts. Returns how many. */
 int  pp_bt_dl_restore(void);
+/* Torrent & DL: how a new torrent starts (pieces in order; wait for its files to be chosen) */
+void pp_bt_dl_set_defaults(int seq, int pick);
+/* every file of a torrent, to choose them: index (libtransmission's), wanted, priority (-1 low, 0 normal, 1 high) */
+typedef struct { int index; char name[200]; long long size; int pct; int wanted; int priority; } pp_bt_dl_file;
+int  pp_bt_dl_slot_files(int slot, pp_bt_dl_file *out, int max);   /* how many, -1 = no torrent in the slot */
+void pp_bt_dl_slot_file_set(int slot, int idx, int mode);         /* mode 0 skip, 1 low, 2 normal, 3 high; idx -1 = all */
+void pp_bt_dl_slot_seq(int slot, int on);
 
 #ifdef __cplusplus
 }

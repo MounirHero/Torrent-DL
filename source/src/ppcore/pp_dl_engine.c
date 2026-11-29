@@ -1128,8 +1128,15 @@ static int dl_resolve_mediafire(const char *page_url, char *out, size_t osz) {
 /* Risolve una pagina di hosting nel link diretto al file. 0 = ok. */
 /* v7.21: ultima risoluzione bloccata da captcha/browser (letta dal worker subito dopo) */
 static volatile int g_resolve_blocked;
+/* Torrent & DL: a connected cloud account (Real-Debrid, AllDebrid...) unlocks a hoster's page first, at its full speed */
+static int (*volatile g_unlocker)(const char *, char *, size_t);
+void pp_dl_set_unlocker(int (*fn)(const char *, char *, size_t)) { g_unlocker = fn; }
 static int dl_resolve_direct(const char *page_url, char *out, size_t osz) {
     g_resolve_blocked = 0;
+    if (g_unlocker && g_unlocker(page_url, out, osz) == 0 && out[0]) {
+        pp_dl_elog("RESOLVE engine=cloud url=%s", page_url);
+        return 0;
+    }
     /* v101.97: PRIMA il resolver completo di pp_resolver.c (YetiShare POST
      * op=download2 -> 302 dlproxy, datanodes, vikingfile, akirabox,
      * buzzheavier), POI il fallback locale. Prima questo motore usava solo

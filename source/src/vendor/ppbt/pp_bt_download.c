@@ -65,9 +65,16 @@ typedef struct {
     long long   rate_down_b, rate_up_b;
     long long   rate_ms;
     float       rate_down_kbps, rate_up_kbps;
+    int         await_pick;  /* Torrent & DL: held until the user chooses its files (paused once the files are known) */
+    int         seq;         /* pieces in order (watching while it downloads), rather than the rarest first */
 } bt4_slot;
 
 static bt4_slot        g_slots[BT4_SLOTS];
+/* How a new torrent starts: pieces in order (PS Play streams what it downloads: on by default), and whether it waits
+ * for its files to be chosen (Torrent & DL's "Choose files first"). ptdld sets both (pp_bt_dl_set_defaults). Torrents
+ * started again after a restart never wait (g_restoring). */
+static int g_seq_default = 1, g_pick_default = 0, g_restoring = 0;
+void pp_bt_dl_set_defaults(int seq, int pick) { g_seq_default = seq != 0; g_pick_default = pick != 0; }
 static pthread_mutex_t g_mtx = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t g_init_mtx = PTHREAD_MUTEX_INITIALIZER; /* v7.24: solo per l'avvio */
 /* v7.24: lettura di stato non bloccante (chiamata ogni frame dall'UI e dal WebUI) */
@@ -364,7 +371,7 @@ static int bt4_start_common(tr_ctor *ctor, const char *download_dir,
             /* gia' presente in uno slot: riavvialo e riusa lo slot */
             bt4_slot *s = &g_slots[sl];
             s->paused = 0;
-            tr_torrentSetSequentialDownload(s->tor, true);
+            tr_torrentSetSequentialDownload(s->tor, s->seq != 0);
             tr_torrentStart(s->tor);
             g_last_slot = sl;
             bt4_log("START dup -> slot %d ripreso", sl);
@@ -380,7 +387,8 @@ static int bt4_start_common(tr_ctor *ctor, const char *download_dir,
                 snprintf(s->dir, sizeof(s->dir), "%s", download_dir);
                 snprintf(s->name, sizeof(s->name), "%s", tr_torrentName(old));
                 if (magnet_keep) snprintf(s->magnet, sizeof(s->magnet), "%s", magnet_keep);
-                tr_torrentSetSequentialDownload(old, true);
+                s->seq = g_seq_default;
+                tr_torrentSetSequentialDownload(old, s->seq != 0);
                 tr_torrentStart(old);
                 g_last_slot = sl;
                 bt4_log("START dup (not in a slot) -> adopted in slot %d", sl);
@@ -417,9 +425,16 @@ static int bt4_start_common(tr_ctor *ctor, const char *download_dir,
                      src_desc ? src_desc : "");
     }
 
-    /* streaming: pezzi in ordine dall'inizio */
-    tr_torrentSetSequentialDownload(tor, true);
-    tr_torrentStart(tor);
+    /* streaming: pezzi in ordine dall'inizio (Torrent & DL: the rarest first unless asked, see g_seq_default) */
+    g_slots[sl].seq = g_seq_default;
+    tr_torrentSetSequentialDownload(tor, g_slots[sl].seq != 0);
+    g_slots[sl].await_pick = g_pick_default && !g_restoring;
+    if (g_slots[sl].await_pick && g_slots[sl].has_meta) {
+        /* a .torrent: its files are known already, so it waits for them to be chosen before anything comes down */
+        tr_torrentStop(tor);
+        g_slots[sl].paused = 1;
+    }
+    else tr_torrentStart(tor);
     g_last_slot = sl;
     bt4_log("START OK slot=%d name=%s", sl, g_slots[sl].name);
     return sl;
@@ -560,6 +575,12 @@ static void bt4_fill_status(bt4_slot *s, pp_bt_dl_status *st)
     if (s->is_magnet && !s->has_meta && tr->metadataPercentComplete >= 1.0f) {
         s->has_meta = 1;
         snprintf(s->name, sizeof(s->name), "%s", tr_torrentName(s->tor));
+        if (s->await_pick && !s->paused) {
+            /* a magnet that waits for its files to be chosen: it runs only until it knows them */
+            tr_torrentStop(s->tor);
+            s->paused = 1;
+            bt4_log("files known, waiting for them to be chosen: %s", s->name);
+        }
     }
 
     snprintf(st->name, sizeof(st->name), "%s", s->name);
@@ -570,6 +591,8 @@ static void bt4_fill_status(bt4_slot *s, pp_bt_dl_status *st)
     if (!(st->down_speed_kbps >= 0.0f && st->down_speed_kbps < 1e7f)) st->down_speed_kbps = 0.0f; /* v9.65: nan / inf */
     if (st->down_speed_kbps <= 0.0f) st->down_speed_kbps = s->rate_down_kbps; /* the meter reads 0 on the console */
     st->paused       = s->paused;
+    st->await_pick   = s->await_pick;
+    st->seq          = s->seq;
 
     /* pezzi (stima per UI) */
     {
@@ -755,6 +778,7 @@ static void bt4_impl_slot_pause(int slot, int on)
     if (!bt4_lock_brief("pausa")) return;
     if (g_slots[slot].tor) {
         g_slots[slot].paused = on ? 1 : 0;
+        if (!on) g_slots[slot].await_pick = 0; /* started: the choice of files is made */
         if (on) tr_torrentStop(g_slots[slot].tor);
         else    tr_torrentStart(g_slots[slot].tor);
     }
@@ -1015,7 +1039,9 @@ static pthread_mutex_t g_cache_mtx = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t g_cache_cv = PTHREAD_COND_INITIALIZER;
 
 enum { BT4C_PAUSE_SLOT = 1, BT4C_STOP_SLOT, BT4C_PAUSE_ALL, BT4C_STOP_ALL, BT4C_SELECT, BT4C_STREAM_POS,
-       BT4C_SEED_PAUSE };
+       BT4C_SEED_PAUSE, BT4C_FILE, BT4C_SEQ };
+static void bt4_impl_file(int slot, int idx, int mode);
+static void bt4_impl_seq(int slot, int on);
 static void bt4_impl_stream_pos(int slot, int mb);
 typedef struct { int op, a, b; } bt4_cmd;
 static bt4_cmd g_cmds[32];
@@ -1091,7 +1117,7 @@ static void bt4_persist_tick(void)   /* the poller, with the session lock */
         st = tr_torrentStat(s->tor);
         if (!inf || !st || !inf->hashString[0]) continue;
         if (st->percentDone >= 1.0f && tr_torrentHasMetadata(s->tor)) continue;   /* finished */
-        n = snprintf(buf + o, sizeof buf - o, "%s|%d|%s|%s\n", inf->hashString, s->paused ? 1 : 0, s->dir,
+        n = snprintf(buf + o, sizeof buf - o, "%s|%ds%d|%s|%s\n", inf->hashString, s->paused ? 1 : 0, s->seq ? 1 : 0, s->dir,
                      strncmp(s->magnet, "magnet:", 7) == 0 ? s->magnet : "");
         if (n < 0 || (size_t)n >= sizeof buf - o) break;
         o += (size_t)n;
@@ -1109,7 +1135,7 @@ static void bt4_persist_tick(void)   /* the poller, with the session lock */
     snprintf(g_persist_sig, sizeof g_persist_sig, "%s", buf);
 }
 
-static int bt4_restore_one(const char *hash, int paused, const char *dir, const char *magnet)
+static int bt4_restore_one(const char *hash, int paused, const char *dir, const char *magnet, int seq)
 {
     char tp[600];
     struct stat st;
@@ -1120,6 +1146,7 @@ static int bt4_restore_one(const char *hash, int paused, const char *dir, const 
     if (sl < 0 && magnet && !strncmp(magnet, "magnet:", 7)) sl = pp_bt_dl_start_magnet(magnet, dir);
     if (sl < 0) { bt4_log("RESTORE %s: could not start it again", hash); return 0; }
     if (paused) pp_bt_dl_slot_pause(sl, 1);
+    if (seq >= 0) pp_bt_dl_slot_seq(sl, seq);
     bt4_log("RESTORE %s -> slot %d%s (%s)", hash, sl, paused ? ", paused" : "", dir);
     return 1;
 }
@@ -1153,6 +1180,7 @@ int pp_bt_dl_restore(void)
 {
     char line[2600];
     int n = 0;
+    g_restoring = 1;
     FILE *f = fopen(BT4_LIST_FILE, "r");
     if (f) {
         while (fgets(line, sizeof line, f) && n < BT4_SLOTS) {
@@ -1164,7 +1192,7 @@ int pp_bt_dl_restore(void)
             *dir++ = 0;
             if (!(mag = strchr(dir, '|'))) continue;
             *mag++ = 0;
-            n += bt4_restore_one(hash, atoi(pa), dir, mag);
+            n += bt4_restore_one(hash, atoi(pa), dir, mag, strchr(pa, 's') ? atoi(strchr(pa, 's') + 1) : -1);
         }
         fclose(f);
     } else {
@@ -1182,11 +1210,12 @@ int pp_bt_dl_restore(void)
             if (stat(rp, &st) != 0 || now - st.st_mtime > 2 * 86400) continue;
             memcpy(hash, e->d_name, 40); hash[40] = 0;
             bt4_resume_dir(rp, dir, sizeof dir);
-            n += bt4_restore_one(hash, 0, dir[0] ? dir : "/data/torrent", NULL);
+            n += bt4_restore_one(hash, 0, dir[0] ? dir : "/data/torrent", NULL, -1);
         }
         if (d) closedir(d);
     }
     __atomic_store_n(&g_persist_on, 1, __ATOMIC_RELEASE);
+    g_restoring = 0;
     bt4_log("RESTORE: %d torrent(s) started again", n);
     return n;
 }
@@ -1213,6 +1242,8 @@ static void *bt4_poller_main(void *arg)
             case BT4C_STOP_ALL: bt4_impl_stop(); break;
             case BT4C_SELECT: bt4_impl_select_file(cmds[i].a); break;
             case BT4C_STREAM_POS: bt4_impl_stream_pos(cmds[i].a, cmds[i].b); break;
+            case BT4C_FILE: bt4_impl_file(cmds[i].a & 0xff, cmds[i].b, cmds[i].a >> 8); break;
+            case BT4C_SEQ: bt4_impl_seq(cmds[i].a, cmds[i].b); break;
             case BT4C_SEED_PAUSE: /* v8.06 */
                 if (g_session) {
                     /* paused seeding: 1 KB/s up; otherwise no cap (Torrent & DL: it was 512 KB/s) */
@@ -1501,4 +1532,79 @@ int pp_bt_dl_range_ready(int slot, long long off, long long len)
 void pp_bt_dl_last_error(char *out, size_t cap)
 {
     if (out && cap) snprintf(out, cap, "%s", g_start_err);
+}
+
+/* ---- Torrent & DL: choosing the files, their priority, pieces in order ------------------------------------------- */
+/* run by the poller (session locked): mode 0 = skip the file, 1 low, 2 normal, 3 high; idx -1 = every file */
+static void bt4_impl_file(int slot, int idx, int mode)
+{
+    tr_info const *inf;
+    tr_file_index_t i, n;
+    tr_file_index_t *list;
+    if (slot < 0 || slot >= BT4_SLOTS || !g_slots[slot].tor) return;
+    inf = tr_torrentInfo(g_slots[slot].tor);
+    if (!inf || !inf->fileCount) return;
+    n = idx < 0 ? inf->fileCount : 1;
+    list = tr_new(tr_file_index_t, n);
+    if (!list) return;
+    if (idx < 0) for (i = 0; i < n; i++) list[i] = i;
+    else if ((tr_file_index_t)idx < inf->fileCount) list[0] = (tr_file_index_t)idx;
+    else { tr_free(list); return; }
+    tr_torrentSetFileDLs(g_slots[slot].tor, list, n, mode != 0);
+    if (mode) tr_torrentSetFilePriorities(g_slots[slot].tor, list, n, mode == 1 ? TR_PRI_LOW : mode == 3 ? TR_PRI_HIGH : TR_PRI_NORMAL);
+    tr_free(list);
+    bt4_log("FILES slot=%d file=%d mode=%d", slot, idx, mode);
+}
+static void bt4_impl_seq(int slot, int on)
+{
+    if (slot < 0 || slot >= BT4_SLOTS || !g_slots[slot].tor) return;
+    g_slots[slot].seq = on ? 1 : 0;
+    tr_torrentSetSequentialDownload(g_slots[slot].tor, on != 0);
+    bt4_log("IN ORDER slot=%d on=%d", slot, on ? 1 : 0);
+}
+void pp_bt_dl_slot_file_set(int slot, int idx, int mode)
+{
+    if (slot < 0 || slot >= BT4_SLOTS || mode < 0 || mode > 3) return;
+    bt4_push(BT4C_FILE, slot | (mode << 8), idx);
+}
+void pp_bt_dl_slot_seq(int slot, int on)
+{
+    if (slot < 0 || slot >= BT4_SLOTS) return;
+    pthread_mutex_lock(&g_cache_mtx);
+    g_cache.st[slot].seq = on ? 1 : 0; /* seen at once */
+    pthread_mutex_unlock(&g_cache_mtx);
+    bt4_push(BT4C_SEQ, slot, on ? 1 : 0);
+}
+/* every file of a torrent, for choosing them (read here, with the session's lock: not every 400 ms in the copy) */
+int pp_bt_dl_slot_files(int slot, pp_bt_dl_file *out, int max)
+{
+    tr_session *sess;
+    int n = 0;
+    if (slot < 0 || slot >= BT4_SLOTS || !out || max <= 0) return -1;
+    sess = __atomic_load_n(&g_session, __ATOMIC_ACQUIRE);
+    if (!sess) return -1;
+    tr_sessionLock(sess);
+    pthread_mutex_lock(&g_mtx);
+    if (g_slots[slot].tor && tr_torrentHasMetadata(g_slots[slot].tor)) {
+        tr_info const *inf = tr_torrentInfo(g_slots[slot].tor);
+        tr_file_index_t nf = 0, k;
+        tr_file_stat *fs = tr_torrentFiles(g_slots[slot].tor, &nf);
+        size_t rl = inf ? strlen(inf->name) : 0;
+        for (k = 0; inf && fs && k < nf && k < inf->fileCount && n < max; k++) {
+            const char *name = inf->files[k].name;
+            if (bt4_is_pad(name)) continue;
+            if (inf->fileCount > 1 && !strncmp(name, inf->name, rl) && name[rl] == '/') name += rl + 1;
+            out[n].index = (int)k;
+            snprintf(out[n].name, sizeof out[n].name, "%s", name);
+            out[n].size = (long long)inf->files[k].length;
+            out[n].pct = (int)(fs[k].progress * 100.0f);
+            out[n].wanted = !inf->files[k].dnd;
+            out[n].priority = inf->files[k].priority;
+            n++;
+        }
+        if (fs) tr_torrentFilesFree(fs, nf);
+    } else n = g_slots[slot].tor ? 0 : -1;
+    pthread_mutex_unlock(&g_mtx);
+    tr_sessionUnlock(sess);
+    return n;
 }

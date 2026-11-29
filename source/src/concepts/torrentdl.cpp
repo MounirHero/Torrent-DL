@@ -28,6 +28,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <map>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -46,7 +47,6 @@ namespace
 using gfx::Color;
 using gfx::Rect;
 
-constexpr int kSetRows = 8; // Settings: the rows above the search sources
 const Color kBg0 = Color::rgb(0x03120d), kBg1 = Color::rgb(0x0a2a20), kAcc = Color::rgb(0x34d399), kAccL = Color::rgb(0xa7f3d0),
             kAccDk = Color::rgb(0x022c22), kLime = Color::rgb(0x86efac), kWhite = Color::rgb(0xffffff), kSub = Color::rgb(0xb8d2c7),
             kDim = Color::rgb(0x7a9a8e), kRed = Color::rgb(0xfca5a5);
@@ -137,6 +137,20 @@ std::string fit(const ui::FontRef &font, const std::string &s, float size, float
     do { n = n > 6 ? n - 3 : 3; t = tail ? clip_tail(s, n) : clip(s, n); } while (n > 3 && font.measure(t, size) > w);
     return t;
 }
+// words laid out on lines no wider than w
+std::vector<std::string> wrap(const ui::FontRef &font, const std::string &s, float size, float w)
+{
+    std::vector<std::string> out;
+    std::string line;
+    for (const auto &word : split(s, ' '))
+    {
+        const std::string t = line.empty() ? word : line + " " + word;
+        if (!line.empty() && font.measure(t, size) > w) { out.push_back(line); line = word; }
+        else line = t;
+    }
+    if (!line.empty()) out.push_back(line);
+    return out;
+}
 std::string duration(int s)
 {
     if (s < 0) return "-";
@@ -195,6 +209,45 @@ struct Item
     std::string map; // '2' have, '1' part, '0' none
     std::vector<Peer> peer_list;
     std::vector<TFile> files;
+    // a torrent waiting for its files to be chosen; its pieces in order
+    bool await = false, seq = false;
+    // a torrent a cloud account is downloading on its servers (ptdld's CJOBS): its phase there and the service
+    bool cloud = false;
+    int phase = 0; // 0 sending, 1 in the cloud, 2 getting the links, 3 sent to the PS5, 4 moved to the torrent engine, 5 failed
+    std::string prov;
+};
+// a cloud account (ptdld's ACCTS): Real-Debrid, AllDebrid, Premiumize, TorBox, Debrid-Link, Offcloud, put.io
+struct Acct
+{
+    std::string id, name, state, user, note, kind; // state: none ok expired error; kind: code (QR to the service) / key
+    std::string login;                              // a sign-in in progress: "code <code> <url> <qr url> <s>" / "key <page> <s>"
+    long long premium = 0;                          // premium until (unix); -1 = not premium, 0 = not known
+    bool on = false, cache = false;
+};
+// a row of a service's cloud (ptdld's CLOUD): a torrent or folder to open (d), or a file (f)
+struct CItem
+{
+    char kind = 'd';
+    std::string id, name, status;
+    long long size = 0;
+    int pct = 0;
+};
+// a file of a torrent, to choose it (ptdld's TFILES)
+struct FileRow
+{
+    int index = 0, prio = 0, pct = 0; // prio: -1 low, 0 normal, 1 high
+    bool wanted = true;
+    long long size = 0;
+    std::string name;
+};
+// a row of the Settings tab: they scroll as one list, under section headings
+struct SetRow
+{
+    enum Kind { num, toggle, folder, acct, src } kind = num;
+    int sub = 0;    // num: 0-4; toggle: 0 ask, 1 choose files, 2 in order, 3 cloud torrents, 4 cloud links; folder: 0/1; acct/src: index
+    int group = 0;  // 0 general, 1 torrents, 2 cloud accounts, 3 search sources
+    std::string label, value;
+    bool lit = false; // the value in the accent colour (On, a connected account)
 };
 // seconds left at the present speed: the torrent engine's own estimate rests on a speed meter that reads 0 on the
 // console, so it is computed here from what is left and the measured speed whenever that one is unknown
@@ -206,6 +259,10 @@ int time_left(const Item &it)
 }
 std::string state_word(const Item &it)
 {
+    if (it.cloud)
+        return it.phase == 0 ? "To the cloud" : it.phase == 1 ? "In the cloud" : it.phase == 2 ? "Getting links" : it.phase == 3 ? "Sent to the PS5"
+             : it.phase == 4 ? "As a torrent" : "Error";
+    if (it.bt && it.await) return "Choose files";
     return it.state == "done" ? "Finished" : it.state == "seeding" ? "Seeding" : it.state == "paused" ? "Paused"
          : it.state == "queued" ? (it.err.find("network") != std::string::npos ? "No network" : "Waiting")
          : it.state == "error" ? "Error" : "Downloading";
@@ -215,6 +272,7 @@ struct Hit
     long long size = 0;
     int seeds = 0, peers = 0;
     std::string source, title, link;
+    std::string cloud; // the connected cloud account that already has it: ready at once
 };
 // a row of the folder picker
 struct DirRow
@@ -253,11 +311,13 @@ class TorrentDl final : public app::Concept
         };
         kbd_.set_bounds({300, 260, 1320, 700});
         worker_ = std::thread([this] { loop(); });
+        asker_ = std::thread([this] { ask_loop(); });
     }
     ~TorrentDl() override
     {
         quit_ = true;
         if (worker_.joinable()) worker_.join();
+        if (asker_.joinable()) asker_.join();
     }
     const app::ConceptInfo &info() const override
     {
@@ -284,6 +344,9 @@ class TorrentDl final : public app::Concept
     int max_dl_ = 3, max_tr_ = 3, cap_ = 0;
     bool ask_dir_ = true;                                            // a folder picker before each download
     int conns_ = 8, dns_ = 1;                                        // connections per download by link; DNS (0 network, 1-3 public)
+    bool cloud_tr_ = true, cloud_links_ = true;                      // torrents through a cloud account; hosters' links unlocked by it
+    bool pick_files_ = false, seq_ = false;                          // a new torrent waits for its files; pieces in order
+    std::vector<Acct> accts_;                                        // the cloud accounts
     std::string portmap_;                                            // whether the torrent port is open on the router
     std::string dir_dl_ = "/data/download", dir_tr_ = "/data/torrent"; // the default folders (links / torrents)
     // folder listings: the UI asks (a path, and maybe a folder to make in it first), the worker answers with the lines
@@ -317,6 +380,64 @@ class TorrentDl final : public app::Concept
     } pick_;
     float note_t_ = 0.0f, clock_ = 0.0f;
     ui::Keyboard kbd_;
+    // Requests that take long (a cloud account's sign-in, a cloud's listing, a torrent's files): asked by the UI, done by
+    // the asker thread one at a time, the answer picked up by its number. The worker's pass (the queue) goes on meanwhile.
+    struct Ask { int seq; std::string cmd; int timeout; };
+    std::vector<Ask> asks_;
+    std::map<int, std::string> answers_;
+    int ask_seq_ = 0;
+    std::thread asker_;
+    int ask(const std::string &cmd, int timeout_ms = 30000) { std::lock_guard<std::mutex> lk(mx_); asks_.push_back({++ask_seq_, cmd, timeout_ms}); return ask_seq_; }
+    bool answered(int seq, std::string &out)
+    {
+        std::lock_guard<std::mutex> lk(mx_);
+        const auto it = answers_.find(seq);
+        if (it == answers_.end()) return false;
+        out = std::move(it->second); answers_.erase(it);
+        return true;
+    }
+    void ask_loop();
+    // a cloud account: signing in (the QR), or what can be done with it
+    struct AcctView
+    {
+        bool open = false;
+        int p = 0, sel = 0, asked = 0; // asked: the sign-in request awaited
+        std::string start;             // ptdld's answer to ACCLOGIN: CODE ... / KEY ... / ERR ...
+        bool was_on = false;           // connected when it opened: the success is shown when it changes
+    } acv_;
+    // a service's cloud: its torrents and folders, then the files in one
+    struct CloudView
+    {
+        bool open = false;
+        int p = 0, sel = 0, asked = 0;
+        std::vector<std::pair<std::string, std::string>> path; // (item, name) of the folders opened, root first
+        std::vector<CItem> items;
+    } clv_;
+    // a torrent's files, to choose them and their priority
+    struct FileView
+    {
+        bool open = false;
+        int slot = 0, sel = 0, asked = 0;
+        float again = 0.0f; // the list is asked for again every few seconds (the progress of each file)
+        std::string name;
+        std::vector<FileRow> rows;
+    } fv_;
+    std::vector<SetRow> set_rows() const;
+    void open_files(int slot, const std::string &name);
+    void open_cloud(int p);
+    void list_cloud();
+    void acct_input(const InputFrame &in, app::Feedback &fb);
+    void cloud_input(const InputFrame &in, app::Feedback &fb);
+    void files_input(const InputFrame &in, app::Feedback &fb);
+    void settings_input(const InputFrame &in, app::Feedback &fb);
+    void draw_acct(gfx::DrawList &l) const;
+    void draw_cloud(gfx::DrawList &l) const;
+    void draw_files(gfx::DrawList &l) const;
+    void draw_qr_text(gfx::DrawList &l, const std::string &text, float x, float y, float size) const;
+    void draw_cloud_panel(gfx::DrawList &l, const Item &it) const;
+    // Options: the rows for the download selected (they differ for a link, a torrent, a cloud job), then the ones for all
+    enum class Opt { pause, retry, files, seq, astorrent, remove, del, max_dl, max_tr, cap, restart };
+    std::vector<Opt> opt_rows(const Item *cur) const;
 
     void push(const std::string &c) { std::lock_guard<std::mutex> lk(mx_); pending_.push_back(c); }
     void notify(const std::string &s) { note_ = s; note_t_ = 3.0f; } // the UI thread only
@@ -435,6 +556,25 @@ void TorrentDl::restart_service()
     post_note(up ? "Download service started" : "The download service did not start: is the ELF loader on?");
 }
 
+// The asker: the slow requests, one at a time, on a thread of their own (a cloud can take seconds to answer)
+void TorrentDl::ask_loop()
+{
+    while (!quit_)
+    {
+        Ask a{0, {}, 0};
+        {
+            std::lock_guard<std::mutex> lk(mx_);
+            if (!asks_.empty()) { a = asks_.front(); asks_.erase(asks_.begin()); }
+        }
+        if (!a.seq) { ::usleep(50000); continue; }
+        std::string out;
+        if (!ctl(a.cmd, &out, a.timeout)) out = "ERR\tThe download service did not answer\n";
+        std::lock_guard<std::mutex> lk(mx_);
+        answers_[a.seq] = std::move(out);
+        while (answers_.size() > 16) answers_.erase(answers_.begin()); // answers nobody waits for any more
+    }
+}
+
 void TorrentDl::loop()
 {
     int tick = 0;
@@ -484,6 +624,7 @@ void TorrentDl::loop()
                 Hit h;
                 h.size = std::atoll(f[0].c_str()); h.seeds = std::atoi(f[1].c_str()); h.peers = std::atoi(f[2].c_str());
                 h.source = f[3]; h.title = f[4]; h.link = f[5];
+                if (f.size() > 6) h.cloud = f[6];
                 hits.push_back(std::move(h));
             }
             std::lock_guard<std::mutex> lk(mx_);
@@ -530,6 +671,7 @@ void TorrentDl::loop()
                 it.label = f[7].empty() ? "Torrent" : f[7];
                 it.dest = f[8]; // where its file is written, once the torrent knows its files
                 if (f.size() > 9) it.err = f[9];
+                if (f.size() > 11) { it.await = f[10] == "1"; it.seq = f[11] == "1"; }
                 std::string ti;
                 if (ctl("TINFO " + f[0], &ti)) // an older service has no TINFO: the panel then shows what TLIST gives
                     for (const auto &tl : split(ti, '\n'))
@@ -550,6 +692,38 @@ void TorrentDl::loop()
                     }
                 items.push_back(std::move(it));
             }
+        }
+        out.clear();
+        if (up && ctl("CJOBS", &out))
+        {   // torrents a cloud account is downloading: jid service phase pct size kbps name err folder
+            for (const auto &ln : split(out, '\n'))
+            {
+                const auto f = split(ln, '\t');
+                if (f.size() < 9 || ln == ".") continue;
+                Item it;
+                it.cloud = true; it.id = "c" + f[0]; it.prov = f[1]; it.phase = std::atoi(f[2].c_str());
+                it.progress = std::atoi(f[3].c_str()); it.total = std::atoll(f[4].c_str()); it.kbps = static_cast<float>(std::atof(f[5].c_str()));
+                it.label = f[6]; it.err = f[7]; it.dest = f[8];
+                it.state = it.phase == 1 ? "active" : it.phase == 5 ? "error" : it.phase >= 3 ? "sent" : "queued";
+                it.have = it.total > 0 ? it.total / 100 * it.progress : 0;
+                items.push_back(std::move(it));
+            }
+        }
+        std::vector<Acct> accts; bool have_accts = false; int otr = -1, olk = -1;
+        out.clear();
+        if (up && ctl("ACCTS", &out))
+        {   // OPTS torrents links, then: id name state user premium on kind note login cache
+            for (const auto &ln : split(out, '\n'))
+            {
+                const auto f = split(ln, '\t');
+                if (f.size() >= 3 && f[0] == "OPTS") { otr = std::atoi(f[1].c_str()); olk = std::atoi(f[2].c_str()); continue; }
+                if (f.size() < 9 || ln == ".") continue;
+                Acct a;
+                a.id = f[0]; a.name = f[1]; a.state = f[2]; a.user = f[3]; a.premium = std::atoll(f[4].c_str()); a.on = f[5] == "1";
+                a.kind = f[6]; a.note = f[7]; a.login = f[8]; a.cache = f.size() > 9 && f[9] == "1";
+                accts.push_back(std::move(a));
+            }
+            have_accts = !accts.empty();
         }
         std::string pin, sets, srcl, pmap;
         if (up && (tick % 5 == 0 || pin_.empty())) { ctl("PIN", &pin); ctl("SETTINGS", &sets); ctl("SRCLIST", &srcl); ctl("PORTMAP", &pmap); }
@@ -587,7 +761,10 @@ void TorrentDl::loop()
                 if (f.size() >= 3) { max_dl_ = std::atoi(f[0].c_str()); max_tr_ = std::atoi(f[1].c_str()); cap_ = std::atoi(f[2].c_str()); idx_set_ = f.size() >= 5 && (!f[3].empty() || !f[4].empty()); }
                 if (f.size() >= 10) { ask_dir_ = std::atoi(f[7].c_str()) != 0; if (!f[8].empty()) dir_dl_ = f[8]; if (!f[9].empty()) dir_tr_ = f[9]; }
                 if (f.size() >= 12) { conns_ = std::atoi(f[10].c_str()); dns_ = std::atoi(f[11].c_str()); }
+                if (f.size() >= 16) { pick_files_ = f[14] == "1"; seq_ = f[15] == "1"; }
             }
+            if (have_accts) accts_ = std::move(accts);
+            if (otr >= 0) { cloud_tr_ = otr != 0; cloud_links_ = olk != 0; }
             if (have_srcs) srcs_ = std::move(srcs);
             status_ = up ? "" : "The download service is not running: is the ELF loader (port 9021) on?";
             svc_note_ = svc;
@@ -751,16 +928,24 @@ std::vector<Item> TorrentDl::tab_items(int tab) const
     for (const auto &it : items_)
     {
         const bool done = it.state == "done" || (it.bt && it.state == "seeding");
-        // Downloading: links and torrents together, torrents first (they last longer); Completed: what is finished
+        // Downloading: links, torrents and what the cloud is fetching together, torrents first (they last longer);
+        // Completed: what is finished
         if ((tab == 0 && !done && it.state != "canceled") || (tab == 1 && done)) v.push_back(it);
     }
-    if (tab == 0) std::stable_partition(v.begin(), v.end(), [](const Item &it) { return it.bt; });
+    if (tab == 0) std::stable_partition(v.begin(), v.end(), [](const Item &it) { return it.bt || it.cloud; });
     return v;
 }
 void TorrentDl::act_on(const Item &it, const char *verb)
 {
     const std::string v = verb;
-    if (it.bt)
+    if (it.cloud)
+    {   // a job in the cloud: removed (it stays in the account's cloud), or handed to the torrent engine
+        const std::string id = it.id.substr(1);
+        if (v == "remove" || v == "cancel") push("CJOB\tremove\t" + id);
+        else if (v == "torrent") push("CJOB\ttorrent\t" + id);
+        else if (v == "resume" && it.state == "error") push("CJOB\tretry\t" + id);
+    }
+    else if (it.bt)
     {
         const std::string slot = it.id.substr(1);
         if (v == "pause") push("TPAUSE " + slot + " 1");
@@ -772,6 +957,333 @@ void TorrentDl::act_on(const Item &it, const char *verb)
     else if (v == "cancel") push("CANCEL " + it.id);
     else if (v == "remove") push("REMOVE " + it.id);
 }
+std::vector<TorrentDl::Opt> TorrentDl::opt_rows(const Item *cur) const
+{
+    std::vector<Opt> r;
+    if (cur && cur->cloud) r = {Opt::astorrent, Opt::remove};
+    else if (cur && cur->bt) r = {Opt::pause, Opt::files, Opt::seq, Opt::remove, Opt::del};
+    else if (cur) r = {Opt::pause, Opt::retry, Opt::remove, Opt::del};
+    for (Opt o : {Opt::max_dl, Opt::max_tr, Opt::cap, Opt::restart}) r.push_back(o);
+    return r;
+}
+
+// ------------------------------------------------------------------ Settings: one list, in sections
+std::vector<SetRow> TorrentDl::set_rows() const
+{
+    std::vector<SetRow> v;
+    std::lock_guard<std::mutex> lk(mx_);
+    static const char *kDns[] = {"Network's own", "Cloudflare 1.1.1.1", "Google 8.8.8.8", "Quad9 9.9.9.9"};
+    const auto add = [&](SetRow::Kind k, int sub, int group, const std::string &label, const std::string &value, bool lit)
+    { SetRow r; r.kind = k; r.sub = sub; r.group = group; r.label = label; r.value = value; r.lit = lit; v.push_back(std::move(r)); };
+    const std::string capt = cap_ <= 0 ? std::string("No limit") : cap_ >= 1024 ? std::to_string(cap_ / 1024) + " MB/s" : std::to_string(cap_) + " KB/s";
+    add(SetRow::num, 0, 0, "Simultaneous downloads", std::to_string(max_dl_), false);
+    add(SetRow::num, 1, 0, "Active torrents at once", std::to_string(max_tr_), false);
+    add(SetRow::num, 2, 0, "Total speed limit", capt, false);
+    add(SetRow::num, 3, 0, "Connections per download", std::to_string(conns_), false);
+    add(SetRow::num, 4, 0, "DNS", kDns[std::clamp(dns_, 0, 3)], false);
+    add(SetRow::toggle, 0, 0, "Ask where to save each download", ask_dir_ ? "On" : "Off", ask_dir_);
+    add(SetRow::folder, 0, 0, "Default folder for links", dir_dl_, false);
+    add(SetRow::folder, 1, 0, "Default folder for torrents", dir_tr_, false);
+    add(SetRow::toggle, 1, 1, "Choose the files before a torrent starts", pick_files_ ? "On" : "Off", pick_files_);
+    add(SetRow::toggle, 2, 1, "Download pieces in order (to watch sooner)", seq_ ? "On" : "Off", seq_);
+    add(SetRow::toggle, 3, 2, "Torrents through the cloud", cloud_tr_ ? "On" : "Off", cloud_tr_);
+    add(SetRow::toggle, 4, 2, "Unlock hoster links with the cloud", cloud_links_ ? "On" : "Off", cloud_links_);
+    const long long now = static_cast<long long>(std::time(nullptr));
+    for (std::size_t i = 0; i < accts_.size(); ++i)
+    {
+        const Acct &a = accts_[i];
+        std::string val; bool lit = false;
+        if (!a.login.empty()) { val = "Signing in..."; lit = true; }
+        else if (a.state == "none") val = "Not connected";
+        else if (a.state == "error") val = "Sign in again";
+        else if (a.state == "expired") val = "Free account";
+        else if (a.premium > now) { val = "Premium  \xC2\xB7  " + std::to_string((a.premium - now) / 86400) + " days"; lit = true; }
+        else { val = "Connected"; lit = true; }
+        if (a.state != "none" && !a.on) { val = "Off  \xC2\xB7  " + val; lit = false; }
+        add(SetRow::acct, static_cast<int>(i), 2, a.name, val, lit);
+    }
+    for (std::size_t i = 0; i < srcs_.size(); ++i)
+    {
+        const Src &s = srcs_[i];
+        add(SetRow::src, static_cast<int>(i), 3, s.custom ? s.name + "  \xC2\xB7 custom" : s.name, s.on ? "On" : "Off", s.on);
+        if (!s.avail) v.back().value = "no address  \xC2\xB7  " + v.back().value;
+    }
+    return v;
+}
+void TorrentDl::settings_input(const InputFrame &in, app::Feedback &fb)
+{
+    const std::vector<SetRow> rows = set_rows();
+    const int n = static_cast<int>(rows.size());
+    if (in.is_pressed(Action::down)) { if (set_sel_ + 1 < n) { ++set_sel_; fb.play(audio::Cue::select, 0.35f); } }
+    if (in.is_pressed(Action::up)) { if (set_sel_ > 0) { --set_sel_; fb.play(audio::Cue::select, 0.35f); } }
+    if (in.is_pressed(Action::jump_next)) set_sel_ = std::min(n - 1, set_sel_ + 8); // R2 / L2: a page at a time
+    if (in.is_pressed(Action::jump_prev)) set_sel_ = std::max(0, set_sel_ - 8);
+    set_sel_ = std::clamp(set_sel_, 0, std::max(0, n - 1));
+    if (!n) return;
+    const SetRow &r = rows[static_cast<std::size_t>(set_sel_)];
+    const int d = in.is_pressed(Action::right) ? 1 : in.is_pressed(Action::left) ? -1 : 0;
+    if (r.kind == SetRow::toggle)
+    {   // Left = off, Right = on, Cross = flip
+        static const char *kKey[] = {"ask_dir", "pick_files", "seq", "cloud_tr", "cloud_links"};
+        std::lock_guard<std::mutex> lk(mx_);
+        bool *val[] = {&ask_dir_, &pick_files_, &seq_, &cloud_tr_, &cloud_links_};
+        bool &b = *val[r.sub];
+        const bool want = in.is_pressed(Action::confirm) ? !b : d > 0 ? true : d < 0 ? false : b;
+        if (want != b) { b = want; pending_.push_back(std::string("SET\t") + kKey[r.sub] + "\t" + (want ? "1" : "0")); fb.play(audio::Cue::select, 0.6f); }
+        return;
+    }
+    if (r.kind == SetRow::folder)
+    {   // a default folder: Cross opens the picker on it
+        if (in.is_pressed(Action::confirm))
+        {
+            std::string start; { std::lock_guard<std::mutex> lk(mx_); start = r.sub == 0 ? dir_dl_ : dir_tr_; }
+            open_picker(r.sub == 0 ? Picker::dl : Picker::tr, start);
+            fb.play(audio::Cue::modal_open, 0.8f);
+        }
+        return;
+    }
+    if (r.kind == SetRow::acct)
+    {   // Cross: sign in (the QR), or what can be done with it; Left/Right: used or not
+        Acct a; { std::lock_guard<std::mutex> lk(mx_); if (r.sub < static_cast<int>(accts_.size())) a = accts_[static_cast<std::size_t>(r.sub)]; }
+        if (d && a.state != "none")
+        {
+            const bool want = d > 0;
+            if (want != a.on) { push("ACCUSE\t" + a.id + "\t" + (want ? "1" : "0")); { std::lock_guard<std::mutex> lk(mx_); accts_[static_cast<std::size_t>(r.sub)].on = want; } fb.play(audio::Cue::select, 0.6f); }
+            return;
+        }
+        if (!in.is_pressed(Action::confirm)) return;
+        acv_ = AcctView{};
+        acv_.open = true; acv_.p = r.sub; acv_.was_on = a.state != "none";
+        if (a.state == "none" || a.state == "error") acv_.asked = ask("ACCLOGIN\t" + a.id, 20000);
+        fb.play(audio::Cue::modal_open, 0.8f);
+        return;
+    }
+    if (r.kind == SetRow::num)
+    {
+        if (!d) return;
+        static const int kCaps[] = {0, 512, 1024, 2048, 5120, 10240};
+        std::lock_guard<std::mutex> lk(mx_);
+        if (r.sub == 0) { max_dl_ = std::clamp(max_dl_ + d, 1, 5); pending_.push_back("SET\tmax_dl\t" + std::to_string(max_dl_)); }
+        if (r.sub == 1) { max_tr_ = std::clamp(max_tr_ + d, 1, 5); pending_.push_back("SET\tmax_tr\t" + std::to_string(max_tr_)); }
+        if (r.sub == 2) { int k = 0; while (k < 5 && kCaps[k] != cap_) ++k; k = std::clamp(k + d, 0, 5); cap_ = kCaps[k]; pending_.push_back("SET\tcap\t" + std::to_string(cap_)); }
+        if (r.sub == 3)
+        {   // connections per download: 1 2 4 8 16
+            static const int kConns[] = {1, 2, 4, 8, 16};
+            int k = 0; while (k < 4 && kConns[k] < conns_) ++k;
+            k = std::clamp(k + d, 0, 4); conns_ = kConns[k]; pending_.push_back("SET\tconns\t" + std::to_string(conns_));
+        }
+        if (r.sub == 4) { dns_ = std::clamp(dns_ + d, 0, 3); pending_.push_back("SET\tdns\t" + std::to_string(dns_)); }
+        fb.play(audio::Cue::select, 0.6f);
+        return;
+    }
+    // a search source: Left = off, Right = on, Cross = flip, Options = remove (custom only)
+    std::lock_guard<std::mutex> lk(mx_);
+    const int si = r.sub;
+    if (si >= static_cast<int>(srcs_.size())) return;
+    Src &s = srcs_[static_cast<std::size_t>(si)];
+    if (s.custom && in.is_pressed(Action::menu))
+    {
+        pending_.push_back("SRCDEL\t" + s.key);
+        const std::string nm = s.name;
+        srcs_.erase(srcs_.begin() + si);
+        set_sel_ = std::max(0, set_sel_ - 1);
+        note_ = "Removed " + nm; note_t_ = 3.0f;
+        fb.play(audio::Cue::select, 0.8f);
+        return;
+    }
+    const bool want = in.is_pressed(Action::confirm) ? !s.on : d > 0 ? true : d < 0 ? false : s.on;
+    if (want != s.on)
+    {
+        s.on = want;
+        if (s.custom) pending_.push_back("SRCTOGGLE\t" + s.key);
+        else pending_.push_back(std::string("SET\t") + s.key + "\t" + (want ? "1" : "0"));
+        fb.play(audio::Cue::select, 0.6f);
+    }
+}
+
+// ------------------------------------------------------------------ a cloud account: sign in, or use it
+void TorrentDl::acct_input(const InputFrame &in, app::Feedback &fb)
+{
+    AcctView &v = acv_;
+    if (v.asked) { std::string out; if (answered(v.asked, out)) { v.asked = 0; v.start = out.substr(0, out.find('\n')); } }
+    Acct a; { std::lock_guard<std::mutex> lk(mx_); if (v.p < static_cast<int>(accts_.size())) a = accts_[static_cast<std::size_t>(v.p)]; }
+    const bool connected = a.state != "none" && a.state != "error" && a.login.empty();
+    if (in.is_pressed(Action::back))
+    {
+        if (!a.login.empty()) push("ACCCANCEL\t" + a.id);
+        v.open = false; fb.play(audio::Cue::modal_close, 0.8f);
+        return;
+    }
+    if (!connected)
+    {   // signing in: Triangle asks for a new code
+        if (in.is_pressed(Action::north) && !v.asked) { v.start.clear(); v.asked = ask("ACCLOGIN\t" + a.id, 20000); fb.play(audio::Cue::select, 0.8f); }
+        return;
+    }
+    // connected: Your files / used for downloads / sign out
+    const int n = 3;
+    if (in.is_pressed(Action::down)) v.sel = std::min(v.sel + 1, n - 1);
+    if (in.is_pressed(Action::up)) v.sel = std::max(v.sel - 1, 0);
+    const int d = in.is_pressed(Action::right) ? 1 : in.is_pressed(Action::left) ? -1 : 0;
+    if (v.sel == 1 && (d || in.is_pressed(Action::confirm)))
+    {
+        const bool want = in.is_pressed(Action::confirm) ? !a.on : d > 0;
+        if (want != a.on) { push("ACCUSE\t" + a.id + "\t" + (want ? "1" : "0")); std::lock_guard<std::mutex> lk(mx_); accts_[static_cast<std::size_t>(v.p)].on = want; }
+        fb.play(audio::Cue::select, 0.6f);
+        return;
+    }
+    if (!in.is_pressed(Action::confirm)) return;
+    fb.play(audio::Cue::select, 0.9f);
+    if (v.sel == 0) { v.open = false; open_cloud(v.p); }
+    else if (v.sel == 2)
+    {
+        push("ACCOFF\t" + a.id);
+        { std::lock_guard<std::mutex> lk(mx_); accts_[static_cast<std::size_t>(v.p)].state = "none"; accts_[static_cast<std::size_t>(v.p)].user.clear(); }
+        v.open = false; notify("Signed out of " + a.name);
+    }
+}
+
+// ------------------------------------------------------------------ a service's cloud
+void TorrentDl::open_cloud(int p)
+{
+    clv_ = CloudView{};
+    clv_.open = true; clv_.p = p;
+    list_cloud();
+}
+void TorrentDl::list_cloud()
+{
+    std::string id; { std::lock_guard<std::mutex> lk(mx_); if (clv_.p < static_cast<int>(accts_.size())) id = accts_[static_cast<std::size_t>(clv_.p)].id; }
+    clv_.items.clear(); clv_.sel = 0;
+    clv_.asked = ask("CLOUD\t" + id + "\t" + (clv_.path.empty() ? std::string() : clv_.path.back().first), 40000);
+}
+void TorrentDl::cloud_input(const InputFrame &in, app::Feedback &fb)
+{
+    CloudView &v = clv_;
+    if (v.asked)
+    {
+        std::string out;
+        if (answered(v.asked, out))
+        {
+            v.asked = 0;
+            for (const auto &ln : split(out, '\n'))
+            {   // kind item size pct status name
+                const auto f = split(ln, '\t');
+                if (ln == "." || f.size() < 6) continue;
+                CItem c; c.kind = f[0].empty() ? 'f' : f[0][0]; c.id = f[1]; c.size = std::atoll(f[2].c_str()); c.pct = std::atoi(f[3].c_str()); c.status = f[4]; c.name = f[5];
+                v.items.push_back(std::move(c));
+            }
+        }
+    }
+    std::string id; { std::lock_guard<std::mutex> lk(mx_); if (v.p < static_cast<int>(accts_.size())) id = accts_[static_cast<std::size_t>(v.p)].id; }
+    if (in.is_pressed(Action::back))
+    {   // up one folder; from the top, closed
+        if (!v.path.empty()) { v.path.pop_back(); list_cloud(); }
+        else v.open = false;
+        fb.play(audio::Cue::modal_close, 0.7f);
+        return;
+    }
+    if (v.asked) return;
+    const int n = static_cast<int>(v.items.size());
+    if (in.is_pressed(Action::down) && v.sel + 1 < n) { ++v.sel; fb.play(audio::Cue::select, 0.35f); }
+    if (in.is_pressed(Action::up) && v.sel > 0) { --v.sel; fb.play(audio::Cue::select, 0.35f); }
+    if (!n) return;
+    const CItem &c = v.items[static_cast<std::size_t>(std::clamp(v.sel, 0, n - 1))];
+    std::string dir; { std::lock_guard<std::mutex> lk(mx_); dir = dir_dl_; }
+    if (in.is_pressed(Action::confirm))
+    {
+        if (c.kind == 'd') { v.path.push_back({c.id, c.name}); list_cloud(); fb.play(audio::Cue::select, 0.8f); }
+        else { push("CLOUDGET\t" + id + "\tf\t" + c.id + "\t" + dir + "\t0"); notify(clip("Downloading " + c.name, 50) + " \xE2\x86\x92 " + clip_tail(dir, 24)); fb.play(audio::Cue::select, 0.9f); }
+    }
+    if (in.is_pressed(Action::west))
+    {   // Square: a whole torrent or folder (the one selected, or the one open)
+        const bool here = c.kind != 'd' && !v.path.empty();
+        const std::string item = here ? v.path.back().first : c.id, name = here ? v.path.back().second : c.name;
+        if (c.kind == 'd' || here) { push("CLOUDGET\t" + id + "\td\t" + item + "\t" + dir + "\t0"); notify(clip("Downloading all of " + name, 54)); fb.play(audio::Cue::select, 0.9f); }
+    }
+}
+
+// ------------------------------------------------------------------ a torrent's files
+void TorrentDl::open_files(int slot, const std::string &name)
+{
+    fv_ = FileView{};
+    fv_.open = true; fv_.slot = slot; fv_.name = name;
+    fv_.asked = ask("TFILES " + std::to_string(slot), 8000);
+}
+void TorrentDl::files_input(const InputFrame &in, app::Feedback &fb)
+{
+    FileView &v = fv_;
+    v.again -= 1.0f / 60.0f;
+    if (v.asked)
+    {
+        std::string out;
+        if (answered(v.asked, out))
+        {
+            v.asked = 0; v.again = 3.0f;
+            std::vector<FileRow> rows;
+            for (const auto &ln : split(out, '\n'))
+            {   // index wanted priority size pct name
+                const auto f = split(ln, '\t');
+                if (ln == "." || f.size() < 6) continue;
+                FileRow r; r.index = std::atoi(f[0].c_str()); r.wanted = f[1] == "1"; r.prio = std::atoi(f[2].c_str());
+                r.size = std::atoll(f[3].c_str()); r.pct = std::atoi(f[4].c_str()); r.name = f[5];
+                rows.push_back(std::move(r));
+            }
+            v.rows = std::move(rows);
+        }
+    }
+    else if (v.again <= 0.0f) v.asked = ask("TFILES " + std::to_string(v.slot), 8000);
+    Item cur; bool found = false;
+    { std::lock_guard<std::mutex> lk(mx_); for (const auto &it : items_) if (it.bt && it.id == "t" + std::to_string(v.slot)) { cur = it; found = true; } }
+    if (in.is_pressed(Action::back))
+    {
+        v.open = false;
+        if (found && cur.await) notify("Waiting: open it again to choose its files and start it");
+        fb.play(audio::Cue::modal_close, 0.8f);
+        return;
+    }
+    const int n = static_cast<int>(v.rows.size());
+    if (in.is_pressed(Action::down) && v.sel + 1 < n) { ++v.sel; fb.play(audio::Cue::select, 0.3f); }
+    if (in.is_pressed(Action::up) && v.sel > 0) { --v.sel; fb.play(audio::Cue::select, 0.3f); }
+    if (in.is_pressed(Action::jump_next)) v.sel = std::min(n - 1, v.sel + 8);
+    if (in.is_pressed(Action::jump_prev)) v.sel = std::max(0, v.sel - 8);
+    const std::string slot = std::to_string(v.slot);
+    const auto mode_of = [](const FileRow &r) { return !r.wanted ? 0 : r.prio < 0 ? 1 : r.prio > 0 ? 3 : 2; };
+    const auto set = [&](FileRow &r, int mode)
+    {
+        r.wanted = mode != 0; r.prio = mode == 1 ? -1 : mode == 3 ? 1 : 0;
+        push("TFSET " + slot + " " + std::to_string(r.index) + " " + std::to_string(mode));
+    };
+    if (n && (in.is_pressed(Action::confirm) || in.is_pressed(Action::left) || in.is_pressed(Action::right)))
+    {   // Cross: in or out; Left/Right: skip < low < normal < high
+        FileRow &r = v.rows[static_cast<std::size_t>(std::clamp(v.sel, 0, n - 1))];
+        const int m = mode_of(r);
+        const int want = in.is_pressed(Action::confirm) ? (m ? 0 : 2) : std::clamp(m + (in.is_pressed(Action::right) ? 1 : -1), 0, 3);
+        if (want != m) { set(r, want); fb.play(audio::Cue::select, 0.6f); }
+        v.again = 3.0f;
+    }
+    if (n && in.is_pressed(Action::west))
+    {   // Square: all of them, or none when all are in
+        bool all = true; for (const auto &r : v.rows) all &= r.wanted;
+        for (auto &r : v.rows) { r.wanted = !all; r.prio = 0; }
+        push("TFSET " + slot + " -1 " + (all ? "0" : "2"));
+        fb.play(audio::Cue::select, 0.7f); v.again = 3.0f;
+    }
+    if (in.is_pressed(Action::menu) && found)
+    {   // Options: pieces in order, on or off
+        push("TSEQ " + slot + " " + (cur.seq ? "0" : "1"));
+        { std::lock_guard<std::mutex> lk(mx_); for (auto &it : items_) if (it.id == cur.id) it.seq = !cur.seq; }
+        notify(cur.seq ? "Pieces: the rarest first (fastest)" : "Pieces in order: the start of each file comes first");
+        fb.play(audio::Cue::select, 0.7f);
+    }
+    if (in.is_pressed(Action::north) && found && cur.await)
+    {   // Triangle: start it with the files chosen
+        bool any = false; for (const auto &r : v.rows) any |= r.wanted;
+        if (!any) { notify("Choose at least one file"); return; }
+        push("TPAUSE " + slot + " 0");
+        { std::lock_guard<std::mutex> lk(mx_); for (auto &it : items_) if (it.id == cur.id) { it.await = false; it.state = "active"; } }
+        v.open = false; notify("Started with the files you chose"); fb.play(audio::Cue::select, 1.0f);
+    }
+}
+
 void TorrentDl::update(const InputFrame &in, float dt, app::Feedback &fb)
 {
     clock_ += dt;
@@ -796,40 +1308,63 @@ void TorrentDl::update(const InputFrame &in, float dt, app::Feedback &fb)
         return;
     }
     if (pick_.open) { picker_input(in, fb); return; }
+    if (acv_.open) { acct_input(in, fb); return; }
+    if (clv_.open) { cloud_input(in, fb); return; }
+    if (fv_.open) { files_input(in, fb); return; }
     if (in.is_pressed(Action::touch)) { qr_open_ = true; fb.play(audio::Cue::modal_open, 0.8f); return; }
     std::vector<Item> list = tab_items(tab_);
     int &sel = sel_[tab_];
     sel = list.empty() ? 0 : std::clamp(sel, 0, static_cast<int>(list.size()) - 1);
-    const Item *cur = list.empty() ? nullptr : &list[static_cast<std::size_t>(sel)];
+    const Item *cur = list.empty() || tab_ == 2 ? nullptr : &list[static_cast<std::size_t>(sel)];
     // the OPTIONS menu
     if (opt_open_)
     {
-        const int n = 8;
+        const std::vector<Opt> rows = opt_rows(cur);
+        const int n = static_cast<int>(rows.size());
         if (in.is_pressed(Action::back) || in.is_pressed(Action::menu)) { opt_open_ = false; restart_armed_ = 0.0f; fb.play(audio::Cue::modal_close, 0.8f); return; }
         if (in.is_pressed(Action::down)) opt_sel_ = (opt_sel_ + 1) % n;
         if (in.is_pressed(Action::up)) opt_sel_ = (opt_sel_ + n - 1) % n;
+        opt_sel_ = std::clamp(opt_sel_, 0, n - 1);
+        const Opt o = rows[static_cast<std::size_t>(opt_sel_)];
         const int d = in.is_pressed(Action::right) ? 1 : in.is_pressed(Action::left) ? -1 : 0;
         static const int kCaps[] = {0, 512, 1024, 2048, 5120, 10240};
         if (d)
         {
             std::lock_guard<std::mutex> lk(mx_);
-            if (opt_sel_ == 4) { max_dl_ = std::clamp(max_dl_ + d, 1, 5); pending_.push_back("SET\tmax_dl\t" + std::to_string(max_dl_)); }
-            if (opt_sel_ == 5) { max_tr_ = std::clamp(max_tr_ + d, 1, 5); pending_.push_back("SET\tmax_tr\t" + std::to_string(max_tr_)); }
-            if (opt_sel_ == 6) { int k = 0; while (k < 5 && kCaps[k] != cap_) ++k; k = std::clamp(k + d, 0, 5); cap_ = kCaps[k]; pending_.push_back("SET\tcap\t" + std::to_string(cap_)); }
+            if (o == Opt::max_dl) { max_dl_ = std::clamp(max_dl_ + d, 1, 5); pending_.push_back("SET\tmax_dl\t" + std::to_string(max_dl_)); }
+            if (o == Opt::max_tr) { max_tr_ = std::clamp(max_tr_ + d, 1, 5); pending_.push_back("SET\tmax_tr\t" + std::to_string(max_tr_)); }
+            if (o == Opt::cap) { int k = 0; while (k < 5 && kCaps[k] != cap_) ++k; k = std::clamp(k + d, 0, 5); cap_ = kCaps[k]; pending_.push_back("SET\tcap\t" + std::to_string(cap_)); }
+            if (o == Opt::seq && cur && cur->bt && (d > 0) != cur->seq)
+            {
+                pending_.push_back("TSEQ " + cur->id.substr(1) + " " + (d > 0 ? "1" : "0"));
+                for (auto &it : items_) if (it.id == cur->id) it.seq = d > 0;
+            }
         }
         if (in.is_pressed(Action::confirm))
         {
             fb.play(audio::Cue::select, 0.9f);
-            if (opt_sel_ == 0 && cur) { act_on(*cur, cur->state == "paused" || cur->state == "error" ? "resume" : "pause"); opt_open_ = false; }
-            else if (opt_sel_ == 1 && cur) { act_on(*cur, "resume"); opt_open_ = false; notify("Trying again"); }
-            else if (opt_sel_ == 2 && cur) { act_on(*cur, cur->bt ? "remove" : (cur->state == "done" ? "remove" : "cancel")); opt_open_ = false; notify("Removed from the list: the file stays"); }
-            else if (opt_sel_ == 3 && cur)
+            if (o == Opt::pause && cur) { act_on(*cur, cur->state == "paused" || cur->state == "error" ? "resume" : "pause"); opt_open_ = false; }
+            else if (o == Opt::retry && cur) { act_on(*cur, "resume"); opt_open_ = false; notify("Trying again"); }
+            else if (o == Opt::files && cur) { opt_open_ = false; open_files(std::atoi(cur->id.c_str() + 1), cur->label); }
+            else if (o == Opt::seq && cur)
+            {
+                push("TSEQ " + cur->id.substr(1) + " " + (cur->seq ? "0" : "1"));
+                std::lock_guard<std::mutex> lk(mx_);
+                for (auto &it : items_) if (it.id == cur->id) it.seq = !cur->seq;
+            }
+            else if (o == Opt::astorrent && cur) { act_on(*cur, "torrent"); opt_open_ = false; notify("Downloading it with the torrent engine instead"); }
+            else if (o == Opt::remove && cur)
+            {
+                act_on(*cur, cur->bt || cur->cloud ? "remove" : (cur->state == "done" ? "remove" : "cancel")); opt_open_ = false;
+                notify(cur->cloud ? "Removed from the list: it stays in your cloud" : "Removed from the list: the file stays");
+            }
+            else if (o == Opt::del && cur)
             {   // delete with the file
                 act_on(*cur, cur->bt ? "remove" : (cur->state == "done" ? "remove" : "cancel"));
                 if (!cur->bt && !cur->dest.empty()) ::unlink(cur->dest.c_str());
                 opt_open_ = false; notify("Deleted with the file");
             }
-            else if (opt_sel_ == 7)
+            else if (o == Opt::restart)
             {   // restart the service: what was coming down, links and torrents, goes on in the new one by itself
                 restart_armed_ = 0.0f; restart_req_ = true; opt_open_ = false; notify("Restarting the download service: downloads go on after");
             }
@@ -858,9 +1393,9 @@ void TorrentDl::update(const InputFrame &in, float dt, app::Feedback &fb)
         {
             const Hit &h = shown[static_cast<std::size_t>(hit_sel_)];
             const bool later = in.is_pressed(Action::north);
-            bool ask; std::string start;
-            { std::lock_guard<std::mutex> lk(mx_); ask = ask_dir_; start = h.link.rfind("magnet:", 0) == 0 ? dir_tr_ : dir_dl_; }
-            if (ask) { open_picker(Picker::add, start, h.link, h.title, later); fb.play(audio::Cue::modal_open, 0.8f); return; }
+            bool ask_d; std::string start;
+            { std::lock_guard<std::mutex> lk(mx_); ask_d = ask_dir_; start = h.link.rfind("magnet:", 0) == 0 ? dir_tr_ : dir_dl_; }
+            if (ask_d) { open_picker(Picker::add, start, h.link, h.title, later); fb.play(audio::Cue::modal_open, 0.8f); return; }
             push((later ? "ADD2P\t" : "ADD2\t") + h.link); // ADD2P: added paused (ptdld)
             notify(later ? "Added to the queue, paused: Triangle starts it" : "Downloading: " + h.title);
             fb.play(audio::Cue::select, 0.9f);
@@ -871,92 +1406,21 @@ void TorrentDl::update(const InputFrame &in, float dt, app::Feedback &fb)
     if (in.is_pressed(Action::page_next)) { tab_ = (tab_ + 1) % 3; fb.play(audio::Cue::select, 0.5f); }
     if (in.is_pressed(Action::page_prev)) { tab_ = (tab_ + 2) % 3; fb.play(audio::Cue::select, 0.5f); }
     if (in.is_pressed(Action::west)) { page_ = Page::search; if (query_.empty()) { kbd_open_ = true; kbd_.enter(); } fb.play(audio::Cue::modal_open, 0.8f); return; }
-    if (tab_ == 2)
-    {   // settings: 0-4 are the number/choice rows, 5-7 where downloads go, 8+ the search sources (toggle on/off, Options
-        // removes a custom one)
-        int nsrc; { std::lock_guard<std::mutex> lk(mx_); nsrc = static_cast<int>(srcs_.size()); }
-        const int d = in.is_pressed(Action::right) ? 1 : in.is_pressed(Action::left) ? -1 : 0;
-        if (in.is_pressed(Action::down)) set_sel_ = std::min(set_sel_ + 1, kSetRows - 1 + nsrc);
-        if (in.is_pressed(Action::up)) set_sel_ = std::max(set_sel_ - 1, 0);
-        if (set_sel_ == 5)
-        {   // ask where to save: Left = off, Right = on, Cross = flip
-            std::lock_guard<std::mutex> lk(mx_);
-            const bool want = in.is_pressed(Action::confirm) ? !ask_dir_ : d > 0 ? true : d < 0 ? false : ask_dir_;
-            if (want != ask_dir_)
-            {
-                ask_dir_ = want;
-                pending_.push_back(std::string("SET\task_dir\t") + (want ? "1" : "0"));
-                fb.play(audio::Cue::select, 0.6f);
-            }
-            return;
-        }
-        if (set_sel_ == 6 || set_sel_ == 7)
-        {   // a default folder: Cross opens the picker on it
-            if (in.is_pressed(Action::confirm))
-            {
-                std::string start; { std::lock_guard<std::mutex> lk(mx_); start = set_sel_ == 6 ? dir_dl_ : dir_tr_; }
-                open_picker(set_sel_ == 6 ? Picker::dl : Picker::tr, start);
-                fb.play(audio::Cue::modal_open, 0.8f);
-            }
-            return;
-        }
-        if (set_sel_ <= 4)
-        {
-            if (d)
-            {
-                static const int kCaps[] = {0, 512, 1024, 2048, 5120, 10240};
-                std::lock_guard<std::mutex> lk(mx_);
-                if (set_sel_ == 0) { max_dl_ = std::clamp(max_dl_ + d, 1, 5); pending_.push_back("SET\tmax_dl\t" + std::to_string(max_dl_)); }
-                if (set_sel_ == 1) { max_tr_ = std::clamp(max_tr_ + d, 1, 5); pending_.push_back("SET\tmax_tr\t" + std::to_string(max_tr_)); }
-                if (set_sel_ == 2) { int k = 0; while (k < 5 && kCaps[k] != cap_) ++k; k = std::clamp(k + d, 0, 5); cap_ = kCaps[k]; pending_.push_back("SET\tcap\t" + std::to_string(cap_)); }
-                if (set_sel_ == 3)
-                {   // connections per download: 1 2 4 8 16
-                    static const int kConns[] = {1, 2, 4, 8, 16};
-                    int k = 0; while (k < 4 && kConns[k] < conns_) ++k;
-                    k = std::clamp(k + d, 0, 4); conns_ = kConns[k]; pending_.push_back("SET\tconns\t" + std::to_string(conns_));
-                }
-                if (set_sel_ == 4) { dns_ = std::clamp(dns_ + d, 0, 3); pending_.push_back("SET\tdns\t" + std::to_string(dns_)); }
-                fb.play(audio::Cue::select, 0.6f);
-            }
-        }
-        else
-        {   // a source row: Left = off, Right = on, Cross = flip, Options = remove (custom only)
-            const int si = set_sel_ - kSetRows;
-            std::lock_guard<std::mutex> lk(mx_);
-            if (si < static_cast<int>(srcs_.size()))
-            {
-                Src &s = srcs_[static_cast<std::size_t>(si)];
-                if (s.custom && in.is_pressed(Action::menu))
-                {
-                    pending_.push_back("SRCDEL\t" + s.key);
-                    const std::string nm = s.name;
-                    srcs_.erase(srcs_.begin() + si);
-                    set_sel_ = std::min(set_sel_, kSetRows - 1 + static_cast<int>(srcs_.size()));
-                    note_ = "Removed " + nm; note_t_ = 3.0f;
-                    fb.play(audio::Cue::select, 0.8f);
-                }
-                else
-                {
-                    const bool want = in.is_pressed(Action::confirm) ? !s.on : d > 0 ? true : d < 0 ? false : s.on;
-                    if (want != s.on)
-                    {
-                        s.on = want;
-                        if (s.custom) pending_.push_back("SRCTOGGLE\t" + s.key);
-                        else pending_.push_back(std::string("SET\t") + s.key + "\t" + (want ? "1" : "0"));
-                        fb.play(audio::Cue::select, 0.6f);
-                    }
-                }
-            }
-        }
-        return;
-    }
+    if (tab_ == 2) { settings_input(in, fb); return; }
     if (in.is_pressed(Action::down) && !list.empty()) sel = std::min(sel + 1, static_cast<int>(list.size()) - 1);
     if (in.is_pressed(Action::up)) sel = std::max(sel - 1, 0);
     if (in.is_pressed(Action::menu)) { opt_open_ = true; opt_sel_ = 0; fb.play(audio::Cue::modal_open, 0.8f); return; }
     if (!cur) return;
-    // the detail panel is always open beside the list: Cross opens what can be done with the selected download
-    if (in.is_pressed(Action::confirm)) { opt_open_ = true; opt_sel_ = 0; fb.play(audio::Cue::modal_open, 0.8f); return; }
-    if (in.is_pressed(Action::north)) { act_on(*cur, cur->state == "paused" || cur->state == "error" ? "resume" : "pause"); fb.play(audio::Cue::select, 0.9f); }
+    // the detail panel is always open beside the list: Cross opens what can be done with the selected download (a torrent
+    // waiting for its files: the files)
+    if (in.is_pressed(Action::confirm))
+    {
+        if (cur->bt && cur->await) open_files(std::atoi(cur->id.c_str() + 1), cur->label);
+        else { opt_open_ = true; opt_sel_ = 0; }
+        fb.play(audio::Cue::modal_open, 0.8f);
+        return;
+    }
+    if (in.is_pressed(Action::north) && !cur->cloud) { act_on(*cur, cur->state == "paused" || cur->state == "error" ? "resume" : "pause"); fb.play(audio::Cue::select, 0.9f); }
 }
 
 // ------------------------------------------------------------------ drawing
@@ -968,7 +1432,12 @@ void TorrentDl::bg(gfx::DrawList &l) const
 }
 void TorrentDl::glyph(gfx::DrawList &l, const Item &it, float cx, float cy, Color c) const
 {
-    if (it.state == "paused")
+    if (it.cloud)
+    {   // a cloud: three round puffs on a flat base
+        l.circle(cx - 8, cy + 3, 8, c); l.circle(cx + 9, cy + 3, 8, c); l.circle(cx + 1, cy - 5, 11, c);
+        l.rounded_rect({cx - 16, cy + 2, 33, 9}, 4, c);
+    }
+    else if (it.state == "paused" && !it.await)
     {
         l.line(cx - 7, cy - 12, cx - 7, cy + 12, 5, c); l.line(cx + 7, cy - 12, cx + 7, cy + 12, 5, c);
     }
@@ -1008,7 +1477,7 @@ void TorrentDl::header(gfx::DrawList &l) const
         std::lock_guard<std::mutex> lk(mx_);
         for (const auto &it : items_)
         {
-            if (it.state == "active") down += it.kbps;
+            if (it.state == "active" && !it.cloud) down += it.kbps; // a cloud's speed is on its servers, not on the PS5's line
             if (it.bt && (it.state == "active" || it.state == "seeding")) up += it.up_kbps;
         }
         fr = free_;
@@ -1108,12 +1577,13 @@ void TorrentDl::draw_queue(gfx::DrawList &l) const
         const bool focus = k == sel;
         if (focus) l.shadow({80, y, 700, 92}, 20, 16, Color::rgb(0x000000, 0.40f));
         l.bordered_rect({80, y, 700, 92}, 20, kWhite.with_alpha(focus ? 0.12f : 0.045f), focus ? 3.0f : 0.0f, focus ? Color::rgb(0xecfdf5) : kWhite.with_alpha(0.0f));
-        const Color col = it.state == "active" ? kAcc : it.state == "seeding" || it.state == "done" ? kLime : it.state == "error" ? kRed : kDim;
+        const Color col = it.await ? Color::rgb(0xfcd34d) : it.cloud && it.phase >= 3 && it.phase <= 4 ? kLime
+                        : it.state == "active" ? kAcc : it.state == "seeding" || it.state == "done" ? kLime : it.state == "error" ? kRed : kDim;
         l.rounded_rect({102, y + 18, 56, 56}, 16, col.with_alpha(0.16f));
         glyph(l, it, 130, y + 46, col);
         // right: the speed while it comes down, otherwise the state as a chip
         float rx = 755;
-        if (it.state == "active" && it.kbps > 0) rx -= ui::text(l, f.semibold, speed(it.kbps), rx, y + 40, 17, kWhite, gfx::Align::right);
+        if (it.state == "active" && it.kbps > 0 && !it.cloud) rx -= ui::text(l, f.semibold, speed(it.kbps), rx, y + 40, 17, kWhite, gfx::Align::right);
         else
         {
             const std::string w = state_word(it);
@@ -1130,12 +1600,19 @@ void TorrentDl::draw_queue(gfx::DrawList &l) const
             else if (it.bt) m = std::to_string(it.peers) + " peers";
             const int left = time_left(it);
             if (left >= 0) m += (m.empty() ? "" : "  \xC2\xB7  ") + duration(left) + " left";
-            if ((it.state == "error" || it.state == "queued") && !it.err.empty()) m = it.err;   // why it waits, or why it failed
+            if (it.cloud)
+            {   // where it is: the service, how far it got there, then what happened to it
+                m = it.prov + "  \xC2\xB7  " + (it.phase == 1 ? std::to_string(it.progress) + "% in the cloud" + (it.kbps > 0 ? "  \xC2\xB7  " + speed(it.kbps) : std::string())
+                                                : it.phase == 0 ? std::string("sending it to the cloud") : it.phase == 2 ? std::string("ready: getting the direct links") : it.err);
+                if (it.total > 0 && it.phase <= 2) m += "  \xC2\xB7  " + human(it.total);
+            }
+            else if (it.await) m = "Waiting for you: Cross chooses its files";
+            else if ((it.state == "error" || it.state == "queued") && !it.err.empty()) m = it.err;   // why it waits, or why it failed
             else if (it.state == "active" && !it.err.empty()) m = "Reconnecting (" + it.err + ")";
-            ui::text(l, f.regular, fit(f.regular, m, 15, 576), 179, y + 60, 15, it.state == "error" ? kRed : kSub);
+            ui::text(l, f.regular, fit(f.regular, m, 15, 576), 179, y + 60, 15, it.state == "error" ? kRed : it.await ? Color::rgb(0xfcd34d) : kSub);
         }
         l.rounded_rect({179, y + 72, 576, 6}, 3.0f, kWhite.with_alpha(0.10f));
-        const float fr = it.state == "done" || it.state == "seeding" ? 1.0f : std::clamp(static_cast<float>(it.progress) / 100.0f, 0.0f, 1.0f);
+        const float fr = it.state == "done" || it.state == "seeding" || (it.cloud && it.phase >= 2 && it.phase <= 4) ? 1.0f : std::clamp(static_cast<float>(it.progress) / 100.0f, 0.0f, 1.0f);
         if (fr > 0) l.gradient_rect_h({179, y + 72, std::max(6.0f, 576 * fr), 6}, 3.0f, it.state == "error" ? kRed : it.state == "paused" || it.state == "queued" ? kDim : kAcc,
                                       it.state == "error" ? kRed : it.state == "paused" || it.state == "queued" ? kDim : it.state == "done" || it.state == "seeding" ? kLime : kAccL);
     }
@@ -1145,6 +1622,7 @@ void TorrentDl::draw_queue(gfx::DrawList &l) const
 }
 void TorrentDl::draw_panel(gfx::DrawList &l, const Item &it) const
 {
+    if (it.cloud) { draw_cloud_panel(l, it); return; }
     const ui::Fonts &f = context_.fonts;
     const float X = 820, Y = 150, W = 1020, H = 810;
     l.bordered_rect({X, Y, W, H}, 30, kWhite.with_alpha(0.06f), 2, kAcc.with_alpha(0.25f));
@@ -1251,6 +1729,10 @@ void TorrentDl::draw_panel(gfx::DrawList &l, const Item &it) const
     const float c1 = X + 42, c2 = X + 508, w1 = 430, w2 = W - 42 - 508;
     ui::text(l, f.semibold, "PEERS  \xC2\xB7  FASTEST", c1, y, 15, kDim);
     ui::text(l, f.semibold, "FILES  \xC2\xB7  " + std::to_string(it.files_total) + (it.files_total == 1 ? " FILE" : " FILES"), c2, y, 15, kDim);
+    {   // how its pieces come, and where the files are chosen
+        const std::string how = it.await ? "CROSS: CHOOSE THEM" : it.seq ? "IN ORDER  \xC2\xB7  OPTIONS" : "OPTIONS: CHOOSE";
+        ui::text(l, f.semibold, how, c2 + w2, y, 13, it.await ? Color::rgb(0xfcd34d) : kDim, gfx::Align::right);
+    }
     const float ry = y + 14;
     if (it.peer_list.empty()) ui::text(l, f.regular, it.state == "paused" ? "Paused: no peers" : "Looking for peers...", c1, ry + 34, 17, kSub);
     for (std::size_t i = 0; i < it.peer_list.size() && i < 4; ++i)
@@ -1301,57 +1783,156 @@ void TorrentDl::draw_invite(gfx::DrawList &l) const
 void TorrentDl::draw_settings(gfx::DrawList &l) const
 {
     const ui::Fonts &f = context_.fonts;
-    int md, mt, cp, cn, dn; bool ask; std::string ip, pin, ddl, dtr, pm; std::vector<Src> srcs;
-    { std::lock_guard<std::mutex> lk(mx_); md = max_dl_; mt = max_tr_; cp = cap_; cn = conns_; dn = dns_; ask = ask_dir_; ddl = dir_dl_; dtr = dir_tr_; ip = ip_; pin = pin_; srcs = srcs_; pm = portmap_; }
-    static const char *kDns[] = {"Network's own", "Cloudflare 1.1.1.1", "Google 8.8.8.8", "Quad9 9.9.9.9"};
-    const std::string capt = cp <= 0 ? std::string("No limit") : cp >= 1024 ? std::to_string(cp / 1024) + " MB/s" : std::to_string(cp) + " KB/s";
-    // the numbers (Left/Right), then where downloads go: ask each time (on/off), and the two default folders (Cross)
-    const std::pair<std::string, std::string> rows[kSetRows] = {{"Simultaneous downloads", std::to_string(md)}, {"Active torrents at once", std::to_string(mt)},
-        {"Total speed limit", capt}, {"Connections per download", std::to_string(cn)}, {"DNS", kDns[std::clamp(dn, 0, 3)]},
-        {"Ask where to save each download", ask ? "On" : "Off"}, {"Default folder for links", ddl}, {"Default folder for torrents", dtr}};
-    for (int i = 0; i < kSetRows; ++i)
+    const std::vector<SetRow> rows = set_rows();
+    const int n = static_cast<int>(rows.size());
+    const int sel = std::clamp(set_sel_, 0, std::max(0, n - 1));
+    // one list in sections, scrolled so the row selected stays in view: the lines (headings and rows) laid out first
+    static const char *kHead[] = {"GENERAL", "TORRENTS", "CLOUD ACCOUNTS", "SEARCH SOURCES"};
+    struct Line { int row; int head; float y, h; };
+    std::vector<Line> lines;
+    float y = 0;
+    int group = -1;
+    for (int i = 0; i < n; ++i)
     {
-        const float y = 208 + i * 52; const bool on = i == set_sel_;
-        l.bordered_rect({80, y, 1140, 46}, 15, kWhite.with_alpha(on ? 0.12f : 0.06f), on ? 3.0f : 0.0f, on ? Color::rgb(0xecfdf5) : kWhite.with_alpha(0.0f));
-        ui::text(l, f.semibold, rows[i].first, 112, y + 31, 21, kWhite);
-        if (i <= 4) ui::text(l, f.semibold, "<  " + rows[i].second + "  >", 1190, y + 31, 21, on ? kAcc : kSub, gfx::Align::right);
-        else if (i == 5) ui::text(l, f.semibold, rows[i].second, 1190, y + 31, 21, ask ? kAcc : kDim, gfx::Align::right);
-        else
+        if (rows[static_cast<std::size_t>(i)].group != group)
+        {
+            group = rows[static_cast<std::size_t>(i)].group;
+            if (group > 0) { lines.push_back({-1, group, y, 52}); y += 52; }
+        }
+        lines.push_back({i, -1, y, 52}); y += 52;
+    }
+    const float top = 208, bottom = 972, view = bottom - top;
+    float sy = 0;
+    for (const auto &ln : lines)
+        if (ln.row == sel)
+        {   // keep the selected row (and the heading above it) in view, with a row of room around it
+            sy = std::clamp(ln.y - view * 0.45f, 0.0f, std::max(0.0f, y - view));
+            if (ln.y - sy < 60 && ln.y > 0) sy = std::max(0.0f, ln.y - 60);
+        }
+    if (sy > 0)
+        for (const auto &ln : lines)
+            if (ln.y >= sy - 0.5f) { sy = ln.y; break; } // the first line shown starts at the top, never cut
+    for (const auto &ln : lines)
+    {
+        const float yy = top + ln.y - sy;
+        if (yy < top - 2 || yy + 46 > bottom + 4) continue;
+        if (ln.head >= 0)
+        {
+            ui::text(l, f.semibold, kHead[ln.head], 96, yy + 34, 18, kAccL);
+            l.rounded_rect({96 + f.semibold.measure(kHead[ln.head], 18) + 16, yy + 27, 1124 - f.semibold.measure(kHead[ln.head], 18) - 32, 1.5f}, 0, kAcc.with_alpha(0.25f));
+            continue;
+        }
+        const SetRow &r = rows[static_cast<std::size_t>(ln.row)];
+        const bool on = ln.row == sel;
+        l.bordered_rect({80, yy, 1140, 46}, 15, kWhite.with_alpha(on ? 0.12f : 0.06f), on ? 3.0f : 0.0f, on ? Color::rgb(0xecfdf5) : kWhite.with_alpha(0.0f));
+        float lx = 112;
+        if (r.kind == SetRow::acct)
+        {   // a dot: connected (green), signed out (dim), needs signing in again (red)
+            Acct a; { std::lock_guard<std::mutex> lk(mx_); if (r.sub < static_cast<int>(accts_.size())) a = accts_[static_cast<std::size_t>(r.sub)]; }
+            const Color dc = a.state == "none" ? kWhite.with_alpha(0.22f) : a.state == "error" ? kRed : a.state == "expired" ? Color::rgb(0xfcd34d) : kAcc;
+            l.circle(lx + 6, yy + 23, 6, dc);
+            lx += 24;
+            ui::text(l, f.semibold, r.label, lx, yy + 31, 21, kWhite);
+            const float lw = f.semibold.measure(r.label, 21);
+            const char *how = a.kind == "code" ? "QR sign-in" : "API key";
+            const float cw = f.semibold.measure(how, 13) + 20;
+            l.rounded_rect({lx + lw + 14, yy + 12, cw, 22}, 11, kWhite.with_alpha(0.08f));
+            ui::text(l, f.semibold, how, lx + lw + 14 + cw / 2, yy + 28, 13, kDim, gfx::Align::center);
+            if (a.cache)
+            {
+                const float c2 = f.semibold.measure("Ready-at-once", 13) + 20;
+                l.rounded_rect({lx + lw + 22 + cw, yy + 12, c2, 22}, 11, kAcc.with_alpha(0.12f));
+                ui::text(l, f.semibold, "Ready-at-once", lx + lw + 22 + cw + c2 / 2, yy + 28, 13, kAccL, gfx::Align::center);
+            }
+        }
+        else ui::text(l, f.semibold, r.label, lx, yy + 31, 21, kWhite);
+        if (r.kind == SetRow::num) ui::text(l, f.semibold, "<  " + r.value + "  >", 1190, yy + 31, 21, on ? kAcc : kSub, gfx::Align::right);
+        else if (r.kind == SetRow::folder)
         {   // a folder: its path, and how to change it
             float x = 1190;
-            if (on) { x -= ui::text(l, f.regular, "Change", x, y + 30, 18, kAccL, gfx::Align::right) + 8; ui::draw_button(l, f, ui::GlyphStyle::dark(), ui::Button::cross, x - 12, y + 24, 20); x -= 40; }
-            ui::text(l, f.regular, clip_tail(rows[i].second, on ? 34 : 44), x, y + 31, 19, on ? kWhite : kSub, gfx::Align::right);
+            if (on) { x -= ui::text(l, f.regular, "Change", x, yy + 30, 18, kAccL, gfx::Align::right) + 8; ui::draw_button(l, f, ui::GlyphStyle::dark(), ui::Button::cross, x - 12, yy + 24, 20); x -= 40; }
+            ui::text(l, f.regular, clip_tail(r.value, on ? 34 : 44), x, yy + 31, 19, on ? kWhite : kSub, gfx::Align::right);
         }
+        else if (r.kind == SetRow::acct)
+        {
+            float x = 1190;
+            if (on) { x -= ui::text(l, f.regular, r.value == "Not connected" || r.value == "Sign in again" ? "Connect" : "Manage", x, yy + 30, 18, kAccL, gfx::Align::right) + 18; ui::draw_button(l, f, ui::GlyphStyle::dark(), ui::Button::cross, x - 10, yy + 24, 20); x -= 50; }
+            const bool warn = r.value == "Sign in again" || r.value == "Free account";
+            ui::text(l, f.semibold, r.value, x, yy + 31, 19, r.lit ? kAcc : warn ? Color::rgb(0xfcd34d) : kDim, gfx::Align::right);
+        }
+        else ui::text(l, f.semibold, r.value, 1190, yy + 31, 21, r.lit ? kAcc : kDim, gfx::Align::right);
     }
-    // the search sources: every row toggles on/off; a custom row is removed with Options
-    const int nsrc = static_cast<int>(srcs.size());
-    const int sel_src = set_sel_ >= kSetRows ? set_sel_ - kSetRows : -1;
-    const int kRows = 6;
-    int top = 0;
-    if (nsrc > kRows && sel_src >= 0) top = std::clamp(sel_src - kRows / 2, 0, nsrc - kRows);
-    l.rounded_rect({80, 632, 1140, 340}, 20, kWhite.with_alpha(0.04f));
-    ui::text(l, f.semibold, "SEARCH SOURCES", 112, 668, 20, kAccL);
-    ui::text(l, f.regular, sel_src >= 0 && sel_src < nsrc && srcs[static_cast<std::size_t>(sel_src)].custom ? "Left/Right on-off  \xC2\xB7  Options removes" : "Left/Right on-off",
-             1190, 668, 17, kDim, gfx::Align::right);
-    if (nsrc == 0) ui::text(l, f.regular, "Loading sources from the service...", 112, 728, 20, kSub);
-    for (int r = 0; r < kRows && top + r < nsrc; ++r)
+    if (sy > 1) ui::text(l, f.regular, "\xE2\x96\xB2", 1212, 202, 15, kDim, gfx::Align::right);
+    if (sy + view < y - 1) ui::text(l, f.regular, "\xE2\x96\xBC", 1212, 986, 15, kDim, gfx::Align::right);
+    // the right side: about the row selected (an account, the cloud, the torrents' options), otherwise the web panel
+    const SetRow *cur = n ? &rows[static_cast<std::size_t>(sel)] : nullptr;
+    const float X = 1286;
+    if (cur && cur->kind == SetRow::acct)
     {
-        const int si = top + r; const Src &s = srcs[static_cast<std::size_t>(si)]; const bool on = si == sel_src;
-        const float y = 690 + r * 44;
-        l.bordered_rect({96, y, 1108, 38}, 12, kWhite.with_alpha(on ? 0.12f : 0.035f), on ? 2.5f : 0.0f, on ? Color::rgb(0xecfdf5) : kWhite.with_alpha(0.0f));
-        ui::text(l, f.semibold, s.custom ? s.name + "  \xC2\xB7 custom" : s.name, 120, y + 26, 22, kWhite);
-        if (!s.avail) ui::text(l, f.regular, "no address", 1072, y + 26, 17, kDim, gfx::Align::right);
-        ui::text(l, f.semibold, s.on ? "On" : "Off", 1184, y + 26, 22, s.on ? kAcc : kDim, gfx::Align::right);
+        Acct a; { std::lock_guard<std::mutex> lk(mx_); if (cur->sub < static_cast<int>(accts_.size())) a = accts_[static_cast<std::size_t>(cur->sub)]; }
+        l.rounded_rect({X - 20, 208, 574, 470}, 26, kWhite.with_alpha(0.05f));
+        ui::text(l, f.title.font ? f.title : f.semibold, a.name, X + 8, 262, 34, kWhite);
+        const long long now = static_cast<long long>(std::time(nullptr));
+        std::string st, st2; Color sc = kDim;
+        if (a.state == "none") { st = "Not connected"; st2 = a.kind == "code" ? "Cross shows a QR: scan it, approve, done" : "Cross shows a QR: it opens the web panel on your phone, where you paste the API key"; }
+        else if (a.state == "error") { st = "Sign in again"; st2 = a.note.empty() ? "The service refused the key" : a.note; sc = kRed; }
+        else
+        {
+            st = a.premium > now ? "Premium until " : a.state == "expired" ? "Free account" : "Connected";
+            if (a.premium > now) { char t[32]; const std::time_t tt = static_cast<std::time_t>(a.premium); std::strftime(t, sizeof t, "%d %b %Y", std::gmtime(&tt)); st += t; }
+            st2 = a.user.empty() ? std::string() : "Signed in as " + a.user;
+            sc = a.state == "expired" ? Color::rgb(0xfcd34d) : kAcc;
+        }
+        ui::text(l, f.semibold, st, X + 8, 306, 21, sc);
+        {   // the line under it, on two lines when it is long
+            const auto ls = wrap(f.regular, st2, 18, 520);
+            for (std::size_t i = 0; i < ls.size() && i < 2; ++i) ui::text(l, f.regular, ls[i], X + 8, 338 + 24.0f * static_cast<float>(i), 18, kSub);
+        }
+        float yy = 412;
+        const std::pair<const char *, bool> can[] = {{"Torrents downloaded on its servers", true}, {"Hoster links unlocked", a.id != "tb" && a.id != "oc" && a.id != "pio"},
+                                                     {"Marks search results ready at once", a.cache}, {"Browse and download your cloud", true}};
+        for (const auto &c : can)
+        {
+            if (c.second) { l.rounded_rect({X + 8, yy - 16, 20, 20}, 6, kAcc); l.line(X + 12, yy - 6, X + 16, yy - 2, 3, kAccDk); l.line(X + 16, yy - 2, X + 24, yy - 11, 3, kAccDk); }
+            else l.bordered_rect({X + 8, yy - 16, 20, 20}, 6, kWhite.with_alpha(0.0f), 2, kDim);
+            ui::text(l, f.regular, c.first, X + 42, yy, 18, c.second ? kWhite : kDim);
+            yy += 40;
+        }
+        ui::text(l, f.regular, a.state == "none" ? "Not connected: nothing is sent to it." : a.on ? "Used for downloads.  Left/Right: off." : "Off: not used.  Left/Right: on.", X + 8, yy + 20, 17, kDim);
+        draw_qr(l, X + 8, 706, 200);
+        ui::text(l, f.regular, "Web panel: the accounts", X + 228, 760, 17, kDim);
+        ui::text(l, f.regular, "are there too.", X + 228, 784, 17, kDim);
+        return;
     }
-    if (top > 0) ui::text(l, f.regular, "\xE2\x96\xB2", 1000, 668, 16, kDim, gfx::Align::right);
-    if (top + kRows < nsrc) ui::text(l, f.regular, "\xE2\x96\xBC", 1184, 962, 16, kDim, gfx::Align::right);
-    // the QR and how to reach the web panel (where sources can also be added)
+    if (cur && cur->kind == SetRow::toggle && cur->sub >= 1)
+    {
+        static const char *kWhat[][4] = {
+            {"Choose the files first", "A new torrent stops as soon as it knows", "its files. You pick the ones you want and", "how urgent each is, then it starts."},
+            {"Pieces in order", "The start of each file comes first, so a", "video can be watched while it downloads.", "Off: the rarest pieces first (fastest)."},
+            {"Torrents through the cloud", "A connected account downloads the torrent", "on its servers, then the files come to the", "PS5 as direct links, with no peers needed."},
+            {"Hoster links", "Links to file hosters are unlocked by your", "account first: premium speed, no waiting", "pages, no captchas."}};
+        const auto &w = kWhat[cur->sub - 1];
+        l.rounded_rect({X - 20, 208, 574, 260}, 26, kWhite.with_alpha(0.05f));
+        ui::text(l, f.semibold, w[0], X + 8, 262, 26, kWhite);
+        for (int i = 1; i < 4; ++i) ui::text(l, f.regular, w[i], X + 8, 262 + 40.0f * static_cast<float>(i) + 8, 19, kSub);
+        if (cur->sub >= 3)
+        {   // which accounts would take it
+            std::vector<std::string> names;
+            { std::lock_guard<std::mutex> lk(mx_); for (const auto &a : accts_) if (a.state != "none" && a.state != "error" && a.on) names.push_back(a.name); }
+            std::string t = names.empty() ? "No account connected yet: below." : "Connected: ";
+            for (std::size_t i = 0; i < names.size(); ++i) t += (i ? ", " : "") + names[i];
+            ui::text(l, f.semibold, fit(f.semibold, t, 18, 530), X + 8, 510, 18, names.empty() ? kDim : kAcc);
+        }
+        return;
+    }
+    std::string ip, pin, pm; bool ask;
+    { std::lock_guard<std::mutex> lk(mx_); ip = ip_; pin = pin_; pm = portmap_; ask = ask_dir_; }
     draw_qr(l, 1286, 214, 300);
     ui::text(l, f.semibold, "Web panel", 1286, 566, 23, kWhite);
     ui::text(l, f.semibold, "http://" + (ip.empty() ? std::string("...") : ip) + ":7777", 1286, 602, 21, kAccL);
     ui::text(l, f.regular, "PIN " + (pin.empty() ? std::string("...") : pin), 1286, 636, 20, kSub);
-    ui::text(l, f.regular, "Add or edit sources from the", 1286, 694, 18, kDim);
-    ui::text(l, f.regular, "panel too.", 1286, 718, 18, kDim);
+    ui::text(l, f.regular, "Add or edit sources and accounts", 1286, 694, 18, kDim);
+    ui::text(l, f.regular, "from the panel too.", 1286, 718, 18, kDim);
     ui::text(l, f.regular, ask ? "You choose the folder before" : "Downloads go to the default", 1286, 768, 18, kDim);
     ui::text(l, f.regular, ask ? "each download starts." : "folders set here.", 1286, 792, 18, kDim);
     ui::text(l, f.regular, "Keeps running with the app closed.", 1286, 842, 18, kDim);
@@ -1400,7 +1981,14 @@ void TorrentDl::draw_search(gfx::DrawList &l) const
         glyph(l, fake, 120, y + 40, kAcc);
         const std::string t = clip(h.title, 58);
         ui::text(l, f.semibold, t, 150, y + 34, 21, kWhite);
-        ui::text(l, f.regular, std::string(fake.bt ? "Torrent" : "Direct link") + "  \xC2\xB7  " + h.source, 150, y + 62, 15, kAccL);
+        const float sw = ui::text(l, f.regular, std::string(fake.bt ? "Torrent" : "Direct link") + "  \xC2\xB7  " + h.source, 150, y + 62, 15, kAccL);
+        if (!h.cloud.empty())
+        {   // a connected cloud account has it already: ready at once
+            const std::string b = "Ready in " + h.cloud;
+            const float bw = f.semibold.measure(b, 13) + 22;
+            l.rounded_rect({150 + sw + 14, y + 47, bw, 22}, 11, kAcc);
+            ui::text(l, f.semibold, b, 150 + sw + 14 + bw / 2, y + 63, 13, kAccDk, gfx::Align::center);
+        }
         ui::text(l, f.regular, human(h.size), 880, y + 46, 19, kSub);
         ui::text(l, f.semibold, std::to_string(h.seeds) + " / " + std::to_string(h.peers), 1190, y + 46, 19, kLime, gfx::Align::right);
     }
@@ -1419,6 +2007,12 @@ void TorrentDl::draw_search(gfx::DrawList &l) const
         bool ask; std::string def;
         { std::lock_guard<std::mutex> lk(mx_); ask = ask_dir_; def = fake.bt ? dir_tr_ : dir_dl_; }
         ui::text(l, f.regular, ask ? std::string("You choose the folder next") : "Saved to " + clip_tail(def, 40), 1296, 600, 17, kSub);
+        if (!h.cloud.empty())
+        {
+            l.rounded_rect({1296, 636, 508, 92}, 20, kAcc.with_alpha(0.12f));
+            ui::text(l, f.semibold, "Ready at once in your " + h.cloud, 1320, 674, 19, kAcc);
+            ui::text(l, f.regular, "No peers needed: it comes down at full speed", 1320, 704, 16, kSub);
+        }
         l.rounded_rect({1296, 760, 508, 60}, 30, kAcc);
         ui::draw_button(l, f, ui::GlyphStyle::dark(), ui::Button::cross, 1334, 790, 24);
         ui::text(l, f.semibold, "Download now", 1362, 798, 22, kAccDk);
@@ -1434,23 +2028,332 @@ void TorrentDl::draw_options(gfx::DrawList &l) const
     const float x0 = 1180;
     l.bordered_rect({x0, 60, 660, 930}, 30, Color::rgb(0x08221a, 0.97f), 2, kAcc.with_alpha(0.6f));
     ui::text(l, f.title.font ? f.title : f.semibold, "OPTIONS", x0 + 36, 124, 40, kAccL);
+    const std::vector<Item> list = tab_items(tab_);
+    const Item *cur = list.empty() || tab_ == 2 ? nullptr : &list[static_cast<std::size_t>(std::clamp(sel_[tab_], 0, static_cast<int>(list.size()) - 1))];
+    const std::vector<Opt> rows = opt_rows(cur);
     int md, mt, cp; { std::lock_guard<std::mutex> lk(mx_); md = max_dl_; mt = max_tr_; cp = cap_; }
     const std::string capt = cp <= 0 ? std::string("no limit") : cp >= 1024 ? std::to_string(cp / 1024) + " MB/s" : std::to_string(cp) + " KB/s";
-    const std::pair<std::string, std::string> rows[] = {{"Pause / resume", "Triangle does it too"}, {"Retry", "after an error"},
-        {"Remove from the list", "the file stays"}, {"Delete with the file", ""}, {"Simultaneous downloads", std::to_string(md) + " of 5"},
-        {"Active torrents at once", std::to_string(mt) + " of 3"}, {"Total speed limit", capt},
-        {"Restart the download service", restart_armed_ > 0.0f ? "press again" : "if the web panel stops"}};
-    ui::text(l, f.semibold, "THIS DOWNLOAD", x0 + 36, 176, 15, kDim);
-    ui::text(l, f.semibold, "ALL DOWNLOADS", x0 + 36, 486, 15, kDim);
-    for (int i = 0; i < 8; ++i)
+    float y = 190;
+    bool all_head = false;
+    if (cur) ui::text(l, f.semibold, cur->cloud ? "IN THE CLOUD" : cur->bt ? "THIS TORRENT" : "THIS DOWNLOAD", x0 + 36, 176, 15, kDim);
+    for (std::size_t i = 0; i < rows.size(); ++i)
     {
-        const float y = i < 4 ? 190 + i * 70 : 500 + (i - 4) * 70; const bool on = i == opt_sel_;
+        const Opt o = rows[i];
+        if (o == Opt::max_dl && !all_head) { all_head = true; y += 28; ui::text(l, f.semibold, "ALL DOWNLOADS", x0 + 36, y - 14, 15, kDim); }
+        std::string lab, val; bool steps = false; Color lc = kWhite;
+        switch (o)
+        {
+        case Opt::pause: lab = "Pause / resume"; val = "Triangle does it too"; break;
+        case Opt::retry: lab = "Retry"; val = "after an error"; break;
+        case Opt::files: lab = "Choose files"; val = cur && cur->await ? "waiting for you" : "and their priority"; break;
+        case Opt::seq: lab = "Pieces in order"; val = cur && cur->seq ? "On" : "Off"; steps = true; break;
+        case Opt::astorrent: lab = "Download it as a torrent instead"; val = "peers, not the cloud"; break;
+        case Opt::remove: lab = "Remove from the list"; val = cur && cur->cloud ? "it stays in your cloud" : "the file stays"; break;
+        case Opt::del: lab = "Delete with the file"; lc = kRed; break;
+        case Opt::max_dl: lab = "Simultaneous downloads"; val = std::to_string(md) + " of 5"; steps = true; break;
+        case Opt::max_tr: lab = "Active torrents at once"; val = std::to_string(mt) + " of 5"; steps = true; break;
+        case Opt::cap: lab = "Total speed limit"; val = capt; steps = true; break;
+        case Opt::restart: lab = "Restart the download service"; val = "if the web panel stops"; break;
+        }
+        const bool on = static_cast<int>(i) == opt_sel_;
         l.bordered_rect({x0 + 24, y, 612, 60}, 16, kWhite.with_alpha(on ? 0.12f : 0.05f), on ? 3.0f : 0.0f, on ? Color::rgb(0xecfdf5) : kWhite.with_alpha(0.0f));
-        ui::text(l, f.semibold, rows[i].first, x0 + 48, y + 38, 20, i == 3 ? kRed : kWhite);
-        const bool steps = i >= 4 && i <= 6;
-        ui::text(l, f.regular, steps && on ? "<  " + rows[i].second + "  >" : rows[i].second, x0 + 612, y + 38, 17, steps ? kAcc : i == 8 && restart_armed_ > 0.0f ? kRed : kDim, gfx::Align::right);
+        ui::text(l, f.semibold, lab, x0 + 48, y + 38, 20, lc);
+        ui::text(l, f.regular, steps && on ? "<  " + val + "  >" : val, x0 + 612, y + 38, 17, steps ? kAcc : kDim, gfx::Align::right);
+        y += 70;
     }
     ui::text(l, f.regular, "1 = one at a time  \xC2\xB7  the default is 3", x0 + 36, 958, 15, kDim);
+}
+// a QR for any text (a service's sign-in page, the web panel's account page)
+void TorrentDl::draw_qr_text(gfx::DrawList &l, const std::string &text, float x, float y, float size) const
+{
+    std::vector<std::uint8_t> m;
+    const int n = psplay::qr_encode(text.c_str(), m);
+    l.rounded_rect({x, y, size, size}, size * 0.06f, Color::rgb(0xecfdf5));
+    if (n <= 0) return;
+    const float pad = size * 0.07f, cell = (size - 2 * pad) / static_cast<float>(n);
+    for (int r = 0; r < n; ++r)
+        for (int c = 0; c < n; ++c)
+            if (m[static_cast<std::size_t>(r * n + c)]) l.rounded_rect({x + pad + c * cell, y + pad + r * cell, cell + 0.4f, cell + 0.4f}, cell * 0.25f, kAccDk);
+}
+void TorrentDl::draw_acct(gfx::DrawList &l) const
+{
+    const ui::Fonts &f = context_.fonts;
+    const AcctView &v = acv_;
+    Acct a; std::string ip, pin;
+    { std::lock_guard<std::mutex> lk(mx_); if (v.p < static_cast<int>(accts_.size())) a = accts_[static_cast<std::size_t>(v.p)]; ip = ip_; pin = pin_; }
+    l.rounded_rect({0, 0, 1920, 1080}, 0, Color::rgb(0x020d09, 0.92f));
+    l.shadow({250, 90, 1420, 880}, 30, 30, Color::rgb(0x000000, 0.5f));
+    l.bordered_rect({250, 90, 1420, 880}, 32, Color::rgb(0x08221a, 0.98f), 2, kAcc.with_alpha(0.6f));
+    const bool connected = a.state != "none" && a.state != "error" && a.login.empty();
+    if (connected)
+    {   // what the account is, and what can be done with it
+        ui::text(l, f.title.font ? f.title : f.semibold, a.name, 310, 180, 48, kWhite);
+        const long long now = static_cast<long long>(std::time(nullptr));
+        std::string st = a.premium > now ? "Premium" : a.state == "expired" ? "Free account" : "Connected";
+        if (a.premium > now) { char t[40]; const std::time_t tt = static_cast<std::time_t>(a.premium); std::strftime(t, sizeof t, " until %d %b %Y", std::gmtime(&tt)); st += t; st += "  \xC2\xB7  " + std::to_string((a.premium - now) / 86400) + " days left"; }
+        const float cw = f.semibold.measure(st, 20) + 36;
+        l.rounded_rect({310, 210, cw, 40}, 20, (a.state == "expired" ? Color::rgb(0xfcd34d) : kAcc).with_alpha(0.16f));
+        ui::text(l, f.semibold, st, 328, 237, 20, a.state == "expired" ? Color::rgb(0xfcd34d) : kAcc);
+        if (!a.user.empty()) ui::text(l, f.regular, "Signed in as " + a.user, 310 + cw + 20, 237, 20, kSub);
+        const std::pair<std::string, std::string> rows[] = {
+            {"Your files", "What is in your " + a.name + " cloud: download any of it"},
+            {"Use it for downloads", a.on ? "On" : "Off"},
+            {"Sign out", "Forget the key on this PS5"}};
+        for (int i = 0; i < 3; ++i)
+        {
+            const float y = 300 + 96.0f * static_cast<float>(i); const bool on = i == v.sel;
+            l.bordered_rect({310, y, 1300, 80}, 20, kWhite.with_alpha(on ? 0.12f : 0.05f), on ? 3.0f : 0.0f, on ? Color::rgb(0xecfdf5) : kWhite.with_alpha(0.0f));
+            ui::text(l, f.semibold, rows[i].first, 350, y + 50, 24, i == 2 ? kRed : kWhite);
+            const bool sw = i == 1;
+            ui::text(l, sw ? f.semibold : f.regular, sw && on ? "<  " + rows[i].second + "  >" : rows[i].second, 1570, y + 50, sw ? 22 : 19, sw ? (a.on ? kAcc : kDim) : kSub, gfx::Align::right);
+        }
+        l.rounded_rect({310, 620, 1300, 300}, 22, kAcc.with_alpha(0.06f));
+        ui::text(l, f.semibold, "WHAT IT DOES HERE", 350, 664, 16, kAccL);
+        const char *how[] = {"Torrents go to " , "Links to file hosters are unlocked by it first: full speed, no waiting.", "Search results it already has are marked: they are ready at once.", "Then the files come to the PS5 as direct links, several connections each."};
+        ui::text(l, f.regular, std::string(how[0]) + a.name + " first: it downloads them on its servers, even with no seeds near you.", 350, 712, 20, kWhite);
+        ui::text(l, f.regular, how[3], 350, 752, 20, kWhite);
+        if (a.id != "tb" && a.id != "oc" && a.id != "pio") ui::text(l, f.regular, how[1], 350, 792, 20, kWhite);
+        if (a.cache) ui::text(l, f.regular, how[2], 350, a.id != "tb" && a.id != "oc" && a.id != "pio" ? 832 : 792, 20, kWhite);
+        ui::text(l, f.regular, "If it cannot take a torrent, the console's own torrent engine downloads it.", 350, 890, 18, kDim);
+        return;
+    }
+    // signing in: the QR (the service's own page, or the web panel's account page), the code, and what is happening
+    ui::text(l, f.title.font ? f.title : f.semibold, "CONNECT " + a.name, 310, 180, 44, kAccL);
+    std::string code, vurl, qurl, keypage, err; long long left = 0;
+    const auto lf = split(a.login, ' ');
+    if (lf.size() >= 5 && lf[0] == "code") { code = lf[1]; vurl = lf[2]; qurl = lf[3]; left = std::atoll(lf[4].c_str()); }
+    else if (lf.size() >= 3 && lf[0] == "key") { keypage = lf[1]; left = std::atoll(lf[2].c_str()); }
+    if (code.empty() && keypage.empty() && !v.start.empty())
+    {   // the answer to ACCLOGIN, before ACCTS shows the sign-in
+        const auto sf = split(v.start, '\t');
+        if (sf.size() >= 5 && sf[0] == "CODE") { code = sf[1]; vurl = sf[2]; qurl = sf[3]; left = std::atoll(sf[4].c_str()); }
+        else if (sf.size() >= 2 && sf[0] == "KEY") keypage = sf[1];
+        else if (sf.size() >= 2 && sf[0] == "ERR") err = sf[1];
+    }
+    if (err.empty() && a.login.empty() && !a.note.empty() && v.start.empty() && !v.asked) err = a.note;
+    const float qx = 310, qy = 236, qs = 500;
+    if (!code.empty())
+    {
+        draw_qr_text(l, qurl.empty() ? vurl : qurl, qx, qy, qs);
+        const float X = 880;
+        ui::text(l, f.semibold, "1", X, 280, 26, kAcc); ui::text(l, f.semibold, "Scan the code with your phone", X + 40, 280, 26, kWhite);
+        ui::text(l, f.regular, "or open  " + vurl, X + 40, 316, 20, kSub);
+        ui::text(l, f.semibold, "2", X, 386, 26, kAcc); ui::text(l, f.semibold, "Sign in to " + a.name + " and approve", X + 40, 386, 26, kWhite);
+        ui::text(l, f.regular, "If it asks for a code, type this one:", X + 40, 422, 20, kSub);
+        std::string sp; for (char c : code) { sp += c; sp += ' '; }
+        l.rounded_rect({X + 40, 446, 620, 96}, 22, Color::rgb(0x000000, 0.3f));
+        ui::text(l, f.semibold, sp, X + 350, 512, 48, kWhite, gfx::Align::center);
+        ui::text(l, f.semibold, "3", X, 600, 26, kAcc); ui::text(l, f.semibold, "That is all: the PS5 connects by itself", X + 40, 600, 26, kWhite);
+        // waiting, with a dot that moves
+        const int dots = static_cast<int>(clock_ * 2.0f) % 4;
+        l.rounded_rect({X + 40, 640, 620, 58}, 29, kAcc.with_alpha(0.12f));
+        ui::text(l, f.semibold, "Waiting for your approval" + std::string(static_cast<std::size_t>(dots), '.'), X + 70, 677, 20, kAccL);
+        if (left > 0) ui::text(l, f.regular, "code valid " + std::to_string(left / 60) + " min", X + 640, 677, 18, kSub, gfx::Align::right);
+    }
+    else if (!keypage.empty())
+    {
+        const std::string url = "http://" + (ip.empty() ? std::string("0.0.0.0") : ip) + ":7777/?pin=" + pin + "#acct=" + a.id;
+        draw_qr_text(l, url, qx, qy, qs);
+        const float X = 880;
+        ui::text(l, f.semibold, "1", X, 280, 26, kAcc); ui::text(l, f.semibold, "Scan the code with your phone", X + 40, 280, 26, kWhite);
+        ui::text(l, f.regular, "It opens this PS5's web panel, on " + a.name + "'s page", X + 40, 316, 20, kSub);
+        ui::text(l, f.semibold, "2", X, 386, 26, kAcc); ui::text(l, f.semibold, "Copy your API key from " + a.name, X + 40, 386, 26, kWhite);
+        ui::text(l, f.regular, fit(f.regular, keypage, 20, 620), X + 40, 422, 20, kAccL);
+        ui::text(l, f.regular, "The panel has a button that opens that page", X + 40, 452, 20, kSub);
+        ui::text(l, f.semibold, "3", X, 520, 26, kAcc); ui::text(l, f.semibold, "Paste it in the panel and press Connect", X + 40, 520, 26, kWhite);
+        ui::text(l, f.regular, "The key goes to this PS5 only, and is checked with " + a.name, X + 40, 556, 20, kSub);
+        const int dots = static_cast<int>(clock_ * 2.0f) % 4;
+        l.rounded_rect({X + 40, 640, 620, 58}, 29, kAcc.with_alpha(0.12f));
+        ui::text(l, f.semibold, "Waiting for the key" + std::string(static_cast<std::size_t>(dots), '.'), X + 70, 677, 20, kAccL);
+        ui::text(l, f.regular, "PIN " + pin, X + 640, 677, 18, kSub, gfx::Align::right);
+    }
+    else
+    {
+        l.rounded_rect({qx, qy, qs, qs}, 30, kWhite.with_alpha(0.05f));
+        ui::text(l, f.semibold, v.asked ? "Asking " + a.name + "..." : err.empty() ? "..." : "Not connected", qx + qs / 2, qy + qs / 2, 26, kSub, gfx::Align::center);
+        if (!err.empty()) ui::text(l, f.regular, fit(f.regular, err, 20, 700), 880, 300, 20, kRed);
+    }
+    l.rounded_rect({310, 790, 1300, 130}, 22, kWhite.with_alpha(0.04f));
+    ui::text(l, f.semibold, "WHY", 350, 832, 16, kDim);
+    ui::text(l, f.regular, a.name + " downloads torrents on its own servers, then the PS5 gets each file as a direct link:", 350, 868, 19, kSub);
+    ui::text(l, f.regular, "full speed with several connections, and no need for peers near you.", 350, 898, 19, kSub);
+}
+void TorrentDl::draw_cloud(gfx::DrawList &l) const
+{
+    const ui::Fonts &f = context_.fonts;
+    const CloudView &v = clv_;
+    Acct a; std::string dir;
+    { std::lock_guard<std::mutex> lk(mx_); if (v.p < static_cast<int>(accts_.size())) a = accts_[static_cast<std::size_t>(v.p)]; dir = dir_dl_; }
+    l.rounded_rect({0, 0, 1920, 1080}, 0, Color::rgb(0x020d09, 0.92f));
+    l.bordered_rect({200, 70, 1520, 900}, 32, Color::rgb(0x08221a, 0.98f), 2, kAcc.with_alpha(0.6f));
+    Item cl; cl.cloud = true;
+    l.rounded_rect({250, 108, 64, 64}, 18, kAcc.with_alpha(0.16f));
+    glyph(l, cl, 282, 142, kAcc);
+    ui::text(l, f.title.font ? f.title : f.semibold, a.name + "  \xC2\xB7  YOUR FILES", 340, 156, 38, kAccL);
+    std::string crumb = "Your cloud";
+    for (const auto &p : v.path) crumb += "   /   " + p.second;
+    l.rounded_rect({250, 196, 1420, 52}, 16, Color::rgb(0x000000, 0.28f));
+    ui::text(l, f.semibold, fit(f.semibold, crumb, 21, 1000, true), 276, 230, 21, kWhite);
+    ui::text(l, f.regular, "to " + clip_tail(dir, 34), 1644, 230, 18, kSub, gfx::Align::right);
+    if (v.asked && v.items.empty()) { ui::text(l, f.semibold, "Asking " + a.name + "...", 960, 520, 26, kSub, gfx::Align::center); return; }
+    if (v.items.empty()) { ui::text(l, f.semibold, v.path.empty() ? "Nothing in your cloud yet" : "Empty", 960, 500, 26, kSub, gfx::Align::center); return; }
+    const int n = static_cast<int>(v.items.size());
+    const int kVis = 9;
+    const int top = n <= kVis ? 0 : std::clamp(v.sel - kVis / 2, 0, n - kVis);
+    for (int i = top; i < n && i < top + kVis; ++i)
+    {
+        const CItem &c = v.items[static_cast<std::size_t>(i)];
+        const float y = 268 + 74.0f * static_cast<float>(i - top); const bool on = i == v.sel;
+        l.bordered_rect({250, y, 1420, 66}, 16, kWhite.with_alpha(on ? 0.12f : 0.045f), on ? 3.0f : 0.0f, on ? Color::rgb(0xecfdf5) : kWhite.with_alpha(0.0f));
+        if (c.kind == 'd')
+        {   // a torrent or a folder: it opens
+            l.rounded_rect({272, y + 14, 38, 38}, 10, kAcc.with_alpha(0.16f));
+            l.rounded_rect({281, y + 22, 12, 6}, 2, kAcc); l.rounded_rect({281, y + 26, 22, 17}, 4, kAcc);
+            l.line(1636, y + 24, 1646, y + 33, 3, kDim); l.line(1646, y + 33, 1636, y + 42, 3, kDim);
+        }
+        else
+        {
+            l.rounded_rect({272, y + 14, 38, 38}, 10, kWhite.with_alpha(0.08f));
+            l.line(291, y + 20, 291, y + 38, 3, kAccL); l.line(284, y + 31, 291, y + 38, 3, kAccL); l.line(298, y + 31, 291, y + 38, 3, kAccL); l.line(283, y + 44, 299, y + 44, 3, kAccL);
+        }
+        const float rw = c.kind == 'd' ? 1600 : 1640;
+        float rx = rw;
+        if (c.pct < 100 && c.kind == 'd')
+        {   // still downloading in the cloud
+            const std::string pc = std::to_string(c.pct) + "%";
+            rx -= ui::text(l, f.semibold, pc, rx, y + 41, 18, kAcc, gfx::Align::right) + 16;
+            l.rounded_rect({rx - 120, y + 30, 120, 8}, 4, kWhite.with_alpha(0.1f));
+            l.rounded_rect({rx - 120, y + 30, std::max(8.0f, 120.0f * static_cast<float>(c.pct) / 100.0f), 8}, 4, kAcc);
+            rx -= 140;
+        }
+        if (c.size > 0) rx -= ui::text(l, f.regular, human(c.size), rx, y + 41, 18, kSub, gfx::Align::right) + 24;
+        ui::text(l, f.semibold, fit(f.semibold, c.name, 21, rx - 336), 330, y + 41, 21, kWhite);
+    }
+    if (top > 0) ui::text(l, f.regular, "\xE2\x96\xB2", 1670, 262, 16, kDim, gfx::Align::right);
+    if (top + kVis < n) ui::text(l, f.regular, "\xE2\x96\xBC", 1670, 958, 16, kDim, gfx::Align::right);
+}
+void TorrentDl::draw_files(gfx::DrawList &l) const
+{
+    const ui::Fonts &f = context_.fonts;
+    const FileView &v = fv_;
+    Item cur;
+    { std::lock_guard<std::mutex> lk(mx_); for (const auto &it : items_) if (it.bt && it.id == "t" + std::to_string(v.slot)) cur = it; }
+    l.rounded_rect({0, 0, 1920, 1080}, 0, Color::rgb(0x020d09, 0.92f));
+    l.bordered_rect({200, 70, 1520, 900}, 32, Color::rgb(0x08221a, 0.98f), 2, kAcc.with_alpha(0.6f));
+    ui::text(l, f.title.font ? f.title : f.semibold, "CHOOSE FILES", 250, 150, 40, kAccL);
+    ui::text(l, f.regular, fit(f.regular, v.name, 21, 900), 250, 190, 21, kSub);
+    // the pieces' order, and what is chosen
+    long long chosen = 0; int nchosen = 0;
+    for (const auto &r : v.rows) if (r.wanted) { chosen += r.size; ++nchosen; }
+    const std::string ord = cur.seq ? "Pieces in order" : "Rarest pieces first";
+    const float ow = f.semibold.measure(ord, 17) + 30;
+    l.rounded_rect({1670 - ow, 120, ow, 36}, 18, cur.seq ? kAcc.with_alpha(0.16f) : kWhite.with_alpha(0.07f));
+    ui::text(l, f.semibold, ord, 1670 - ow / 2, 144, 17, cur.seq ? kAcc : kSub, gfx::Align::center);
+    ui::text(l, f.semibold, std::to_string(nchosen) + " of " + std::to_string(v.rows.size()) + " files  \xC2\xB7  " + human(chosen), 1670, 190, 20, kWhite, gfx::Align::right);
+    if (cur.await)
+    {
+        l.rounded_rect({250, 214, 1420, 50}, 16, Color::rgb(0xfcd34d, 0.12f));
+        ui::text(l, f.semibold, "Nothing comes down until you start it: choose the files, then Triangle", 276, 247, 19, Color::rgb(0xfcd34d));
+    }
+    const float top0 = cur.await ? 280 : 228;
+    if (v.rows.empty()) { ui::text(l, f.semibold, v.asked ? "Reading the torrent's files..." : "The torrent does not know its files yet", 960, 520, 24, kSub, gfx::Align::center); return; }
+    const int n = static_cast<int>(v.rows.size());
+    const int kVis = cur.await ? 9 : 10;
+    const int top = n <= kVis ? 0 : std::clamp(v.sel - kVis / 2, 0, n - kVis);
+    static const char *kPri[] = {"Skip", "Low", "Normal", "High"};
+    for (int i = top; i < n && i < top + kVis; ++i)
+    {
+        const FileRow &r = v.rows[static_cast<std::size_t>(i)];
+        const float y = top0 + 68.0f * static_cast<float>(i - top); const bool on = i == v.sel;
+        l.bordered_rect({250, y, 1420, 60}, 16, kWhite.with_alpha(on ? 0.12f : 0.045f), on ? 3.0f : 0.0f, on ? Color::rgb(0xecfdf5) : kWhite.with_alpha(0.0f));
+        if (r.wanted) { l.rounded_rect({274, y + 17, 26, 26}, 7, kAcc); l.line(280, y + 30, 286, y + 36, 3.5f, kAccDk); l.line(286, y + 36, 295, y + 23, 3.5f, kAccDk); }
+        else l.bordered_rect({274, y + 17, 26, 26}, 7, kWhite.with_alpha(0.0f), 2, kDim);
+        const int m = !r.wanted ? 0 : r.prio < 0 ? 1 : r.prio > 0 ? 3 : 2;
+        const Color pc = m == 3 ? Color::rgb(0xfcd34d) : m == 2 ? kAcc : m == 1 ? kSub : kDim;
+        const std::string pl = on ? std::string("<  ") + kPri[m] + "  >" : kPri[m];
+        const float pw = std::max(110.0f, f.semibold.measure(pl, 16) + 28);
+        l.rounded_rect({1646 - pw, y + 14, pw, 32}, 16, pc.with_alpha(0.14f));
+        ui::text(l, f.semibold, pl, 1646 - pw / 2, y + 36, 16, pc, gfx::Align::center);
+        float rx = 1646 - pw - 24;
+        if (r.wanted && r.pct > 0)
+        {
+            rx -= ui::text(l, f.semibold, std::to_string(std::clamp(r.pct, 0, 100)) + "%", rx, y + 37, 17, kWhite, gfx::Align::right) + 20;
+        }
+        rx -= ui::text(l, f.regular, human(r.size), rx, y + 37, 18, kSub, gfx::Align::right) + 24;
+        ui::text(l, f.regular, fit(f.regular, r.name, 20, rx - 326, true), 322, y + 38, 20, r.wanted ? kWhite : kDim);
+    }
+    if (top > 0) ui::text(l, f.regular, "\xE2\x96\xB2", 1670, top0 - 6, 16, kDim, gfx::Align::right);
+    if (top + kVis < n) ui::text(l, f.regular, "\xE2\x96\xBC  " + std::to_string(n - top - kVis) + " more", 1670, 958, 16, kDim, gfx::Align::right);
+}
+// the panel beside the list for a torrent the cloud is downloading: how far it is there, and the way it comes down
+void TorrentDl::draw_cloud_panel(gfx::DrawList &l, const Item &it) const
+{
+    const ui::Fonts &f = context_.fonts;
+    const float X = 820, Y = 150, W = 1020, H = 810;
+    l.bordered_rect({X, Y, W, H}, 30, kWhite.with_alpha(0.06f), 2, kAcc.with_alpha(0.25f));
+    const bool sent = it.phase == 3 || it.phase == 4;
+    const Color col = it.phase == 5 ? kRed : sent ? kLime : it.phase == 1 ? kAcc : kDim;
+    const int pct = it.phase >= 2 && it.phase <= 4 ? 100 : std::clamp(it.progress, 0, 100);
+    progress_ring(l, X + 98, Y + 92, 56, 12, static_cast<float>(pct) / 100.0f, col);
+    ui::text(l, f.semibold, std::to_string(pct) + "%", X + 98, Y + 102, pct >= 100 ? 24 : 28, kWhite, gfx::Align::center);
+    const std::string word = state_word(it);
+    const float cw = f.semibold.measure(word, 16) + 30;
+    l.rounded_rect({X + W - 40 - cw, Y + 74, cw, 32}, 16, col.with_alpha(0.16f));
+    ui::text(l, f.semibold, word, X + W - 40 - cw / 2, Y + 96, 16, col, gfx::Align::center);
+    ui::text(l, f.semibold, fit(f.semibold, it.label, 30, W - 220 - cw - 40), X + 178, Y + 88, 30, kWhite);
+    std::string sub = "Torrent  \xC2\xB7  in your " + it.prov + " cloud";
+    if (it.total > 0) sub += "  \xC2\xB7  " + human(it.total);
+    ui::text(l, f.regular, fit(f.regular, sub, 18, W - 220), X + 178, Y + 122, 18, kAccL);
+    // the numbers
+    const float sy = Y + 180;
+    l.rounded_rect({X + 42, sy, W - 84, 114}, 20, Color::rgb(0x000000, 0.18f));
+    int conns; { std::lock_guard<std::mutex> lk(mx_); conns = conns_; }
+    const std::string sp = speed(it.phase == 1 ? it.kbps : 0.0f);
+    const std::pair<std::string, std::string> st[] = {
+        {"IN THE CLOUD", std::to_string(pct) + " %"}, {"CLOUD SPEED", it.phase == 1 && it.kbps > 0 ? sp : "-"},
+        {"SIZE", it.total > 0 ? human(it.total) : "-"}, {"TO THE PS5", std::to_string(conns) + " conn."}};
+    const float colw = (W - 84 - 52) / 4.0f;
+    float cx = X + 68;
+    for (const auto &s : st)
+    {
+        ui::text(l, f.semibold, s.first, cx, sy + 36, 13, kDim);
+        const auto c = s.second.find(' ');
+        const float vw = ui::text(l, f.semibold, s.second.substr(0, c), cx, sy + 76, 30, kWhite);
+        if (c != std::string::npos) ui::text(l, f.regular, s.second.substr(c + 1), cx + vw + 7, sy + 76, 17, kSub);
+        cx += colw;
+    }
+    // the way it comes down: the cloud downloads it, then direct links, then the PS5 (the step it is at, lit)
+    const float py = sy + 170;
+    ui::text(l, f.semibold, "HOW IT COMES DOWN", X + 42, py, 15, kDim);
+    const char *steps[] = {it.prov.c_str(), "Direct links", "This PS5"};
+    const char *what[] = {"downloads it on its servers", "one for each file", "several connections each"};
+    const int at = it.phase <= 1 ? 0 : it.phase == 2 ? 1 : 2;
+    const float bw = 270, gap = (W - 84 - 3 * bw) / 2.0f;
+    for (int i = 0; i < 3; ++i)
+    {
+        const float bx = X + 42 + static_cast<float>(i) * (bw + gap), by = py + 24;
+        const bool lit = i == at && it.phase != 5, done = i < at;
+        l.bordered_rect({bx, by, bw, 150}, 22, lit ? kAcc.with_alpha(0.16f) : kWhite.with_alpha(0.05f), lit ? 2.5f : 0.0f, kAcc.with_alpha(lit ? 0.8f : 0.0f));
+        Item g; g.cloud = i == 0; g.bt = false;
+        if (i == 0) glyph(l, g, bx + 46, by + 50, lit || done ? kAcc : kDim);
+        else if (i == 1) { l.line(bx + 30, by + 50, bx + 62, by + 50, 5, lit || done ? kAcc : kDim); l.line(bx + 50, by + 38, bx + 62, by + 50, 5, lit || done ? kAcc : kDim); l.line(bx + 50, by + 62, bx + 62, by + 50, 5, lit || done ? kAcc : kDim); }
+        else glyph(l, g, bx + 46, by + 50, lit || done ? kAcc : kDim);
+        if (done) { l.circle(bx + bw - 34, by + 34, 14, kAcc); l.line(bx + bw - 41, by + 34, bx + bw - 36, by + 39, 3, kAccDk); l.line(bx + bw - 36, by + 39, bx + bw - 27, by + 29, 3, kAccDk); }
+        ui::text(l, f.semibold, fit(f.semibold, steps[i], 22, bw - 40), bx + 24, by + 104, 22, kWhite);
+        ui::text(l, f.regular, what[i], bx + 24, by + 132, 16, kSub);
+        if (i < 2) { const float ax = bx + bw + 10, ay = by + 75; l.line(ax, ay, ax + gap - 20, ay, 3, kWhite.with_alpha(0.25f)); l.line(ax + gap - 30, ay - 8, ax + gap - 20, ay, 3, kWhite.with_alpha(0.25f)); l.line(ax + gap - 30, ay + 8, ax + gap - 20, ay, 3, kWhite.with_alpha(0.25f)); }
+    }
+    float y = py + 220;
+    std::vector<std::pair<std::string, std::string>> rows;
+    rows.push_back({"Saved to", it.dest + "/" + it.label});
+    if (!it.err.empty()) rows.push_back({it.phase == 5 ? "Error" : "Status", it.err});
+    else if (it.phase <= 1) rows.push_back({"If it gets stuck", "At 0% for 15 minutes, the console's own torrent engine takes it over"});
+    for (const auto &r : rows)
+    {
+        ui::text(l, f.regular, r.first, X + 42, y, 17, kDim);
+        ui::text(l, f.semibold, fit(f.semibold, r.second, 21, W - 84, r.first == "Saved to"), X + 42, y + 31, 21, r.first == "Error" ? kRed : kWhite);
+        y += 78;
+    }
 }
 void TorrentDl::draw_picker(gfx::DrawList &l) const
 {
@@ -1551,11 +2454,46 @@ void TorrentDl::draw(app::Frame &frame) const
         header(l);
         if (tab_ == 2) draw_settings(l); else draw_queue(l);
         if (pick_.open) {} // the picker has hints of its own
-        else if (tab_ == 2 && (set_sel_ == 6 || set_sel_ == 7)) hints(l, {{"x", "Change the folder"}, {"L1 / R1", "Tabs"}, {"sq", "Search"}, {"o", "Back"}});
-        else if (tab_ == 2) hints(l, {{"\xE2\x86\x90 \xE2\x86\x92", "Change / on-off"}, {"OPTIONS", "Remove source"}, {"L1 / R1", "Tabs"}, {"sq", "Search"}, {"o", "Back"}});
-        else hints(l, {{"tri", "Pause / resume"}, {"x", "Actions"}, {"sq", "Search"}, {"OPTIONS", "Options"}, {"L1 / R1", "Tabs"}, {"TOUCHPAD", "Phone panel"}});
+        else if (acv_.open || clv_.open || fv_.open) {}
+        else if (tab_ == 2)
+        {
+            const std::vector<SetRow> rows = set_rows();
+            const SetRow *r = rows.empty() ? nullptr : &rows[static_cast<std::size_t>(std::clamp(set_sel_, 0, static_cast<int>(rows.size()) - 1))];
+            if (r && r->kind == SetRow::folder) hints(l, {{"x", "Change the folder"}, {"L1 / R1", "Tabs"}, {"sq", "Search"}, {"o", "Back"}});
+            else if (r && r->kind == SetRow::acct) hints(l, {{"x", r->value == "Not connected" || r->value == "Sign in again" ? "Connect with a QR" : "Manage"}, {"\xE2\x86\x90 \xE2\x86\x92", "Use it on / off"}, {"L1 / R1", "Tabs"}, {"sq", "Search"}});
+            else if (r && r->kind == SetRow::src) hints(l, {{"\xE2\x86\x90 \xE2\x86\x92", "On / off"}, {"OPTIONS", "Remove source"}, {"L1 / R1", "Tabs"}, {"sq", "Search"}});
+            else hints(l, {{"\xE2\x86\x90 \xE2\x86\x92", "Change / on-off"}, {"L2 / R2", "Page"}, {"L1 / R1", "Tabs"}, {"sq", "Search"}});
+        }
+        else
+        {
+            const std::vector<Item> list = tab_items(tab_);
+            const bool cl = !list.empty() && list[static_cast<std::size_t>(std::clamp(sel_[tab_], 0, static_cast<int>(list.size()) - 1))].cloud;
+            if (cl) hints(l, {{"x", "Actions"}, {"sq", "Search"}, {"OPTIONS", "Options"}, {"L1 / R1", "Tabs"}, {"TOUCHPAD", "Phone panel"}});
+            else hints(l, {{"tri", "Pause / resume"}, {"x", "Actions"}, {"sq", "Search"}, {"OPTIONS", "Options"}, {"L1 / R1", "Tabs"}, {"TOUCHPAD", "Phone panel"}});
+        }
     }
     if (opt_open_) draw_options(l);
+    if (acv_.open)
+    {
+        draw_acct(l);
+        Acct a; { std::lock_guard<std::mutex> lk(mx_); if (acv_.p < static_cast<int>(accts_.size())) a = accts_[static_cast<std::size_t>(acv_.p)]; }
+        if (a.state != "none" && a.state != "error" && a.login.empty()) hints(l, {{"x", "Choose"}, {"\xE2\x86\x90 \xE2\x86\x92", "On / off"}, {"o", "Close"}});
+        else if (a.kind == "code") hints(l, {{"tri", "New code"}, {"o", "Cancel"}});
+        else hints(l, {{"o", "Cancel"}});
+    }
+    if (clv_.open)
+    {
+        draw_cloud(l);
+        const bool file = !clv_.items.empty() && clv_.items[static_cast<std::size_t>(std::clamp(clv_.sel, 0, static_cast<int>(clv_.items.size()) - 1))].kind == 'f';
+        hints(l, {{"x", file ? "Download this file" : "Open"}, {"sq", file ? "Download all of it" : "Download all of it"}, {"o", clv_.path.empty() ? "Close" : "Back"}});
+    }
+    if (fv_.open)
+    {
+        draw_files(l);
+        bool aw = false; { std::lock_guard<std::mutex> lk(mx_); for (const auto &it : items_) if (it.bt && it.id == "t" + std::to_string(fv_.slot)) aw = it.await; }
+        if (aw) hints(l, {{"tri", "Start"}, {"x", "In / out"}, {"\xE2\x86\x90 \xE2\x86\x92", "Priority"}, {"sq", "All / none"}, {"OPTIONS", "Pieces in order"}, {"o", "Later"}});
+        else hints(l, {{"x", "In / out"}, {"\xE2\x86\x90 \xE2\x86\x92", "Priority"}, {"sq", "All / none"}, {"OPTIONS", "Pieces in order"}, {"o", "Close"}});
+    }
     if (pick_.open)
     {
         draw_picker(l);

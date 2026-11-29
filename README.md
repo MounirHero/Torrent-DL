@@ -18,14 +18,20 @@ The app's own on-screen interface, drawn by its OpenGL UI kit (the same UI code 
 | Downloading: a torrent, with its pieces, peers and files | Downloading: a direct link |
 |---|---|
 | ![Downloading](screenshots/01-downloading.png) | ![A direct link](screenshots/04-link-panel.png) |
-| **Completed** | **Settings and search sources** |
+| **A torrent your cloud account is downloading** | **Connecting a cloud account with a QR** |
+| ![Cloud job](screenshots/12-cloud-job.png) | ![Connect an account](screenshots/13-connect-account.png) |
+| **Your cloud's files** | **Choosing a torrent's files and their priority** |
+| ![Cloud files](screenshots/14-cloud-files.png) | ![Choose files](screenshots/15-choose-files.png) |
+| **Completed** | **Settings: general, torrents, cloud accounts, search sources** |
 | ![Completed](screenshots/02-completed.png) | ![Settings](screenshots/03-settings.png) |
-| **Search (on-screen keyboard)** | **Add from phone or PC (QR)** |
+| **Search (results your cloud already has are marked)** | **Add from phone or PC (QR)** |
 | ![Search](screenshots/05-search.png) | ![QR panel](screenshots/06-qr-panel.png) |
 | **Options** | **Choosing where a download goes** |
 | ![Options](screenshots/07-options.png) | ![Choose the folder](screenshots/08-choose-folder.png) |
 | **Places and recent folders** | **Web panel on a phone: sending a file, choosing a folder** |
 | ![Places](screenshots/09-folder-places.png) | <img src="screenshots/10-web-panel.png" alt="Web panel" width="220"> <img src="screenshots/11-panel-folders.png" alt="Choosing a folder in the web panel" width="220"> |
+| **Web panel: cloud accounts** | **Web panel: an API key, from the PS5's QR** |
+| <img src="screenshots/16-web-accounts.png" alt="Cloud accounts in the web panel" width="220"> | <img src="screenshots/17-web-key.png" alt="Pasting an API key" width="220"> |
 
 All screenshots are in [`screenshots/`](screenshots).
 
@@ -36,6 +42,8 @@ All screenshots are in [`screenshots/`](screenshots).
 - **You choose where each download goes**: before a download starts, a folder picker opens on the PS5 (console storage, USB drives, extended storage, the folders used last, and new folders). The web panel asks the same before anything you send is downloaded. It can be switched off (the panel then has a "Save to" choice), and the default folders changed, in Settings.
 - **Background downloads**: the work is done by `ptdld`, the app's own background service. Close the app and the downloads continue; open it again and you find them where they are.
 - **Faster downloads**: a big file from a server that allows it comes down over several connections at once (8 by default, up to 16, in Settings); torrents use uTP as well as TCP, keep up to 200 peers each, upload without a cap, and the torrent port (51413) is opened on the router by itself when the router allows it (UPnP or NAT-PMP; Settings shows whether it worked). Up to 5 torrents at once.
+- **Cloud accounts (debrid services)**: Real-Debrid, AllDebrid, Premiumize, TorBox, Debrid-Link, Offcloud and put.io. A connected account downloads torrents on its own servers, even with no seeds near you, then each file comes to the PS5 as a direct link at full speed; links to file hosters are unlocked by it; search results it already has are marked "Ready"; and its cloud can be browsed and downloaded from. Real-Debrid and AllDebrid sign in with a QR on the PS5 (scan, approve, done); the others with their API key, pasted in the web panel the PS5's QR opens. If the cloud cannot take a torrent, the console's own torrent engine downloads it.
+- **A full torrent engine**: choose which files of a torrent to download and how urgent each is (skip, low, normal, high), optionally before it starts; pieces in order, to watch a video while it downloads, or the rarest first (the default, fastest).
 - **DNS of your choice**: Cloudflare (default), Google, Quad9 or the network's own, for trackers and sites that some providers' DNS does not answer for. If the chosen one does not answer, the network's own is used.
 - **Downloads that go on by themselves**: after a restart of the service, of the app or of the console (open the app once, and it starts the service again), what was coming down goes on from where it was, links and torrents alike, and what you paused stays paused. When the network drops, downloads wait ("No network") and go on as soon as it is back; a server that stops answering is tried again every minute.
 - **Web panel for phone and PC**: scan the QR code on the PS5, then paste a link or a magnet, send `.torrent` files or **any other file of any size** (it is copied to `/data/download`), follow the queue live, pause, resume, remove and change the settings.
@@ -88,14 +96,23 @@ The left stick and the D-pad move the selection everywhere.
 | | △ | Up one folder; from a drive, the places and recent folders |
 | | □ | New folder (on-screen keyboard) |
 | | ○ | Cancel |
-| Settings | ← / → | Change a value, switch a search source on or off |
-| | ✕ | Ask where to save on or off; change a default folder |
+| Settings | ← / → | Change a value, switch a search source or a cloud account on or off |
+| | ✕ | Switch an option; change a default folder; connect or manage a cloud account |
+| | L2 / R2 | A page up or down |
+| Cloud account | ✕ | Your files / use it / sign out; while connecting, △ asks for a new code |
+| Your cloud's files | ✕ | Open a torrent or folder; download a file |
+| | □ | Download all of a torrent or folder |
+| Choosing files | ✕ | A file in or out |
+| | ← / → | Its priority: skip, low, normal, high |
+| | □ | All or none |
+| | OPTIONS | Pieces in order on or off |
+| | △ | Start (a torrent waiting for its files) |
 | | OPTIONS | Remove a source you added |
 | Full-screen QR | △ | New PIN: other devices must type it again |
 
 The app has three tabs: **Downloading** (direct links and torrents together), **Completed** and **Settings**. The details of the selected download are always on the right of the list.
 
-The **OPTIONS** menu has two parts. For the selected download: pause or resume, retry, remove from the list (the file stays), delete with the file. For all downloads: simultaneous downloads, active torrents at once, total speed limit, restart the download service (what was coming down, links and torrents, goes on in the new one).
+The **OPTIONS** menu has two parts. For the selected download: pause or resume, retry, remove from the list (the file stays), delete with the file; for a torrent also choose its files and pieces in order; for a torrent in the cloud, download it as a torrent instead. For all downloads: simultaneous downloads, active torrents at once, total speed limit, restart the download service (what was coming down, links and torrents, goes on in the new one).
 
 ## Web panel
 
@@ -107,7 +124,9 @@ Open `http://<PS5 address>:7777` on any device on the same network.
 - **Where should it go?**: with "Ask where to save each download" on, the panel asks before each link, search result or file (once for a group of files): the default folders, the console's storage, a USB drive or extended storage, a recent folder, or a new one. With it off, **Save to** keeps one choice, which your browser remembers.
 - **Search**: type some words and press Search, then Send to PS5 on a result.
 - **On the PS5 now**: the live queue, with pause, resume and remove, and Clear finished.
-- **Settings**: simultaneous downloads, active torrents, speed limit, whether to ask where each download goes, the two default folders, your Prowlarr and Jackett, and the search sources.
+- **Cloud accounts**: connect, manage and browse your debrid accounts. Opened from the QR on the PS5, the panel goes straight to the account to connect.
+- **Files** of a torrent: in or out, priority, pieces in order, and Start for one waiting for its files.
+- **Settings**: simultaneous downloads, active torrents, speed limit, whether to ask where each download goes, the two default folders, the torrent and cloud options, your Prowlarr and Jackett, and the search sources.
 
 ## Search sources
 
@@ -128,10 +147,10 @@ The API keys stay on the PS5, in `/data/ptdl/ptdld/settings.txt`. The panel only
 | `/data/download` | Direct downloads, unless you choose another folder (the default can be changed) |
 | `/data/torrent` | Torrent and magnet downloads, unless you choose another folder (the default can be changed) |
 | Any folder you choose | In `/data`, on a USB drive (`/mnt/usb0`…) or on extended storage (`/mnt/ext0`…); nothing else is accepted |
-| `/data/ptdl/ptdld` | The service: `settings.txt`, `pin.txt`, `ptdld.log`, `incoming/` (uploaded `.torrent` files), `bt/` (torrent engine state) |
+| `/data/ptdl/ptdld` | The service: `settings.txt`, `pin.txt`, `ptdld.log`, `accounts.txt` (cloud account keys, readable only by the service), `cloud_jobs.txt`, `incoming/` (uploaded `.torrent` files), `bt/` (torrent engine state) |
 | `/data/ptdl` | The app's own data |
 
-Torrent & DL shares a few things with **PS Play**, in `/data/ps_play`: the certificate bundle, the Real-Debrid and TorBox keys, the download time window, the engine log and, in this beta, the file that remembers the unfinished direct downloads (`logs/queue.db`). Its settings, PIN, log and torrent state are its own.
+Torrent & DL shares a few things with **PS Play**, in `/data/ps_play`: the certificate bundle, the download time window and the engine log. Its settings, PIN, log, download list, cloud accounts and torrent state are its own; the first time it starts, it takes the Real-Debrid, AllDebrid, Premiumize and TorBox keys PS Play already has, once.
 
 ## Ports
 

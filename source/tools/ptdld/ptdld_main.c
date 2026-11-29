@@ -195,9 +195,11 @@ static int handle(int fd)
             if (pp_bt_dl_slot_status(sl, &st) != 0) continue;
             const char *sp = pp_bt_dl_slot_stream_path(sl);
             char row[1200];
-            snprintf(row, sizeof(row), "%d\t%d\t%d\t%d\t%d\t%.0f\t%d\t%s\t%s\t%s\n",
+            for (char *c = st.error_msg; *c; ++c) if (*c == '\t' || *c == '\n') *c = ' ';
+            /* after the error: waiting for its files to be chosen, pieces in order (Torrent & DL) */
+            snprintf(row, sizeof(row), "%d\t%d\t%d\t%d\t%d\t%.0f\t%d\t%s\t%s\t%s\t%d\t%d\n",
                      sl, st.status, st.progress, st.peers_connected, st.ready_percent,
-                     (double)st.down_speed_kbps, st.paused, st.name, sp ? sp : "", st.error_msg);
+                     (double)st.down_speed_kbps, st.paused, st.name, sp ? sp : "", st.error_msg, st.await_pick, st.seq);
             reply(fd, row);
         }
         reply(fd, ".\n");
@@ -254,6 +256,26 @@ static int handle(int fd)
         sscanf(line + 7, "%d %lld %lld", &a, &o, &l);
         reply(fd, pp_bt_dl_range_ready(a, o, l) ? "1\n" : "0\n");
     }
+    else if (strncmp(line, "TFILES ", 7) == 0)
+    {   /* every file of a torrent, to choose them: index \t wanted \t priority \t size \t pct \t name, then "." */
+        static pp_bt_dl_file fl[600];
+        const int n = pp_bt_dl_slot_files(atoi(line + 7), fl, 600);
+        for (int i = 0; i < n; ++i)
+        {
+            for (char *c = fl[i].name; *c; ++c) if (*c == '\t' || *c == '\n' || *c == '\r') *c = ' ';
+            char row[400];
+            snprintf(row, sizeof(row), "%d\t%d\t%d\t%lld\t%d\t%s\n", fl[i].index, fl[i].wanted, fl[i].priority, fl[i].size, fl[i].pct, fl[i].name);
+            reply(fd, row);
+        }
+        reply(fd, ".\n");
+    }
+    else if (strncmp(line, "TFSET ", 6) == 0)
+    {   /* TFSET <slot> <file index, -1 = all> <mode: 0 skip, 1 low, 2 normal, 3 high> */
+        int a = 0, b = -1, m = 2; sscanf(line + 6, "%d %d %d", &a, &b, &m);
+        pp_bt_dl_slot_file_set(a, b, m); reply(fd, "OK\n");
+    }
+    else if (strncmp(line, "TSEQ ", 5) == 0)
+    { int a = 0, b = 0; sscanf(line + 5, "%d %d", &a, &b); pp_bt_dl_slot_seq(a, b); reply(fd, "OK\n"); }
     else if (strncmp(line, "TSEED ", 6) == 0)
     { pp_bt_dl_seed_pause(atoi(line + 6)); reply(fd, "OK\n"); }
     else if (strcmp(line, "QUIT") == 0) { reply(fd, "OK\n"); return 1; }

@@ -15,7 +15,7 @@ DEF="-D_GNU_SOURCE -DPTDLD_BUILD=\"$NAME\" -DPPDL_PORT=7778 -DPPDL_DIR=\"/data/p
 INC="-I$H/inc -I$T/tools/ptdld -I$T/src/ppcore -I$R/src/ppcore -I$R/src -I$R/src/psplay -I$R/src/vendor/ppbt -I$R/src/psplay/mbedtls"
 for f in "$T/tools/ptdld/ptdld_main.c" "$T/tools/ptdld/ptdld_web.c" "$T/tools/ptdld/ptdld_sources.c" "$T/tools/ptdld/ptdld_html.c" \
          "$T/src/ppcore/pp_dl_engine.c" "$R/src/ppcore/cJSON.c" "$H/stubs.c" \
-         $(ls "$T/tools/ptdld/ptdld_portmap.c" "$T/tools/ptdld/ptdld_dns.c" 2>/dev/null); do
+         $(ls "$T/tools/ptdld/ptdld_portmap.c" "$T/tools/ptdld/ptdld_dns.c" "$T/tools/ptdld/ptdld_cloud.c" 2>/dev/null); do
     $CC -std=gnu11 -O1 -g -w $DEF $INC -c "$f" -o "$O/$(basename "$f").o"
 done
 WRAP=""; [ -f "$T/tools/ptdld/ptdld_dns.c" ] && WRAP="-Wl,--wrap=getaddrinfo"   # the DNS choice (see ptdld_dns.c)

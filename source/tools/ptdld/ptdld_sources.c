@@ -204,6 +204,7 @@ static void acc_push(acc *c, const char *title, const char *link, const char *sr
     h->size = size < 0 ? 0 : size;
     h->seeds = seeds < 0 ? 0 : seeds;
     h->peers = peers < 0 ? 0 : peers;
+    h->cloud[0] = 0;
     c->n++;
 }
 
