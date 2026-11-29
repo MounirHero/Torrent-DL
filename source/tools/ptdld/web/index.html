@@ -3,268 +3,467 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#071d16">
+<meta name="theme-color" content="#061a14">
 <title>Torrent &amp; DL</title>
 <style>
-:root{--bg:#071d16;--card:rgba(255,255,255,.06);--line:rgba(255,255,255,.10);--acc:#34d399;--accl:#a7f3d0;--accdk:#022c22;--txt:#fff;--sub:#b8d2c7;--dim:#7a9a8e;--lime:#86efac;--red:#fca5a5}
-*{box-sizing:border-box}
-html,body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-body{padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
-.wrap{max-width:1200px;margin:0 auto;padding:16px}
-header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
-.logo{width:40px;height:40px;border-radius:10px;background:var(--acc);display:grid;place-items:center;color:var(--accdk);font-weight:800}
-h1{font-size:20px;margin:0}
-.pill{padding:4px 10px;border-radius:999px;background:rgba(52,211,153,.18);color:var(--accl);font-size:12px;font-weight:600}
-.stats{margin-left:auto;color:var(--sub);font-weight:600;font-size:13px}
-.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
-@media(min-width:900px){.grid{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
-.input{display:flex;gap:8px;align-items:center;background:rgba(255,255,255,.08);border:2px solid rgba(52,211,153,.7);border-radius:14px;padding:4px 6px 4px 12px}
-.input input{flex:1;background:none;border:0;color:var(--txt);font-size:16px;padding:10px 0;outline:none;min-width:0}
-.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
-button,.btn{appearance:none;border:0;border-radius:999px;padding:10px 16px;font-weight:700;font-size:14px;cursor:pointer;color:var(--txt);background:rgba(255,255,255,.1)}
-button.pri{background:var(--acc);color:var(--accdk)}
-button.small{padding:6px 12px;font-size:13px}
-.drop{border:2px dashed rgba(167,243,208,.5);color:var(--sub);background:none;flex:1;min-width:180px;text-align:center}
-.drop.over{background:rgba(52,211,153,.12)}
-.sec{font-size:12px;font-weight:700;color:var(--dim);letter-spacing:.04em;margin:16px 0 8px;text-transform:uppercase;display:flex;justify-content:space-between}
-.item{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.04);margin-bottom:8px}
-.item .k{width:34px;height:34px;border-radius:10px;background:rgba(52,211,153,.18);display:grid;place-items:center;color:var(--acc);font-weight:800;flex:none}
-.item .b{flex:1;min-width:0}
-.item .t{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.item .s{color:var(--sub);font-size:13px}
-.bar{height:6px;border-radius:3px;background:rgba(255,255,255,.12);margin-top:6px;overflow:hidden}
-.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--acc),var(--accl))}
-.seeds{color:var(--lime);font-weight:700}
+/* Torrent & DL web panel. One page, four views (Downloads, Search, Cloud, Settings): tabs in the header on a wide
+   screen, a bar at the bottom on a phone. Cards in a grid that becomes one column on a phone; dialogs that become
+   sheets from the bottom on a phone. */
+:root{--bg:#061a14;--bg2:#0a241c;--card:#0d2a21;--card2:#11332a;--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.14);
+  --acc:#34d399;--accl:#a7f3d0;--accdk:#03261c;--txt:#f2fbf7;--sub:#b5cfc4;--dim:#7d9c90;--warn:#fcd34d;--red:#fca5a5;
+  --r:18px;--nav:64px;--safe:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{min-height:100vh;background:radial-gradient(1200px 600px at 85% -10%,rgba(52,211,153,.10),transparent 60%),var(--bg)}
+button,input,select{font:inherit;color:inherit}
+svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* ---- header and navigation */
+.top{position:sticky;top:0;z-index:4;background:rgba(6,26,20,.86);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top,0px)}
+.top .in{max-width:1180px;margin:0 auto;display:flex;align-items:center;gap:14px;padding:12px 20px}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.logo{width:38px;height:38px;border-radius:11px;background:var(--acc);color:var(--accdk);display:grid;place-items:center;flex:none}
+.logo svg{width:22px;height:22px;stroke-width:2.6}
+.brand b{font-size:17px;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--dim);flex:none}
+.dot.on{background:var(--acc);box-shadow:0 0 0 4px rgba(52,211,153,.18)}
+.dot.off{background:var(--red)}
+.tabs{display:flex;gap:4px;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:999px;padding:4px;margin:0 auto}
+.tabs button{border:0;background:none;padding:8px 16px;border-radius:999px;font-weight:650;color:var(--sub);cursor:pointer;display:flex;gap:8px;align-items:center}
+.tabs button.on{background:var(--acc);color:var(--accdk)}
+.badge{min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:rgba(255,255,255,.12);font-size:12px;font-weight:700;display:inline-grid;place-items:center}
+.tabs button.on .badge{background:rgba(3,38,28,.18)}
+.meter{display:flex;gap:14px;align-items:center;color:var(--sub);font-weight:600;font-size:13px;white-space:nowrap}
+.meter .sp{color:var(--txt)}
+.bnav{display:none}
+main{max-width:1180px;margin:0 auto;padding:20px 20px 40px}
+.view{display:none}.view.on{display:block}
+h2{font-size:22px;margin:4px 0 14px;display:flex;align-items:center;gap:10px}
+h2 .muted{font-size:14px;font-weight:500}
+/* ---- cards, rows, controls */
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px}
+.card+.card{margin-top:16px}
+.ch{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.ch h3{margin:0;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--accl)}
 .muted{color:var(--dim);font-size:13px}
+.sub{color:var(--sub)}
 .err{color:var(--red)}
-.set{display:grid;grid-template-columns:1fr auto;gap:8px 12px;align-items:center}
-.set input{background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:10px;color:var(--txt);padding:8px 10px;width:100%}
-.steps button{min-width:38px;padding:6px 0}
-.steps button.on{background:var(--acc);color:var(--accdk)}
-button.on{background:var(--acc);color:var(--accdk)}
-#srclist .item{margin-bottom:6px}
-#srclist .item .t{white-space:normal}
-#pinbox{position:fixed;inset:0;background:rgba(3,14,10,.92);display:none;align-items:center;justify-content:center;padding:20px}
-#pinbox .card{max-width:360px;width:100%;text-align:center}
-#pin{font-size:32px;letter-spacing:12px;text-align:center;width:100%;background:rgba(255,255,255,.08);border:2px solid var(--acc);border-radius:14px;color:var(--txt);padding:10px;margin:12px 0}
-.saveto{display:flex;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap}
-.saveto .muted{flex:none}
-.saveto button{flex:1;min-width:0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(255,255,255,.08);border:1px solid var(--line);font-weight:600}
-.folder{display:flex;align-items:center;gap:8px;min-width:0}
-.folder .p{flex:1;min-width:0;color:var(--sub);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#dirbox{position:fixed;inset:0;background:rgba(3,14,10,.92);display:none;align-items:center;justify-content:center;padding:16px;z-index:5}
-#dirbox .card{max-width:520px;width:100%;max-height:90vh;display:flex;flex-direction:column;background:#0a2a20}
-#dirpath{font-weight:700;margin:4px 0 10px;word-break:break-all}
-#dirlist{overflow:auto;flex:1;min-height:120px;margin:0 -4px;padding:0 4px;color:var(--txt)}
-#dirlist .item{cursor:pointer;margin-bottom:6px}
-#dirlist .item .t{white-space:normal;word-break:break-word}
-#dirnew{display:none;gap:8px;margin-top:10px}
-#dirnew input{flex:1;min-width:0;background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:10px;color:var(--txt);padding:8px 10px}
-.modal{position:fixed;inset:0;background:rgba(3,14,10,.92);display:none;align-items:center;justify-content:center;padding:16px;z-index:5}
-.modal .card{max-width:560px;width:100%;max-height:92vh;display:flex;flex-direction:column;background:#0a2a20}
-.modal .list{overflow:auto;flex:1;min-height:80px;margin:0 -4px;padding:0 4px}
-.acct .t{white-space:normal}
-.acct .dot{width:10px;height:10px;border-radius:50%;flex:none;background:rgba(255,255,255,.25)}
-.acct .dot.ok{background:var(--acc)}.acct .dot.warn{background:#fcd34d}.acct .dot.bad{background:var(--red)}
-.chip{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(255,255,255,.08);color:var(--dim);margin-left:6px;vertical-align:1px}
+.btn{appearance:none;border:0;border-radius:12px;padding:11px 16px;font-weight:700;cursor:pointer;background:rgba(255,255,255,.08);display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;color:var(--txt);white-space:nowrap}
+.btn:hover{background:rgba(255,255,255,.13)}
+.btn.pri{background:var(--acc);color:var(--accdk)}
+.btn.pri:hover{background:#4ade9f}
+.btn.sm{padding:7px 12px;border-radius:10px;font-size:13px}
+.btn.ghost{background:none;border:1px solid var(--line2)}
+.btn.danger{color:var(--red)}
+.ib{width:38px;height:38px;border-radius:12px;border:0;background:rgba(255,255,255,.07);display:grid;place-items:center;cursor:pointer;flex:none}
+.ib:hover{background:rgba(255,255,255,.14)}
+.ib.pri{background:var(--acc);color:var(--accdk)}
+.field{display:flex;align-items:center;gap:10px;background:rgba(0,0,0,.22);border:1.5px solid var(--line2);border-radius:14px;padding:0 6px 0 14px;transition:border-color .15s}
+.field:focus-within{border-color:var(--acc)}
+.field input{flex:1;min-width:0;background:none;border:0;outline:none;padding:13px 0;font-size:16px}
+.field svg{color:var(--dim)}
+.txt{width:100%;background:rgba(0,0,0,.22);border:1.5px solid var(--line2);border-radius:12px;padding:11px 12px;outline:none;font-size:15px}
+.txt:focus{border-color:var(--acc)}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.actions .btn{flex:1 1 auto}
+.drop{margin-top:12px;border:1.5px dashed rgba(167,243,208,.35);border-radius:14px;padding:16px;display:flex;align-items:center;gap:12px;cursor:pointer;color:var(--sub)}
+.drop:hover,.drop.over{background:rgba(52,211,153,.08);border-color:var(--acc)}
+.drop .ic{width:42px;height:42px;border-radius:12px;background:rgba(52,211,153,.14);color:var(--acc);display:grid;place-items:center;flex:none}
+.drop b{display:block;color:var(--txt)}
+.saveto{margin-top:12px;display:flex;align-items:center;gap:10px}
+.saveto .btn{flex:1;min-width:0;justify-content:flex-start;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+/* settings: a row = label (and a hint) with its control; wide controls go under the label on a phone */
+.opt{display:flex;align-items:center;gap:14px;padding:13px 0;border-top:1px solid var(--line)}
+.opt:first-of-type,.ch+.opt{border-top:0;padding-top:4px}
+.opt .l{flex:1;min-width:0}
+.opt .l b{display:block;font-weight:600}
+.opt .l span{display:block;color:var(--dim);font-size:13px;margin-top:1px}
+.opt .c{flex:none;display:flex;align-items:center;gap:8px;max-width:60%}
+.opt.below{flex-direction:column;align-items:stretch;gap:10px}.opt.below .c{max-width:none}.opt.below .seg{display:flex;width:100%}.opt.below .seg button{flex:1}
+.seg{display:inline-flex;background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:12px;padding:3px;gap:2px;flex-wrap:nowrap}
+.seg button{border:0;background:none;padding:7px 12px;border-radius:9px;font-weight:650;color:var(--sub);cursor:pointer;min-width:38px;white-space:nowrap}
+.seg button.on{background:var(--acc);color:var(--accdk)}
+.sw{appearance:none;border:0;width:50px;height:30px;border-radius:15px;background:rgba(255,255,255,.16);position:relative;cursor:pointer;flex:none;transition:background .15s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:transform .15s}
+.sw.on{background:var(--acc)}.sw.on::after{transform:translateX(20px)}
+.path{color:var(--sub);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+.grid2>div>.card+.card{margin-top:16px}
+.dl{display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);gap:20px;align-items:start}
+/* ---- list items (downloads, results, accounts, files) */
+.list{display:flex;flex-direction:column;gap:10px}
+.it{background:var(--card2);border:1px solid var(--line);border-radius:16px;padding:14px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}
+.it .k{grid-row:span 3;width:42px;height:42px;border-radius:12px;background:rgba(52,211,153,.14);color:var(--acc);display:grid;place-items:center}
+.it .k.w{background:rgba(252,211,77,.14);color:var(--warn)}
+.it .k.e{background:rgba(252,165,165,.14);color:var(--red)}
+.it .k.d{background:rgba(134,239,172,.12);color:#86efac}
+.it .t{font-weight:650;line-height:1.3;word-break:break-word;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.it .m{display:flex;flex-wrap:wrap;gap:2px 0;color:var(--sub);font-size:13px;margin-left:-17px;clip-path:inset(0 0 0 17px)}
+.it .m>span{position:relative;padding-left:17px}
+.it .m>span::before{content:"\00b7";position:absolute;left:6px;color:var(--dim)}
+.it .m .x{color:var(--txt);font-weight:650}
+.it .m.err{color:var(--red)}.it .m.warn{color:var(--warn)}
+.it .bar{height:6px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden;margin-top:6px}
+.it .bar i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,var(--acc),var(--accl))}
+.it .bar.cl i{background:linear-gradient(90deg,#60a5fa,#a5f3fc)}
+.it .row{grid-column:2;display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.it.warnb{border-color:rgba(252,211,77,.45)}
+.it.sel{cursor:pointer}.it.sel:hover{border-color:var(--line2)}
+.chip{display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;background:rgba(255,255,255,.08);color:var(--sub)}
 .chip.acc{background:var(--acc);color:var(--accdk)}
-.code{font-size:34px;font-weight:800;letter-spacing:6px;text-align:center;background:rgba(0,0,0,.3);border-radius:14px;padding:12px;margin:10px 0}
-.keyin{width:100%;background:rgba(255,255,255,.08);border:2px solid var(--acc);border-radius:12px;color:var(--txt);padding:10px;font-size:15px;margin:8px 0}
-.prio{background:rgba(255,255,255,.08);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:6px}
-.item.warn{outline:1px solid rgba(252,211,77,.6)}
-#toast{z-index:6;position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--acc);color:var(--accdk);font-weight:700;padding:10px 18px;border-radius:999px;display:none}
+.chip.warn{background:rgba(252,211,77,.16);color:var(--warn)}
+.seeds{color:#86efac;font-weight:700}
+.empty{padding:28px 16px;text-align:center;color:var(--dim);border:1.5px dashed var(--line2);border-radius:16px}
+.filters{display:flex;gap:8px;margin:14px 0;flex-wrap:wrap;align-items:center}
+.filters .muted{margin-left:auto}
+.res{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.accts{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;align-items:stretch}
+.accts .card,.accts .card+.card{margin:0}
+.acct .row{margin-top:auto}
+.acct{display:flex;flex-direction:column;gap:10px}
+.acct .hd{display:flex;align-items:center;gap:12px}
+.acct .av{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;font-weight:800;background:rgba(255,255,255,.07);color:var(--sub);flex:none}
+.acct .av.ok{background:rgba(52,211,153,.16);color:var(--acc)}
+.acct .nm{font-weight:700;font-size:16px}
+.acct .st{font-size:13px;color:var(--dim)}
+.acct .st.ok{color:var(--acc)}.acct .st.warn{color:var(--warn)}.acct .st.bad{color:var(--red)}
+.acct .tags{display:flex;gap:6px;flex-wrap:wrap}
+.acct .row{display:flex;gap:8px}
+.acct .row .btn{flex:1}
+/* ---- dialogs: centred on a wide screen, a sheet from the bottom on a phone */
+.modal{position:fixed;inset:0;z-index:8;background:rgba(2,10,7,.72);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;padding:20px}
+.modal.on{display:flex}
+.sheet{width:100%;max-width:560px;max-height:88vh;display:flex;flex-direction:column;background:var(--bg2);border:1px solid var(--line2);border-radius:22px;overflow:hidden}
+.sheet .sh{display:flex;align-items:flex-start;gap:12px;padding:18px 18px 12px}
+.sheet .sh .tt{flex:1;min-width:0}
+.sheet .sh h3{margin:0;font-size:18px;word-break:break-word}
+.sheet .sh .muted{margin-top:2px;word-break:break-word}
+.sheet .sb{padding:0 18px;overflow:auto;flex:1}
+.sheet .sf{padding:14px 18px calc(16px + var(--safe));display:flex;gap:10px;flex-wrap:wrap;border-top:1px solid var(--line)}
+.sheet .sf .btn{flex:1 1 auto}
+.steps{counter-reset:s;display:flex;flex-direction:column;gap:14px;margin:4px 0 12px}
+.steps>div{display:grid;grid-template-columns:28px 1fr;gap:10px;align-items:start}
+.steps>div::before{counter-increment:s;content:counter(s);width:28px;height:28px;border-radius:50%;background:rgba(52,211,153,.16);color:var(--acc);display:grid;place-items:center;font-weight:800;font-size:14px}
+.code{font-size:32px;font-weight:800;letter-spacing:8px;text-align:center;background:rgba(0,0,0,.28);border-radius:14px;padding:12px;margin-top:8px;font-variant-numeric:tabular-nums}
+.big{text-align:center;padding:10px 0 4px}
+.big b{font-size:20px;color:var(--acc)}
+.prio{background:rgba(0,0,0,.25);border:1px solid var(--line2);border-radius:10px;padding:7px 8px}
+.chk{width:22px;height:22px;accent-color:var(--acc);flex:none;margin:0}
+.frow{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--line)}
+.frow:first-child{border-top:0}
+.frow .b{flex:1;min-width:0}
+.frow .b div:first-child{font-weight:600;word-break:break-word;line-height:1.3}
+.frow.off .b div:first-child{color:var(--dim)}
+.drow{display:flex;align-items:center;gap:12px;padding:12px;border-radius:12px;cursor:pointer}
+.drow:hover{background:rgba(255,255,255,.05)}
+.drow .ic{width:36px;height:36px;border-radius:10px;background:rgba(255,255,255,.06);display:grid;place-items:center;color:var(--accl);flex:none}
+.drow b{display:block;font-weight:600;word-break:break-word}
+.drow span{display:block;color:var(--dim);font-size:13px;word-break:break-all}
+.lbl{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--dim);margin:14px 0 6px}
+#toast{position:fixed;left:50%;bottom:calc(24px + var(--safe));transform:translateX(-50%);z-index:9;background:var(--acc);color:var(--accdk);font-weight:700;padding:11px 18px;border-radius:14px;display:none;max-width:calc(100% - 32px);box-shadow:0 10px 30px rgba(0,0,0,.4)}
+#pinbox .sheet{max-width:380px;text-align:center}
+#pin{font-size:32px;letter-spacing:14px;text-align:center;margin:14px 0}
+/* ---- phone */
+@media (max-width:860px){
+  .dl,.grid2,.res{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:760px){
+  .top .in{padding:10px 16px;gap:10px}
+  .tabs{display:none}
+  .meter{margin-left:auto;gap:10px}
+  .meter .free{display:none}
+  main{padding:16px 14px calc(var(--nav) + 28px + var(--safe))}
+  h2{font-size:20px}
+  .card{padding:16px;border-radius:16px}
+  .bnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:6;background:rgba(8,30,23,.96);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);padding:6px 6px calc(6px + var(--safe))}
+  .bnav button{flex:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 0;font-size:11px;font-weight:650;color:var(--dim);cursor:pointer;position:relative}
+  .bnav button svg{width:24px;height:24px}
+  .bnav button.on{color:var(--acc)}
+  .bnav .badge{position:absolute;top:0;left:calc(50% + 6px);min-width:18px;height:18px;font-size:11px;background:var(--acc);color:var(--accdk)}
+  #toast{bottom:calc(var(--nav) + 18px + var(--safe))}
+  .opt.stack{flex-direction:column;align-items:stretch;gap:10px}
+  .opt.stack .c{max-width:none}
+  .opt.stack .seg{display:flex;width:100%}
+  .opt.stack .seg button{flex:1;padding:9px 4px}
+  .modal{align-items:flex-end;padding:0}
+  .sheet{max-width:none;border-radius:22px 22px 0 0;max-height:92vh;border-bottom:0}
+  .sheet .sh::before{content:"";position:absolute}
+  .it .row .btn{flex:1}
+  .accts{grid-template-columns:minmax(0,1fr)}
+}
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <div class="logo">&#8681;</div>
-    <div><h1>Torrent &amp; DL</h1><div class="muted">PS5 web panel</div></div>
-    <span class="pill" id="conn">connecting</span>
-    <span class="stats" id="stats"></span>
-  </header>
-  <div class="grid">
-    <div>
-      <div class="card">
-        <div class="input"><span>&#128279;</span><input id="q" placeholder="Paste a link or a magnet, or type to search" autocomplete="off" autocapitalize="off"></div>
-        <div class="row">
-          <button class="pri" id="go">Download</button>
-          <button id="find">Search</button>
-          <label class="btn drop" id="drop">Drop any file here or tap to send it<input type="file" id="file" multiple hidden></label>
+<header class="top"><div class="in">
+  <div class="brand"><div class="logo"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></div><b>Torrent &amp; DL</b><span class="dot" id="conn" title="connecting"></span></div>
+  <nav class="tabs" id="tabs"></nav>
+  <div class="meter"><span class="sp" id="speed"></span><span class="free" id="free"></span></div>
+</div></header>
+
+<main>
+  <!-- DOWNLOADS -->
+  <section class="view" id="v-dl">
+    <div class="dl">
+      <div>
+        <div class="card">
+          <div class="ch"><h3>Add</h3></div>
+          <div class="field"><svg viewBox="0 0 24 24"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg>
+            <input id="q" placeholder="Link, magnet, or words to search" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+          <div class="actions"><button class="btn pri" id="go">Download</button><button class="btn" id="find">Search</button></div>
+          <label class="drop" id="drop"><span class="ic"><svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg></span>
+            <span><b>Send files to the PS5</b><span class="muted">Tap, or drop them here. .torrent files start as torrents.</span></span><input type="file" id="file" multiple hidden></label>
+          <div class="saveto" id="saveto"><span class="muted">Save to</span><button class="btn ghost sm" id="destbtn">Default folders</button></div>
+          <div class="muted" style="margin-top:10px" id="destnote"></div>
+          <div class="list" id="ups" style="margin-top:12px"></div>
         </div>
-        <div class="saveto"><span class="muted">Save to</span><button id="destbtn">Default folders</button></div>
-        <div id="ups"></div>
-        <div class="muted" style="margin-top:8px" id="destnote">Any link and any file, whatever its type.</div>
       </div>
-      <div class="sec"><span id="restitle">Search</span><span id="ressrc"></span></div>
-      <div id="results" class="muted">Type something and press Search. Results come from every source you have switched on below.</div>
-    </div>
-    <div>
-      <div class="card">
-        <div class="sec" style="margin-top:0"><span>On the PS5 now</span><span>live &#9679;</span></div>
-        <div id="queue" class="muted">Loading...</div>
-        <div class="row"><button class="small" id="clear">Clear finished</button></div>
-      </div>
-      <div class="card" style="margin-top:16px">
-        <div class="sec" style="margin-top:0"><span>Settings</span></div>
-        <div class="set">
-          <span>Simultaneous downloads</span><span class="steps" id="s_dl"></span>
-          <span>Active torrents at once</span><span class="steps" id="s_tr"></span>
-          <span>Speed limit (kB/s, 0 = none)</span><input id="cap" inputmode="numeric" style="width:110px">
-          <span>Connections per download</span><span class="steps" id="s_conns"></span>
-          <span>DNS</span><span class="steps" id="s_dns"></span>
-          <span>Torrent port</span><span class="muted" id="portmap">...</span>
-          <span>Ask where to save each download</span><span><button class="small" id="askdir">On</button></span>
-          <span>Choose the files before a torrent starts</span><span><button class="small" id="t_pick" data-k="pick_files">Off</button></span>
-          <span>Download pieces in order (to watch sooner)</span><span><button class="small" id="t_seq" data-k="seq">Off</button></span>
-          <span>Torrents through the cloud</span><span><button class="small" id="t_ctr" data-k="cloud_tr">On</button></span>
-          <span>Unlock hoster links with the cloud</span><span><button class="small" id="t_clk" data-k="cloud_links">On</button></span>
-          <span>Default folder for links</span><span class="folder"><span class="p" id="dir_dl"></span><button class="small" id="chg_dl">Change</button></span>
-          <span>Default folder for torrents</span><span class="folder"><span class="p" id="dir_tr"></span><button class="small" id="chg_tr">Change</button></span>
-          <span>Prowlarr address</span><input id="prowlarr" placeholder="http://192.168.1.10:9696">
-          <span>Prowlarr API key</span><input id="prowlarr_key" placeholder="unchanged">
-          <span>Jackett address</span><input id="jackett" placeholder="http://192.168.1.10:9117">
-          <span>Jackett API key</span><input id="jackett_key" placeholder="unchanged">
-        </div>
-        <div class="row"><button class="pri small" id="save">Save</button></div>
-      </div>
-      <div class="card" style="margin-top:16px" id="acctcard">
-        <div class="sec" style="margin-top:0"><span>Cloud accounts</span><span class="muted">debrid services</span></div>
-        <div class="muted" style="margin:-2px 2px 10px">A connected account downloads torrents on its servers; the PS5 then gets each file as a direct link, at full speed.</div>
-        <div id="accts" class="muted">Loading...</div>
-      </div>
-      <div class="card" style="margin-top:16px">
-        <div class="sec" style="margin-top:0"><span>Search sources</span><span class="muted">tap to switch on/off</span></div>
-        <div id="srclist" class="muted">Loading...</div>
-        <div class="sec" style="margin-top:14px"><span>Add a source</span></div>
-        <div class="set">
-          <span>Name</span><input id="c_name" placeholder="My tracker" autocomplete="off">
-          <span>URL</span><input id="c_url" placeholder="http://host:9117  or  https://api/?q={q}" autocomplete="off">
-          <span>API key (optional)</span><input id="c_key" placeholder="" autocomplete="off">
-        </div>
-        <div class="muted" style="margin:6px 2px 0;font-size:12px">A Jackett/Prowlarr-style address, or a full URL using {q} for the search text and {key} for the key.</div>
-        <div class="row"><button class="small" id="addsrc">Add source</button></div>
+      <div>
+        <h2 style="margin-top:0">On the PS5 <span class="muted" id="qcount"></span><span style="flex:1"></span><button class="btn sm ghost" id="clear">Clear finished</button></h2>
+        <div class="list" id="queue"><div class="empty">Loading...</div></div>
       </div>
     </div>
-  </div>
-</div>
-<div id="pinbox"><div class="card"><h2 style="margin:0 0 6px">PIN</h2><div class="muted">Type the PIN shown on the PS5 (Torrent &amp; DL, touchpad).</div>
-<input id="pin" inputmode="numeric" maxlength="4"><button class="pri" id="pinok" style="width:100%">Enter</button></div></div>
-<div id="dirbox"><div class="card">
-  <div class="sec" style="margin-top:0"><span id="dirtitle">Save to</span><span id="dirfree"></span></div>
-  <div id="dirpath"></div>
-  <div id="dirlist">Loading...</div>
-  <div id="dirnew"><input id="dirname" placeholder="New folder name" autocomplete="off" maxlength="120"><button class="small pri" id="dirmk">Create</button></div>
-  <div class="row"><button class="pri" id="diruse">Use this folder</button><button id="dirmkbtn">New folder</button><button id="dirdef">Default folders</button><button id="dircancel">Cancel</button></div>
+  </section>
+
+  <!-- SEARCH -->
+  <section class="view" id="v-search">
+    <div class="field"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input id="sq" placeholder="Search every source you have switched on" autocomplete="off" enterkeyhint="search"><button class="btn pri sm" id="sgo">Search</button></div>
+    <div class="filters" id="filters"><span class="muted" id="ressrc"></span></div>
+    <div id="results"><div class="empty">Type something and press Search. Results come from every source switched on in Settings.</div></div>
+  </section>
+
+  <!-- CLOUD -->
+  <section class="view" id="v-cloud">
+    <div class="card">
+      <div class="opt"><div class="l"><b>Torrents through the cloud</b><span>A connected account downloads them on its servers; the PS5 gets each file as a direct link.</span></div><div class="c"><button class="sw" data-k="cloud_tr"></button></div></div>
+      <div class="opt"><div class="l"><b>Unlock hoster links</b><span>Links to file hosters go through your account first: full speed, no waiting.</span></div><div class="c"><button class="sw" data-k="cloud_links"></button></div></div>
+    </div>
+    <h2 style="margin-top:22px">Accounts <span class="muted">debrid services</span></h2>
+    <div class="accts" id="accts"><div class="empty">Loading...</div></div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section class="view" id="v-set">
+    <div class="grid2">
+      <div>
+        <div class="card"><div class="ch"><h3>Downloads</h3></div>
+          <div class="opt stack"><div class="l"><b>Simultaneous downloads</b></div><div class="c"><span class="seg" id="s_dl"></span></div></div>
+          <div class="opt stack"><div class="l"><b>Active torrents at once</b></div><div class="c"><span class="seg" id="s_tr"></span></div></div>
+          <div class="opt stack"><div class="l"><b>Connections per download</b><span>More connections, faster links (when the server allows it)</span></div><div class="c"><span class="seg" id="s_conns"></span></div></div>
+          <div class="opt"><div class="l"><b>Speed limit</b><span>KB/s for everything; 0 = no limit</span></div><div class="c"><input class="txt" id="cap" inputmode="numeric" style="width:110px;text-align:right"></div></div>
+          <div class="opt stack below"><div class="l"><b>DNS</b><span>If the one chosen does not answer, the network's own is used</span></div><div class="c"><span class="seg" id="s_dns"></span></div></div>
+        </div>
+        <div class="card"><div class="ch"><h3>Torrents</h3></div>
+          <div class="opt"><div class="l"><b>Choose the files first</b><span>A new torrent waits until you pick its files</span></div><div class="c"><button class="sw" data-k="pick_files"></button></div></div>
+          <div class="opt"><div class="l"><b>Pieces in order</b><span>To watch while it downloads; off is faster</span></div><div class="c"><button class="sw" data-k="seq"></button></div></div>
+          <div class="opt"><div class="l"><b>Torrent port</b><span id="portmap">...</span></div></div>
+        </div>
+        <div class="card"><div class="ch"><h3>Folders</h3></div>
+          <div class="opt"><div class="l"><b>Ask where to save</b><span>Before each download starts</span></div><div class="c"><button class="sw" data-k="ask_dir"></button></div></div>
+          <div class="opt"><div class="l"><b>Links</b><span class="path" id="dir_dl"></span></div><div class="c"><button class="btn sm" id="chg_dl">Change</button></div></div>
+          <div class="opt"><div class="l"><b>Torrents</b><span class="path" id="dir_tr"></span></div><div class="c"><button class="btn sm" id="chg_tr">Change</button></div></div>
+        </div>
+      </div>
+      <div>
+        <div class="card"><div class="ch"><h3>Search sources</h3><span class="muted">on / off</span></div>
+          <div id="srclist"><div class="muted">Loading...</div></div>
+          <div class="lbl">Add a source</div>
+          <div style="display:grid;gap:8px">
+            <input class="txt" id="c_name" placeholder="Name" autocomplete="off">
+            <input class="txt" id="c_url" placeholder="http://host:9117  or  https://site/api?q={q}" autocomplete="off" autocapitalize="off">
+            <input class="txt" id="c_key" placeholder="API key (optional)" autocomplete="off" autocapitalize="off">
+          </div>
+          <div class="muted" style="margin-top:6px">A Jackett/Prowlarr-style address, or a full URL with {q} for the search text and {key} for the key.</div>
+          <div class="actions"><button class="btn" id="addsrc">Add source</button></div>
+        </div>
+        <div class="card"><div class="ch"><h3>Your indexers</h3></div>
+          <div style="display:grid;gap:8px">
+            <div class="lbl" style="margin-top:0">Prowlarr</div>
+            <input class="txt" id="prowlarr" placeholder="http://192.168.1.10:9696" autocapitalize="off">
+            <input class="txt" id="prowlarr_key" placeholder="API key" autocapitalize="off">
+            <div class="lbl">Jackett</div>
+            <input class="txt" id="jackett" placeholder="http://192.168.1.10:9117" autocapitalize="off">
+            <input class="txt" id="jackett_key" placeholder="API key" autocapitalize="off">
+          </div>
+          <div class="actions"><button class="btn pri" id="save">Save</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<nav class="bnav" id="bnav"></nav>
+
+<!-- dialogs -->
+<div class="modal" id="pinbox"><div class="sheet"><div class="sb" style="padding:24px">
+  <h3 style="margin:0 0 6px">Type the PIN</h3><div class="muted">It is on the PS5: Torrent &amp; DL, touchpad.</div>
+  <input class="txt" id="pin" inputmode="numeric" maxlength="4" autocomplete="one-time-code"><button class="btn pri" id="pinok" style="width:100%">Enter</button></div></div></div>
+<div class="modal" id="dirbox"><div class="sheet">
+  <div class="sh"><div class="tt"><h3 id="dirtitle">Save to</h3><div class="muted" id="dirpath"></div></div><span class="chip" id="dirfree"></span></div>
+  <div class="sb" id="dirlist"></div>
+  <div class="sb" id="dirnew" style="display:none;flex:none;padding-top:10px"><div style="display:flex;gap:8px"><input class="txt" id="dirname" placeholder="New folder name" autocomplete="off" maxlength="120"><button class="btn pri" id="dirmk">Create</button></div></div>
+  <div class="sf"><button class="btn pri" id="diruse">Use this folder</button><button class="btn" id="dirmkbtn">New folder</button><button class="btn" id="dirdef">Default folders</button><button class="btn ghost" id="dircancel">Cancel</button></div>
 </div></div>
-<div id="acctbox" class="modal"><div class="card">
-  <div class="sec" style="margin-top:0"><span id="acttitle">Account</span><span id="actstate"></span></div>
-  <div id="actbody"></div>
-  <div class="row"><button id="actclose">Close</button></div>
+<div class="modal" id="acctbox"><div class="sheet">
+  <div class="sh"><div class="tt"><h3 id="acttitle">Account</h3><div class="muted" id="actstate"></div></div><button class="ib" id="actclose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="sb" id="actbody" style="padding-bottom:18px"></div>
 </div></div>
-<div id="cloudbox" class="modal"><div class="card">
-  <div class="sec" style="margin-top:0"><span id="cltitle">Your files</span><span id="clpath"></span></div>
-  <div id="cllist" class="list">Loading...</div>
-  <div class="row"><button id="clup">Back</button><button id="clall" class="pri">Download all of it</button><button id="clclose">Close</button></div>
+<div class="modal" id="cloudbox"><div class="sheet">
+  <div class="sh"><button class="ib" id="clup" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><div class="tt"><h3 id="cltitle">Your files</h3><div class="muted" id="clpath"></div></div>
+    <button class="ib" id="clclose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="sb" id="cllist"></div>
+  <div class="sf" id="clfoot"><button class="btn pri" id="clall">Download all of it</button></div>
 </div></div>
-<div id="filebox" class="modal"><div class="card">
-  <div class="sec" style="margin-top:0"><span>Choose files</span><span id="fsum"></span></div>
-  <div id="fname" style="font-weight:700;margin-bottom:8px;word-break:break-word"></div>
-  <div id="fwait" class="muted" style="display:none;color:#fcd34d;margin-bottom:8px">Nothing comes down until you start it.</div>
-  <div id="flist" class="list">Loading...</div>
-  <div class="row"><button id="fstart" class="pri">Start</button><button id="fall">All / none</button><button id="fseq">Pieces in order: Off</button><button id="fclose">Close</button></div>
+<div class="modal" id="filebox"><div class="sheet">
+  <div class="sh"><div class="tt"><h3 id="fname">Choose files</h3><div class="muted" id="fsum"></div></div><button class="ib" id="fclose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="sb" id="fwait" style="display:none;flex:none"><div class="chip warn" style="margin-bottom:10px">Nothing comes down until you start it</div></div>
+  <div class="sb" id="flist"></div>
+  <div class="sf"><button class="btn pri" id="fstart">Start</button><button class="btn" id="fall">All / none</button><button class="btn" id="fseq">Pieces in order</button></div>
 </div></div>
 <div id="toast"></div>
+
 <script>
 const $ = s => document.querySelector(s);
-const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const size = b => b <= 0 ? '' : b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GB' : b >= 1048576 ? (b / 1048576).toFixed(0) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
-const spd = k => k >= 1024 ? (k / 1024).toFixed(1) + ' MB/s' : Math.round(k) + ' kB/s';
-const toast = t => { const e = $('#toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => e.style.display = 'none', 2600); };
+const spd = k => k >= 1024 ? (k / 1024).toFixed(1) + ' MB/s' : Math.round(k) + ' KB/s';
+const dur = s => s < 60 ? Math.max(1, Math.round(s)) + ' s' : s < 3600 ? Math.round(s / 60) + ' min' : Math.floor(s / 3600) + ' h ' + Math.round(s % 3600 / 60) + ' min';
+const I = {   // line icons
+  down: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>', up: '<path d="M12 16V4M7 9l5-5 5 5M5 20h14"/>',
+  magnet: '<path d="M6 3v8a6 6 0 0 0 12 0V3M6 7h4M14 7h4"/>', cloud: '<path d="M7 18h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 9a4.5 4.5 0 0 0 1 9z"/>',
+  pause: '<path d="M9 6v12M15 6v12"/>', play: '<path d="M8 5l11 7-11 7z"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  files: '<path d="M4 6h16M4 12h16M4 18h10"/>', check: '<path d="M5 12l5 5 9-10"/>', retry: '<path d="M4 12a8 8 0 1 0 2.5-5.8M4 4v5h5"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>', gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>', drive: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 14h.01M11 14h6"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', back: '<path d="M15 6l-6 6 6 6"/>', open: '<path d="M9 6l6 6-6 6"/>', torrent: '<path d="M6 3v8a6 6 0 0 0 12 0V3"/>'};
+const ic = (n, cls) => `<svg viewBox="0 0 24 24"${cls ? ' class="' + cls + '"' : ''}>${I[n]}</svg>`;
+const toast = t => { const e = $('#toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => e.style.display = 'none', 2800); };
+const modal = (id, on) => $(id).classList.toggle('on', on);
 async function api(path, body) {
   const r = await fetch(path, body === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body});
-  if (r.status === 401) { $('#pinbox').style.display = 'flex'; throw new Error('pin'); }
+  if (r.status === 401) { modal('#pinbox', true); throw new Error('pin'); }
   return r.json();
 }
 const form = o => Object.entries(o).map(([k, v]) => encodeURIComponent(k) + '=' + encodeURIComponent(v)).join('&');
 let cfg = null, freeNow = -1, askEach = false;
-// where what is sent from here goes: '' = the default folder of its kind (links / torrents), or a folder chosen here
+
+// ---- the four views: tabs in the header (wide screens), a bar at the bottom (phones)
+const VIEWS = [['dl', 'Downloads', 'down'], ['search', 'Search', 'search'], ['cloud', 'Cloud', 'cloud'], ['set', 'Settings', 'gear']];
+let view = 'dl';
+function show(v) {
+  view = v; try { localStorage.setItem('ptdl_view', v); } catch (e) {}
+  VIEWS.forEach(([k]) => $('#v-' + k).classList.toggle('on', k === v));
+  document.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  window.scrollTo(0, 0);
+}
+$('#tabs').innerHTML = VIEWS.map(([k, n]) => `<button data-v="${k}">${n}${k === 'dl' ? ' <span class="badge" data-n="dl"></span>' : ''}</button>`).join('');
+$('#bnav').innerHTML = VIEWS.map(([k, n, i]) => `<button data-v="${k}">${ic(i)}${n}${k === 'dl' ? '<span class="badge" data-n="dl"></span>' : ''}</button>`).join('');
+document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => show(b.dataset.v));
+try { const v = localStorage.getItem('ptdl_view'); if (v && VIEWS.some(x => x[0] === v)) view = v; } catch (e) {}
+show(view);
+
+// ---- where what is sent from here goes: '' = the default folder of its kind, or a folder chosen here
 let dest = ''; try { dest = localStorage.getItem('ptdl_dest') || ''; } catch (e) {}
 const tail = p => p.split('/').filter(Boolean).pop() || p;
-const shortp = p => p.length > 30 ? '\u2026' + p.slice(-29) : p;           // a long path keeps its end: the folder's own name
+const shortp = p => p.length > 34 ? '\u2026' + p.slice(-33) : p;   // a long path keeps its end: the folder's own name
 function showDest() {
-  $('.saveto').style.display = askEach ? 'none' : '';
-  $('#destbtn').textContent = dest ? '\u{1F4C1} ' + dest : 'Default folders';
-  $('#destnote').textContent = 'Any link and any file, whatever its type. ' + (askEach ? 'You choose where each download goes (console storage or a USB drive) before it starts.'
+  $('#saveto').style.display = askEach ? 'none' : '';
+  $('#destbtn').textContent = dest ? dest : 'Default folders';
+  $('#destnote').textContent = askEach ? 'You choose the folder before each download starts.'
     : dest ? 'Everything you send now goes to ' + dest + '.'
-    : cfg ? 'Torrents and magnets go to ' + cfg.dir_tr + ', everything else to ' + cfg.dir_dl + '.' : '');
+    : cfg ? 'Torrents go to ' + cfg.dir_tr + ', everything else to ' + cfg.dir_dl + '.' : '';
 }
-// "Ask where to save each download" on: the folder chooser opens before anything is sent, then fn(folder) ('' = the
-// default folders); off: fn(the "Save to" choice) at once
+// "Ask where to save" on: the folder chooser opens first, then fn(folder); off: fn(the "Save to" choice) at once
 function askThen(fn, what) {
   if (!askEach) { fn(dest); return; }
   dirs.then = fn; openDirs('ask', '', what);
 }
-// buttons for a fixed set of values (labels shown), the one in use lit
-function choices(id, vals, labels, val, key) {
+function seg(id, vals, labels, val, key) {
   const el = $(id); el.innerHTML = '';
   vals.forEach((v, k) => { const b = document.createElement('button'); b.textContent = labels[k]; if (v === val) b.className = 'on';
     b.onclick = async () => { await api('/api/settings', form({[key]: v})); cfg = null; refresh(); }; el.appendChild(b); });
 }
-function steps(id, val, max, key) {
-  const el = $(id); el.innerHTML = '';
-  for (let i = 1; i <= max; i++) { const b = document.createElement('button'); b.textContent = i; if (i === val) b.className = 'on';
-    b.onclick = async () => { await api('/api/settings', form({[key]: i})); refresh(); }; el.appendChild(b); }
+document.querySelectorAll('.sw[data-k]').forEach(b => b.onclick = async () => {
+  b.classList.toggle('on'); await api('/api/settings', form({[b.dataset.k]: b.classList.contains('on') ? 1 : 0})); cfg = null; refresh(); });
+
+// ---- a download, as a card
+function itemHtml(i) {
+  if (i.kind === 'cloud') {   // a torrent a cloud account is downloading on its servers
+    const ph = ['Sending it to the cloud', i.progress + '% in the cloud', 'Ready: getting the links', i.err, i.err, i.err][i.phase] || '';
+    const meta = [`<span class="x">${esc(i.prov)}</span>`, esc(ph)];
+    if (i.phase === 1 && i.kbps > 0) meta.push(spd(i.kbps) + ' there');
+    if (i.total > 0 && i.phase < 3) meta.push(size(i.total));
+    return `<div class="it"><div class="k${i.phase === 5 ? ' e' : i.phase >= 3 ? ' d' : ''}">${ic('cloud')}</div><div class="t">${esc(i.label)}</div>
+      <div class="m${i.phase === 5 ? ' err' : ''}">${meta.map(x => '<span>' + x + '</span>').join('')}</div>
+      ${i.phase < 3 ? `<div><div class="bar cl"><i style="width:${i.phase === 2 ? 100 : i.progress}%"></i></div></div>` : '<div></div>'}
+      <div class="row">${i.phase < 3 ? `<button class="btn sm" onclick="cmd('torrent','${i.id}')">${ic('torrent')}As a torrent</button>` : ''}
+        <button class="btn sm ghost" onclick="cmd('remove','${i.id}')">${ic('x')}Remove</button></div></div>`;
+  }
+  const bt = i.kind === 'bt', sent = !bt && i.src === 'UPLOAD', done = i.state === 'done' || i.state === 'seeding';
+  const pct = bt ? i.progress : (i.total > 0 ? Math.floor(100 * i.have / i.total) : 0);
+  const active = i.state === 'active' && !i.await;
+  const meta = [];
+  let cls = '';
+  if (i.await) { meta.push('Waiting for you: choose its files'); cls = ' warn'; }
+  else if (i.state === 'error') { meta.push(esc(i.err || 'Error')); cls = ' err'; }
+  else {
+    meta.push(`<span class="x">${done ? 'Done' : i.state === 'paused' ? 'Paused' : i.state === 'queued' ? 'Waiting' : pct + '%'}</span>`);
+    if (active && i.kbps > 0) meta.push(spd(i.kbps));
+    if (bt) meta.push(i.peers + ' peers');
+    if (!bt && i.total > 0) meta.push(done ? size(i.total) : size(i.have) + ' of ' + size(i.total));
+    if (!bt && active && i.kbps > 0 && i.total > i.have) meta.push(dur((i.total - i.have) / 1024 / i.kbps) + ' left');
+    if (bt && i.seq) meta.push('in order');
+    if (i.src === 'CLOUD') meta.push('from the cloud');
+    if (sent) meta.push('sent from here');
+    if (i.err && i.state !== 'error') meta.push(esc(i.err));
+  }
+  const act = i.await ? null : i.state === 'paused' || i.state === 'error' ? 'resume' : (i.state === 'active' || i.state === 'queued') ? 'pause' : null;
+  const k = i.await ? ' w' : i.state === 'error' ? ' e' : done ? ' d' : '';
+  return `<div class="it${i.await ? ' warnb' : ''}"><div class="k${k}">${ic(done ? 'check' : bt ? 'magnet' : sent ? 'up' : 'down')}</div>
+    <div class="t">${esc(i.label)}</div><div class="m${cls}">${meta.map(x => '<span>' + x + '</span>').join('')}</div>
+    ${done ? '<div></div>' : `<div><div class="bar"><i style="width:${pct}%"></i></div></div>`}
+    <div class="row">
+      ${bt ? `<button class="btn sm${i.await ? ' pri' : ''}" onclick="openFiles('${i.id}')">${ic('files')}${i.await ? 'Choose files' : 'Files'}</button>` : ''}
+      ${act ? `<button class="btn sm" onclick="cmd('${act}','${i.id}')">${ic(act === 'pause' ? 'pause' : i.state === 'error' ? 'retry' : 'play')}${act === 'pause' ? 'Pause' : i.state === 'error' ? 'Retry' : 'Resume'}</button>` : ''}
+      <button class="btn sm ghost" onclick="cmd('${done ? 'remove' : 'cancel'}','${i.id}')">${ic('x')}${done ? 'Clear' : 'Remove'}</button>
+    </div></div>`;
 }
 async function refresh() {
   try {
     const s = await api('/api/state');
-    $('#conn').textContent = 'connected';
+    $('#conn').className = 'dot on'; $('#conn').title = 'connected';
     const items = s.items || [];
-    const speed = items.reduce((a, i) => a + (i.state === 'active' && i.kbps ? i.kbps : 0), 0);
+    const speed = items.reduce((a, i) => a + (i.state === 'active' && i.kind !== 'cloud' && i.kbps ? i.kbps : 0), 0);
     freeNow = s.free; askEach = !!(s.settings && s.settings.ask_dir);
-    $('#stats').textContent = (speed > 0 ? '\u2193 ' + (speed >= 1024 ? (speed / 1024).toFixed(1) + ' MB/s' : Math.round(speed) + ' kB/s') + '   ' : '') + (s.free > 0 ? size(s.free) + ' free' : '');
-    $('#queue').innerHTML = items.length ? items.map(i => {
-      if (i.kind === 'cloud') {   // a torrent a cloud account is downloading on its servers
-        const ph = ['sending it to the cloud', i.progress + '% in the cloud' + (i.kbps > 0 ? ' · ' + spd(i.kbps) : ''), 'ready: getting the links', i.err, i.err, i.err][i.phase] || '';
-        return `<div class="item"><div class="k">&#9729;</div><div class="b"><div class="t">${esc(i.label)}</div>
-          <div class="s ${i.phase === 5 ? 'err' : ''}">${esc(i.prov)} · ${esc(ph)}${i.total > 0 && i.phase < 3 ? ' · ' + size(i.total) : ''}</div>${i.phase < 3 ? `<div class="bar"><i style="width:${i.phase === 2 ? 100 : i.progress}%"></i></div>` : ''}</div>
-          ${i.phase < 3 ? `<button class="small" onclick="cmd('torrent','${i.id}')" title="Download it with the torrent engine instead">Torrent</button>` : ''}
-          <button class="small" onclick="cmd('remove','${i.id}')">&#10005;</button></div>`;
-      }
-      const pct = i.kind === 'bt' ? i.progress : (i.total > 0 ? Math.floor(100 * i.have / i.total) : 0);
-      const sent = i.kind !== 'bt' && i.src === 'UPLOAD';
-      const sub = i.kind === 'bt' ? (i.await ? 'Waiting: choose its files to start it' : `Torrent · ${i.state}${i.kbps > 0 && i.state === 'active' ? ' · ' + spd(i.kbps) : ''} · ${i.peers} peers${i.seq ? ' · in order' : ''}`)
-        : sent ? 'Sent from the panel' + (i.total > 0 ? ' · ' + size(i.total) : '') : `${i.state}${i.kbps > 0 && i.state === 'active' ? ' · ' + spd(i.kbps) : ''}${i.total > 0 ? ' · ' + size(i.have) + ' / ' + size(i.total) : ''}${i.src === 'CLOUD' ? ' · from the cloud' : ''}`;
-      const act = i.await ? null : i.state === 'paused' ? 'resume' : (i.state === 'active' || i.state === 'queued') ? 'pause' : null;
-      return `<div class="item${i.await ? ' warn' : ''}"><div class="k">${i.kind === 'bt' ? 'U' : sent ? '&#8679;' : '&#8681;'}</div><div class="b"><div class="t">${esc(i.label)}</div>
-        <div class="s ${i.err && i.state === 'error' ? 'err' : ''}" ${i.await ? 'style="color:#fcd34d"' : ''}>${esc(i.err || sub)}</div>${i.state !== 'done' ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ''}</div>
-        ${i.kind === 'bt' ? `<button class="small ${i.await ? 'pri' : ''}" onclick="openFiles('${i.id}')">Files</button>` : ''}
-        ${act ? `<button class="small" onclick="cmd('${act}','${i.id}')">${act === 'pause' ? 'Pause' : 'Resume'}</button>` : ''}
-        <button class="small" onclick="cmd('${i.state === 'done' ? 'remove' : 'cancel'}','${i.id}')">&#10005;</button></div>`; }).join('') : '<div class="muted">Nothing yet: paste a link or search.</div>';
-    if (!cfg || document.activeElement.tagName !== 'INPUT') {
-      cfg = s.settings; steps('#s_dl', cfg.max_dl, 5, 'max_dl'); steps('#s_tr', cfg.max_tr, 5, 'max_tr');
-      choices('#s_conns', [1, 2, 4, 8, 16], ['1', '2', '4', '8', '16'], cfg.conns, 'conns');
-      choices('#s_dns', [0, 1, 2, 3], ['Network', 'Cloudflare', 'Google', 'Quad9'], cfg.dns, 'dns');
+    $('#speed').textContent = speed > 0 ? '↓ ' + spd(speed) : '';
+    $('#free').textContent = s.free > 0 ? size(s.free) + ' free' : '';
+    const running = items.filter(i => !(i.state === 'done' || i.state === 'seeding' || (i.kind === 'cloud' && i.phase >= 3))).length;
+    document.querySelectorAll('[data-n="dl"]').forEach(b => { b.textContent = running || ''; b.style.display = running ? '' : 'none'; });
+    $('#qcount').textContent = items.length ? running + ' running' : '';
+    // running first, then what is finished
+    const order = i => i.await ? 0 : i.state === 'active' ? 1 : i.kind === 'cloud' ? 2 : i.state === 'error' ? 3 : (i.state === 'done' || i.state === 'seeding') ? 5 : 4;
+    const sorted = items.slice().sort((a, b) => order(a) - order(b));
+    $('#queue').innerHTML = sorted.length ? sorted.map(itemHtml).join('') : '<div class="empty">Nothing yet: paste a link, send a file, or search.</div>';
+    if (!cfg || !/INPUT|SELECT/.test(document.activeElement.tagName)) {
+      cfg = s.settings;
+      seg('#s_dl', [1, 2, 3, 4, 5], ['1', '2', '3', '4', '5'], cfg.max_dl, 'max_dl');
+      seg('#s_tr', [1, 2, 3, 4, 5], ['1', '2', '3', '4', '5'], cfg.max_tr, 'max_tr');
+      seg('#s_conns', [1, 2, 4, 8, 16], ['1', '2', '4', '8', '16'], cfg.conns, 'conns');
+      seg('#s_dns', [0, 1, 2, 3], ['Network', 'Cloudflare', 'Google', 'Quad9'], cfg.dns, 'dns');
       $('#portmap').textContent = (s.portmap || '').replace(/^Router: /, '');
-      if (document.activeElement.id !== 'cap') $('#cap').value = cfg.cap;
-      if (document.activeElement.id !== 'prowlarr') $('#prowlarr').value = cfg.prowlarr;
-      if (document.activeElement.id !== 'jackett') $('#jackett').value = cfg.jackett;
-      $('#prowlarr_key').placeholder = cfg.prowlarr_key ? 'saved - unchanged' : 'API key';
-      $('#jackett_key').placeholder = cfg.jackett_key ? 'saved - unchanged' : 'API key';
-      $('#askdir').textContent = cfg.ask_dir ? 'On' : 'Off'; $('#askdir').className = 'small' + (cfg.ask_dir ? ' on' : '');
-      document.querySelectorAll('button[data-k]').forEach(b => { const on = !!cfg[b.dataset.k]; b.textContent = on ? 'On' : 'Off'; b.className = 'small' + (on ? ' on' : ''); });
+      $('#cap').value = cfg.cap; $('#prowlarr').value = cfg.prowlarr; $('#jackett').value = cfg.jackett;
+      $('#prowlarr_key').placeholder = cfg.prowlarr_key ? 'API key (saved)' : 'API key';
+      $('#jackett_key').placeholder = cfg.jackett_key ? 'API key (saved)' : 'API key';
+      document.querySelectorAll('.sw[data-k]').forEach(b => b.classList.toggle('on', !!cfg[b.dataset.k]));
       $('#dir_dl').textContent = shortp(cfg.dir_dl); $('#dir_tr').textContent = shortp(cfg.dir_tr);
-      $('#dir_dl').title = cfg.dir_dl; $('#dir_tr').title = cfg.dir_tr;
       showDest();
+      renderSources(s.sources);
     }
-    renderSources(s.sources);
     window.lastItems = items;
     refreshAccts();
-  } catch (e) { if (e.message !== 'pin') $('#conn').textContent = 'offline'; }
+  } catch (e) { if (e.message !== 'pin') { $('#conn').className = 'dot off'; $('#conn').title = 'offline'; } }
 }
-document.querySelectorAll('button[data-k]').forEach(b => b.onclick = async () => { await api('/api/settings', form({[b.dataset.k]: cfg && cfg[b.dataset.k] ? 0 : 1})); cfg = null; refresh(); });
+$('#cap').onchange = async () => { await api('/api/settings', form({cap: $('#cap').value || '0'})); toast('Speed limit saved'); cfg = null; refresh(); };
+
 // ---- cloud accounts: Real-Debrid and AllDebrid sign in with a code on their own page; the others take an API key
 let accts = [], acctOpen = '';
 const days = t => Math.floor((t - Date.now() / 1000) / 86400);
@@ -273,18 +472,21 @@ function acctState(a) {
   if (a.state === 'none') return ['Not connected', ''];
   if (a.state === 'error') return ['Sign in again', 'bad'];
   if (a.state === 'expired') return ['Free account', 'warn'];
-  return [a.premium > Date.now() / 1000 ? 'Premium \u00b7 ' + days(a.premium) + ' days' : 'Connected', 'ok'];
+  return [a.premium > Date.now() / 1000 ? 'Premium · ' + days(a.premium) + ' days left' : 'Connected', 'ok'];
 }
 async function refreshAccts() {
   try { const r = await api('/api/accounts'); accts = r.accounts || []; } catch (e) { return; }
-  $('#accts').innerHTML = accts.map(a => { const [t, c] = acctState(a);
-    return `<div class="item acct"><span class="dot ${c}"></span><div class="b"><div class="t">${esc(a.name)}<span class="chip">${a.kind === 'code' ? 'QR sign-in' : 'API key'}</span>${a.cache ? '<span class="chip">ready-at-once</span>' : ''}</div>
-      <div class="s">${esc(t)}${a.user && a.state !== 'none' ? ' \u00b7 ' + esc(a.user) : ''}${a.state !== 'none' && !a.on ? ' \u00b7 off' : ''}</div></div>
-      <button class="small ${a.state === 'none' || a.state === 'error' ? 'pri' : ''}" onclick="openAcct('${a.id}')">${a.state === 'none' || a.state === 'error' ? 'Connect' : 'Manage'}</button></div>`; }).join('');
+  $('#accts').innerHTML = accts.map(a => { const [t, c] = acctState(a); const conn = a.state !== 'none' && a.state !== 'error';
+    return `<div class="card acct"><div class="hd"><div class="av${conn ? ' ok' : ''}">${esc(a.name[0])}</div><div style="flex:1;min-width:0"><div class="nm">${esc(a.name)}</div>
+      <div class="st ${c}">${esc(t)}${conn && !a.on ? ' · off' : ''}</div></div></div>
+      ${conn && a.user ? `<div class="muted">Signed in as ${esc(a.user)}</div>` : ''}
+      <div class="tags"><span class="chip">${a.kind === 'code' ? 'QR sign-in' : 'API key'}</span>${a.cache ? '<span class="chip">Shows what is ready</span>' : ''}</div>
+      <div class="row">${conn ? `<button class="btn" onclick="openCloud('${a.id}')">${ic('folder')}Your files</button><button class="btn ghost" onclick="openAcct('${a.id}')">Manage</button>`
+        : `<button class="btn pri" onclick="openAcct('${a.id}')">Connect</button>`}</div></div>`; }).join('');
   if (acctOpen) drawAcct();
 }
 function openAcct(id) {
-  acctOpen = id; $('#acctbox').style.display = 'flex';
+  acctOpen = id; modal('#acctbox', true);
   const a = accts.find(x => x.id === id);
   if (a && (a.state === 'none' || a.state === 'error') && a.kind === 'code' && !a.login) api('/api/account', form({id, action: 'login'})).then(refreshAccts);
   drawAcct();
@@ -292,52 +494,53 @@ function openAcct(id) {
 function drawAcct() {
   const a = accts.find(x => x.id === acctOpen); if (!a) return;
   $('#acttitle').textContent = a.name; const [t] = acctState(a); $('#actstate').textContent = t;
+  if (document.activeElement && document.activeElement.id === 'keyin') return;   // typing: the form stays as it is
   let h = '';
   if (a.state !== 'none' && a.state !== 'error' && !a.login) {
-    if (window.acctWasNew === a.id) { h += '<div class="code" style="font-size:22px;letter-spacing:1px;color:var(--acc)">Connected</div>'; }
-    h += `<div class="muted" style="margin-bottom:8px">${a.user ? 'Signed in as ' + esc(a.user) : ''}${a.premium > Date.now() / 1000 ? ' \u00b7 premium until ' + new Date(a.premium * 1000).toLocaleDateString() : ''}</div>
-      <div class="item"><div class="b"><div class="t">Use it for downloads</div><div class="s">torrents, hoster links${a.cache ? ', ready-at-once results' : ''}</div></div><button class="small ${a.on ? 'on' : ''}" onclick="acctUse('${a.id}',${a.on ? 0 : 1})">${a.on ? 'On' : 'Off'}</button></div>
-      <div class="item"><div class="b"><div class="t">Your files</div><div class="s">what is in your ${esc(a.name)} cloud</div></div><button class="small pri" onclick="openCloud('${a.id}')">Open</button></div>
-      <div class="item"><div class="b"><div class="t">Sign out</div><div class="s">forget the key on this PS5</div></div><button class="small" onclick="acctOff('${a.id}')">Sign out</button></div>`;
+    if (window.acctWasNew === a.id) h += `<div class="big">${ic('check')}<br><b>Connected</b></div>`;
+    h += `<div class="muted" style="margin-bottom:6px">${a.user ? 'Signed in as ' + esc(a.user) : ''}${a.premium > Date.now() / 1000 ? ' · premium until ' + new Date(a.premium * 1000).toLocaleDateString() : ''}</div>
+      <div class="opt"><div class="l"><b>Use it for downloads</b><span>Torrents, hoster links${a.cache ? ', ready-at-once results' : ''}</span></div><div class="c"><button class="sw${a.on ? ' on' : ''}" onclick="acctUse('${a.id}',${a.on ? 0 : 1})"></button></div></div>
+      <div class="opt"><div class="l"><b>Your files</b><span>What is in your ${esc(a.name)} cloud</span></div><div class="c"><button class="btn sm pri" onclick="openCloud('${a.id}')">Open</button></div></div>
+      <div class="opt"><div class="l"><b>Sign out</b><span>Forget the key on this PS5</span></div><div class="c"><button class="btn sm danger" onclick="acctOff('${a.id}')">Sign out</button></div></div>`;
   } else if (a.kind === 'code') {
-    if (a.code) h += `<div class="muted">1. Open ${esc(a.name)}'s page (it opens with the code filled in where the service allows it):</div>
-      <div class="row"><a class="btn pri" href="${esc(a.qurl || a.vurl)}" target="_blank" rel="noopener" style="text-decoration:none;color:var(--accdk);background:var(--acc)">Open ${esc(a.vurl.replace(/^https?:\/\//, ''))}</a></div>
-      <div class="muted" style="margin-top:12px">2. If it asks for a code, type this one:</div><div class="code">${esc(a.code)}</div>
-      <div class="muted">3. Approve: the PS5 connects by itself. ${a.left > 0 ? 'Code valid ' + Math.ceil(a.left / 60) + ' min.' : ''}</div>`;
-    else h += `<div class="muted">${a.login_err ? '<span class="err">' + esc(a.login_err) + '</span>' : 'Asking ' + esc(a.name) + ' for a code...'}</div><div class="row"><button class="small" onclick="openAcct('${a.id}')">Try again</button></div>`;
+    if (a.code) h += `<div class="steps">
+        <div><div><b>Open ${esc(a.name)}'s page</b><div class="actions" style="margin-top:8px"><a class="btn pri" href="${esc(a.qurl || a.vurl)}" target="_blank" rel="noopener">Open ${esc(a.vurl.replace(/^https?:\/\//, ''))}</a></div></div></div>
+        <div><div><b>If it asks for a code, type this one</b><div class="code">${esc(a.code)}</div></div></div>
+        <div><div><b>Approve</b><div class="muted">The PS5 connects by itself.${a.left > 0 ? ' The code is valid ' + Math.ceil(a.left / 60) + ' min.' : ''}</div></div></div></div>`;
+    else h += `<div class="muted" style="padding:8px 0">${a.login_err ? '<span class="err">' + esc(a.login_err) + '</span>' : 'Asking ' + esc(a.name) + ' for a code...'}</div><div class="actions"><button class="btn" onclick="openAcct('${a.id}')">Try again</button></div>`;
   } else {
-    h += `<div class="muted">1. Copy your API key${a.id === 'pio' ? ' (an OAuth token)' : ''} from your ${esc(a.name)} account:</div>
-      <div class="row"><a class="btn" href="${esc(a.key_page)}" target="_blank" rel="noopener" style="text-decoration:none">Open ${esc(a.key_page.replace(/^https?:\/\//, '').split('/')[0])}</a></div>
-      <div class="muted" style="margin-top:12px">2. Paste it here:</div><input class="keyin" id="keyin" placeholder="API key" autocomplete="off" autocapitalize="off" spellcheck="false">
-      <div class="row"><button class="pri" id="keygo">Connect</button></div><div id="keymsg" class="muted"></div>`;
+    h += `<div class="steps">
+        <div><div><b>Copy your ${a.id === 'pio' ? 'OAuth token' : 'API key'}</b><div class="actions" style="margin-top:8px"><a class="btn" href="${esc(a.key_page)}" target="_blank" rel="noopener">Open ${esc(a.key_page.replace(/^https?:\/\//, '').split('/')[0])}</a></div></div></div>
+        <div><div><b>Paste it here</b><input class="txt" id="keyin" placeholder="${a.id === 'pio' ? 'OAuth token' : 'API key'}" autocomplete="off" autocapitalize="off" spellcheck="false" style="margin-top:8px"></div></div>
+        <div><div><button class="btn pri" id="keygo" style="width:100%">Connect</button><div id="keymsg" class="muted" style="margin-top:8px">It is checked with ${esc(a.name)}, then kept on this PS5 only.</div></div></div></div>`;
   }
-  const keep = document.activeElement && document.activeElement.id === 'keyin' ? $('#keyin').value : null;
-  if (keep !== null) return;   // typing: the form stays as it is
   $('#actbody').innerHTML = h;
   if ($('#keygo')) $('#keygo').onclick = async () => {
     const v = $('#keyin').value.trim(); if (!v) return;
     $('#keymsg').textContent = 'Checking the key with ' + a.name + '...';
     const r = await api('/api/account', form({id: a.id, action: 'key', value: v}));
-    if (r.ok) { window.acctWasNew = a.id; toast(a.name + ' connected'); refreshAccts(); } else $('#keymsg').innerHTML = '<span class="err">' + esc(r.msg || 'Not accepted') + '</span>';
+    if (r.ok) { window.acctWasNew = a.id; $('#keyin').blur(); toast(a.name + ' connected'); refreshAccts(); } else $('#keymsg').innerHTML = '<span class="err">' + esc(r.msg || 'Not accepted') + '</span>';
   };
 }
 async function acctUse(id, on) { await api('/api/account', form({id, action: 'use', value: on})); refreshAccts(); }
 async function acctOff(id) { if (!confirm('Sign out of this account on the PS5?')) return; await api('/api/account', form({id, action: 'off'})); refreshAccts(); }
 $('#actclose').onclick = () => { const a = accts.find(x => x.id === acctOpen); if (a && a.login) api('/api/account', form({id: a.id, action: 'cancel'}));
-  $('#acctbox').style.display = 'none'; acctOpen = ''; window.acctWasNew = ''; location.hash = ''; };
+  modal('#acctbox', false); acctOpen = ''; window.acctWasNew = ''; if (location.hash) history.replaceState(null, '', location.pathname + location.search); };
+
 // ---- a service's cloud: its torrents and folders, then the files
 const cl = {id: '', path: []};
-async function openCloud(id) { cl.id = id; cl.path = []; $('#acctbox').style.display = 'none'; acctOpen = ''; $('#cloudbox').style.display = 'flex'; showCloud(); }
+async function openCloud(id) { cl.id = id; cl.path = []; modal('#acctbox', false); acctOpen = ''; modal('#cloudbox', true); showCloud(); }
 async function showCloud() {
-  const a = accts.find(x => x.id === cl.id); $('#cltitle').textContent = (a ? a.name : '') + ' \u00b7 your files';
-  $('#clpath').textContent = cl.path.map(p => p[1]).join(' \u203a ');
-  $('#clup').style.display = cl.path.length ? '' : 'none'; $('#clall').style.display = cl.path.length ? '' : 'none';
-  $('#cllist').innerHTML = '<div class="muted">Asking the service...</div>';
+  const a = accts.find(x => x.id === cl.id); $('#cltitle').textContent = (a ? a.name : '') + ': your files';
+  $('#clpath').textContent = cl.path.length ? cl.path.map(p => p[1]).join(' / ') : 'Your cloud';
+  $('#clup').style.visibility = cl.path.length ? '' : 'hidden'; $('#clfoot').style.display = cl.path.length ? '' : 'none';
+  $('#cllist').innerHTML = '<div class="muted" style="padding:16px 0">Asking the service...</div>';
   const r = await api('/api/cloud?id=' + cl.id + '&parent=' + encodeURIComponent(cl.path.length ? cl.path[cl.path.length - 1][0] : ''));
   window.clItems = r.items || [];
-  $('#cllist').innerHTML = clItems.length ? clItems.map((c, k) => `<div class="item"><div class="k">${c.kind === 'd' ? '&#128193;' : '&#8681;'}</div><div class="b"><div class="t">${esc(c.name)}</div>
-    <div class="s">${c.size > 0 ? size(c.size) : ''}${c.kind === 'd' && c.pct < 100 ? ' \u00b7 ' + c.pct + '% in the cloud' : ''}</div></div>
-    ${c.kind === 'd' ? `<button class="small" onclick="clOpen(${k})">Open</button><button class="small pri" onclick="clGet(${k})">Get</button>` : `<button class="small pri" onclick="clGet(${k})">Download</button>`}</div>`).join('') : '<div class="muted">Nothing here.</div>';
+  $('#cllist').innerHTML = clItems.length ? clItems.map((c, k) => `<div class="frow"><div class="drow" style="flex:1;min-width:0;padding:0" onclick="${c.kind === 'd' ? 'clOpen' : 'clGet'}(${k})">
+      <div class="ic">${ic(c.kind === 'd' ? 'folder' : 'down')}</div><div style="min-width:0"><b>${esc(c.name)}</b><span>${[c.size > 0 ? size(c.size) : '', c.kind === 'd' && c.pct < 100 ? c.pct + '% in the cloud' : ''].filter(Boolean).join(' · ')}</span></div></div>
+      <button class="btn sm${c.kind === 'd' ? '' : ' pri'}" onclick="clGet(${k})">${ic('down')}${c.kind === 'd' ? 'All' : 'Get'}</button></div>`).join('')
+    : '<div class="empty" style="margin:8px 0 18px">Nothing here.</div>';
 }
 function clOpen(k) { const c = clItems[k]; cl.path.push([c.id, c.name]); showCloud(); }
 function clGet(k) { const c = clItems[k]; askThen(async dir => { const r = await api('/api/cloudget', form({id: cl.id, kind: c.kind, item: c.id, dir}));
@@ -345,35 +548,36 @@ function clGet(k) { const c = clItems[k]; askThen(async dir => { const r = await
 $('#clup').onclick = () => { cl.path.pop(); showCloud(); };
 $('#clall').onclick = () => { const p = cl.path[cl.path.length - 1]; if (!p) return; askThen(async dir => { const r = await api('/api/cloudget', form({id: cl.id, kind: 'd', item: p[0], dir}));
   toast(r.ok ? r.files + ' files on the way to the PS5' : 'Nothing could be fetched'); refresh(); }, p[1]); };
-$('#clclose').onclick = () => $('#cloudbox').style.display = 'none';
+$('#clclose').onclick = () => modal('#cloudbox', false);
+
 // ---- a torrent's files: in or out, their priority, pieces in order, start
 const fv = {id: ''};
-async function openFiles(id) { fv.id = id; $('#filebox').style.display = 'flex'; await showFiles(); }
+async function openFiles(id) { fv.id = id; modal('#filebox', true); await showFiles(); }
 async function showFiles() {
   const r = await api('/api/files?id=' + fv.id); fv.r = r;
-  $('#fname').textContent = r.name || ''; $('#fwait').style.display = r.await ? '' : 'none'; $('#fstart').style.display = r.await ? '' : 'none';
-  $('#fseq').textContent = 'Pieces in order: ' + (r.seq ? 'On' : 'Off'); $('#fseq').className = r.seq ? 'on' : '';
+  $('#fname').textContent = r.name || 'Choose files'; $('#fwait').style.display = r.await ? '' : 'none'; $('#fstart').style.display = r.await ? '' : 'none';
+  $('#fseq').innerHTML = (r.seq ? ic('check') : '') + 'Pieces in order'; $('#fseq').className = 'btn' + (r.seq ? ' pri' : '');
   const files = r.files || []; let tot = 0, n = 0; files.forEach(f => { if (f.w) { tot += f.size; n++; } });
-  $('#fsum').textContent = n + ' of ' + files.length + ' \u00b7 ' + size(tot);
+  $('#fsum').textContent = n + ' of ' + files.length + ' files · ' + size(tot);
   const mode = f => !f.w ? 0 : f.p < 0 ? 1 : f.p > 0 ? 3 : 2;
-  $('#flist').innerHTML = files.length ? files.map(f => `<div class="item"><input type="checkbox" ${f.w ? 'checked' : ''} onchange="fSet(${f.i}, this.checked ? 2 : 0)" style="width:20px;height:20px;accent-color:var(--acc)">
-    <div class="b"><div class="t" style="white-space:normal;word-break:break-word">${esc(f.name)}</div><div class="s">${size(f.size)}${f.w && f.pct > 0 ? ' \u00b7 ' + f.pct + '%' : ''}</div></div>
+  $('#flist').innerHTML = files.length ? files.map(f => `<div class="frow${f.w ? '' : ' off'}"><input class="chk" type="checkbox" ${f.w ? 'checked' : ''} onchange="fSet(${f.i}, this.checked ? 2 : 0)">
+    <div class="b"><div>${esc(f.name)}</div><div class="muted">${size(f.size)}${f.w && f.pct > 0 ? ' · ' + f.pct + '%' : ''}</div></div>
     <select class="prio" onchange="fSet(${f.i}, +this.value)">${['Skip', 'Low', 'Normal', 'High'].map((t, k) => `<option value="${k}" ${k === mode(f) ? 'selected' : ''}>${t}</option>`).join('')}</select></div>`).join('')
-    : '<div class="muted">The torrent does not know its files yet: try again in a moment.</div>';
+    : '<div class="empty" style="margin:8px 0 18px">The torrent does not know its files yet: try again in a moment.</div>';
 }
 async function fSet(i, mode) { await api('/api/files', form({id: fv.id, i, mode})); showFiles(); }
 $('#fall').onclick = async () => { const all = (fv.r.files || []).every(f => f.w); await api('/api/files', form({id: fv.id, i: -1, mode: all ? 0 : 2})); showFiles(); };
 $('#fseq').onclick = async () => { await api('/api/files', form({id: fv.id, seq: fv.r.seq ? 0 : 1})); showFiles(); };
 $('#fstart').onclick = async () => { if (!(fv.r.files || []).some(f => f.w)) { toast('Choose at least one file'); return; }
-  await api('/api/files', form({id: fv.id, start: 1})); $('#filebox').style.display = 'none'; toast('Started'); refresh(); };
-$('#fclose').onclick = () => $('#filebox').style.display = 'none';
+  await api('/api/files', form({id: fv.id, start: 1})); modal('#filebox', false); toast('Started'); refresh(); };
+$('#fclose').onclick = () => modal('#filebox', false);
 // the QR on the PS5 for a key sign-in opens the panel here: #acct=<service>
-function fromHash() { const m = /acct=(\w+)/.exec(location.hash); if (m) refreshAccts().then(() => openAcct(m[1])); }
+function fromHash() { const m = /acct=(\w+)/.exec(location.hash); if (m) { show('cloud'); refreshAccts().then(() => openAcct(m[1])); } }
 window.addEventListener('hashchange', fromHash);
+
+// ---- search sources
 function srcRow(label, on, toggle, del) {
-  return `<div class="item"><div class="b"><div class="t">${esc(label)}</div></div>
-    <button class="small ${on ? 'on' : ''}" onclick="${toggle}">${on ? 'On' : 'Off'}</button>
-    ${del ? `<button class="small" onclick="${del}">&#10005;</button>` : ''}</div>`;
+  return `<div class="opt"><div class="l"><b>${esc(label)}</b></div><div class="c">${del ? `<button class="ib" aria-label="Remove" onclick="${del}">${ic('x')}</button>` : ''}<button class="sw${on ? ' on' : ''}" onclick="${toggle}"></button></div></div>`;
 }
 function renderSources(src) {
   if (!src) return;
@@ -382,54 +586,56 @@ function renderSources(src) {
                    ['prowlarr_on', 'Prowlarr', src.prowlarr_on], ['jackett_on', 'Jackett', src.jackett_on]];
   let h = builtin.map(([k, n, on]) => srcRow(n, on, `toggleBuiltin('${k}',${on ? 0 : 1})`, null)).join('');
   h += (src.custom || []).map(c => srcRow(c.name + (c.key ? ' · key set' : ''), c.on,
-        `toggleCustom(${JSON.stringify(c.name)})`, `delCustom(${JSON.stringify(c.name)})`)).join('');
+        `toggleCustom(${esc(JSON.stringify(c.name))})`, `delCustom(${esc(JSON.stringify(c.name))})`)).join('');
   $('#srclist').innerHTML = h;
 }
-async function toggleBuiltin(key, on) { await api('/api/settings', form({[key]: on})); refresh(); }
-async function toggleCustom(name) { await api('/api/sources', form({action: 'toggle', name})); refresh(); }
-async function delCustom(name) { await api('/api/sources', form({action: 'del', name})); refresh(); }
+async function toggleBuiltin(key, on) { await api('/api/settings', form({[key]: on})); cfg = null; refresh(); }
+async function toggleCustom(name) { await api('/api/sources', form({action: 'toggle', name})); cfg = null; refresh(); }
+async function delCustom(name) { await api('/api/sources', form({action: 'del', name})); cfg = null; refresh(); }
 async function cmd(verb, id) { await api('/api/cmd', form({verb, id})); refresh(); }
 function add(url, label) { askThen(dir => addTo(url, label, dir), label || url); }
 async function addTo(url, label, dir) {
   const r = await api('/api/add', form({url, label: label || '', dir}));
-  toast(r.ok ? 'Sent to the PS5' + (dir ? ' \u2192 ' + tail(dir) : '') : 'Could not add it'); refresh();
+  toast(r.ok ? 'Sent to the PS5' + (dir ? ' → ' + tail(dir) : '') : 'Could not add it'); refresh();
 }
-// the folder browser: the places (the defaults, the console's storage, USB drives, the recent folders), then folders
-// inside one. mode 'dest' chooses where what is sent from here goes; 'dir_dl' / 'dir_tr' change a default folder.
+
+// ---- the folder browser: the places (defaults, console storage, USB drives, recent folders), then folders in one.
+// mode 'dest' chooses where what is sent from here goes; 'dir_dl' / 'dir_tr' change a default folder; 'ask' asks first.
 const dirs = {mode: 'dest', path: ''};
 async function openDirs(mode, start, what) {
-  dirs.mode = mode; $('#dirbox').style.display = 'flex'; $('#dirnew').style.display = 'none';
-  $('#dirtitle').textContent = mode === 'ask' ? 'Where should it go? ' + (what ? '\u00b7 ' + (what.length > 40 ? what.slice(0, 40) + '...' : what) : '')
-    : mode === 'dest' ? 'Save what you send to' : mode === 'dir_dl' ? 'Default folder for links' : 'Default folder for torrents';
+  dirs.mode = mode; modal('#dirbox', true); $('#dirnew').style.display = 'none';
+  $('#dirtitle').textContent = mode === 'ask' ? 'Where should it go?' : mode === 'dest' ? 'Save what you send to' : mode === 'dir_dl' ? 'Default folder for links' : 'Default folder for torrents';
+  dirs.what = mode === 'ask' && what ? what : '';
   $('#diruse').textContent = mode === 'ask' ? 'Download here' : 'Use this folder';
   $('#dirdef').style.display = mode === 'dest' || mode === 'ask' ? '' : 'none';
   await showDirs(start || '');
 }
 async function showDirs(path) {
-  $('#dirlist').innerHTML = '<div class="muted">Loading...</div>';
+  $('#dirlist').innerHTML = '<div class="muted" style="padding:12px 0">Loading...</div>';
   let r; try { r = await api('/api/dirs?path=' + encodeURIComponent(path)); } catch (e) { return; }
   if (!r.ok) { toast(r.err || 'This folder cannot be opened'); if (path) return showDirs(''); return; }
   dirs.path = r.path; dirs.list = [];
-  const row = (icon, label, sub, go) => { dirs.list.push(go); return `<div class="item" onclick="dirGo(${dirs.list.length - 1})"><div class="k">${icon}</div>
-    <div class="b"><div class="t">${esc(label)}</div>${sub ? `<div class="s">${esc(sub)}</div>` : ''}</div></div>`; };
+  const row = (icon, label, sub, go) => { dirs.list.push(go); return `<div class="drow" onclick="dirGo(${dirs.list.length - 1})"><div class="ic">${ic(icon)}</div>
+    <div style="min-width:0"><b>${esc(label)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div></div>`; };
   let h = '';
   if (!r.path) {
-    $('#dirpath').textContent = 'Choose where to start'; $('#dirfree').textContent = '';
-    h += (r.places || []).map(p => row('&#128190;', p.label, p.path + (p.free > 0 ? ' \u00b7 ' + size(p.free) + ' free' : ''), p.path)).join('');
-    if ((r.recent || []).length) h += '<div class="sec">Recent</div>' + r.recent.map(p => row('&#128337;', tail(p), p, p)).join('');
+    $('#dirpath').textContent = (dirs.what ? dirs.what.slice(0, 60) + ' · ' : '') + 'choose where to start'; $('#dirfree').textContent = '';
+    h += (r.places || []).map(p => row('drive', p.label, p.path + (p.free > 0 ? ' · ' + size(p.free) + ' free' : ''), p.path)).join('');
+    if ((r.recent || []).length) h += '<div class="lbl">Recent</div>' + r.recent.map(p => row('clock', tail(p), p, p)).join('');
   } else {
     $('#dirpath').textContent = r.path; $('#dirfree').textContent = r.free > 0 ? size(r.free) + ' free' : '';
     const parts = r.path.split('/'), drive = /^\/(data|mnt\/(usb|ext)\d)$/.test(r.path);
-    h += row('&#8593;', drive ? 'Places' : 'Up', drive ? '' : parts.slice(0, -1).join('/'), drive ? '' : parts.slice(0, -1).join('/'));
-    h += (r.dirs || []).map(d => row('&#128193;', d, '', r.path + '/' + d)).join('');
-    if (!(r.dirs || []).length) h += '<div class="muted" style="padding:8px 4px">No folders inside: use this one, or make a new one.</div>';
+    h += row('back', drive ? 'Places' : 'Up', drive ? '' : parts.slice(0, -1).join('/'), drive ? '' : parts.slice(0, -1).join('/'));
+    h += (r.dirs || []).map(d => row('folder', d, '', r.path + '/' + d)).join('');
+    if (!(r.dirs || []).length) h += '<div class="muted" style="padding:8px 12px">No folders inside: use this one, or make a new one.</div>';
   }
   $('#dirlist').innerHTML = h;
+  $('#dirfree').style.display = $('#dirfree').textContent ? '' : 'none';
   $('#diruse').style.display = $('#dirmkbtn').style.display = r.path ? '' : 'none';   // the places are not a folder
 }
 function dirGo(k) { showDirs(dirs.list[k]); }
 async function dirChosen(path) {
-  $('#dirbox').style.display = 'none';
+  modal('#dirbox', false);
   if (dirs.mode === 'ask') { const fn = dirs.then; dirs.then = null; if (fn) fn(path); return; }
   if (dirs.mode === 'dest') { dest = path; try { localStorage.setItem('ptdl_dest', dest); } catch (e) {} showDest(); toast(path ? 'Saving to ' + path : 'Default folders'); }
   else { await api('/api/settings', form({[dirs.mode]: path})); toast('Default folder changed'); cfg = null; refresh(); }
@@ -439,8 +645,8 @@ $('#chg_dl').onclick = () => openDirs('dir_dl', cfg ? cfg.dir_dl : '');
 $('#chg_tr').onclick = () => openDirs('dir_tr', cfg ? cfg.dir_tr : '');
 $('#diruse').onclick = () => { if (dirs.path) dirChosen(dirs.path); };
 $('#dirdef').onclick = () => dirChosen('');
-$('#dircancel').onclick = () => { $('#dirbox').style.display = 'none'; if (dirs.mode === 'ask') { dirs.then = null; toast('Not sent'); } };
-$('#dirmkbtn').onclick = () => { if (!dirs.path) return; $('#dirnew').style.display = 'flex'; $('#dirname').value = ''; $('#dirname').focus(); };
+$('#dircancel').onclick = () => { modal('#dirbox', false); if (dirs.mode === 'ask') { dirs.then = null; toast('Not sent'); } };
+$('#dirmkbtn').onclick = () => { if (!dirs.path) return; $('#dirnew').style.display = ''; $('#dirname').value = ''; $('#dirname').focus(); };
 $('#dirmk').onclick = async () => {
   const name = $('#dirname').value.trim();
   if (!name || /[\/\\<>:"|?*]/.test(name) || name.startsWith('.')) { toast('Not a valid folder name'); return; }
@@ -449,17 +655,32 @@ $('#dirmk').onclick = async () => {
   $('#dirnew').style.display = 'none'; showDirs(r.path);
 };
 $('#dirname').onkeydown = e => { if (e.key === 'Enter') $('#dirmk').click(); };
-$('#askdir').onclick = async () => { await api('/api/settings', form({ask_dir: cfg && cfg.ask_dir ? 0 : 1})); cfg = null; refresh(); };
-async function search(q) {
-  $('#restitle').textContent = 'Search \u00b7 "' + q + '"'; $('#results').innerHTML = '<div class="muted">Searching...</div>';
-  const r = await api('/api/search?q=' + encodeURIComponent(q));
-  $('#ressrc').textContent = r.results.length + ' results';
-  $('#results').innerHTML = r.results.length ? r.results.map((h, k) => `<div class="item"><div class="k">${h.link.startsWith('magnet:') ? 'U' : '&#8681;'}</div><div class="b"><div class="t">${esc(h.title)}</div>
-    <div class="s">${size(h.size)} \u00b7 <span class="seeds">${h.seeds}</span> / ${h.peers} \u00b7 ${esc(h.source)}${h.cloud ? `<span class="chip acc">Ready in ${esc(h.cloud)}</span>` : ''}</div></div>
-    <button class="pri small" onclick="sendHit(${k})">Send to PS5</button></div>`).join('') : '<div class="muted">No results.</div>';
-  window.hits = r.results;
+
+// ---- search, with a filter (all, torrents, direct links)
+let hits = [], filt = 'all';
+function drawHits() {
+  const shown = hits.map((h, k) => [h, k]).filter(([h]) => filt === 'all' || (filt === 'bt') === h.link.startsWith('magnet:'));
+  $('#filters').innerHTML = [['all', 'All'], ['bt', 'Torrents'], ['dl', 'Direct links']].map(([k, n]) => `<button class="btn sm${k === filt ? ' pri' : ''}" onclick="filt='${k}';drawHits()">${n}</button>`).join('')
+    + `<span class="muted">${hits.length ? shown.length + ' results' : ''}</span>`;
+  $('#results').innerHTML = shown.length ? '<div class="res">' + shown.map(([h, k]) => { const bt = h.link.startsWith('magnet:');
+    return `<div class="it"><div class="k">${ic(bt ? 'magnet' : 'down')}</div><div class="t">${esc(h.title)}</div>
+      <div class="m"><span class="x">${size(h.size) || '?'}</span><span><b class="seeds">${h.seeds}</b> / ${h.peers}</span><span>${esc(h.source)}</span></div>
+      <div>${h.cloud ? `<span class="chip acc">Ready in ${esc(h.cloud)}</span>` : ''}</div>
+      <div class="row"><button class="btn sm pri" onclick="sendHit(${k})">${ic('down')}Send to PS5</button></div></div>`; }).join('') + '</div>'
+    : hits.length ? '<div class="empty">Nothing of this kind.</div>' : $('#results').innerHTML;
 }
-function sendHit(k) { const h = window.hits[k]; add(h.link, h.title); }
+async function search(q) {
+  show('search'); $('#sq').value = q; filt = 'all';
+  $('#results').innerHTML = '<div class="empty">Searching “' + esc(q) + '”...</div>'; hits = []; drawHits();
+  const r = await api('/api/search?q=' + encodeURIComponent(q));
+  hits = r.results || [];
+  if (!hits.length) $('#results').innerHTML = '<div class="empty">No results for “' + esc(q) + '”.</div>';
+  drawHits();
+}
+function sendHit(k) { const h = hits[k]; add(h.link, h.title); }
+$('#sgo').onclick = () => { const v = $('#sq').value.trim(); if (v) search(v); };
+$('#sq').onkeydown = e => { if (e.key === 'Enter') $('#sgo').click(); };
+
 // the link in what was typed, or '' when it is words to search for
 function linkOf(v) {
   if (/^(https?|magnet):/i.test(v)) return v;
@@ -473,29 +694,30 @@ const otherScheme = v => /^[a-z][a-z0-9+.-]*:\/\//i.test(v);
 $('#go').onclick = () => { const v = $('#q').value.trim(); if (!v) return; const l = linkOf(v);
   if (l) { add(l); $('#q').value = ''; }
   else if (otherScheme(v)) toast('Only http and https links, magnets and files can be sent');
-  else search(v); };
-$('#find').onclick = () => { const v = $('#q').value.trim(); if (v) search(v); };
+  else { search(v); $('#q').value = ''; } };
+$('#find').onclick = () => { const v = $('#q').value.trim(); if (v && !linkOf(v)) { search(v); $('#q').value = ''; } else show('search'); };
 $('#q').onkeydown = e => { if (e.key === 'Enter') $('#go').click(); };
 $('#clear').onclick = () => cmd('clear', '0');
 $('#save').onclick = async () => {
-  const o = {cap: $('#cap').value || '0', prowlarr: $('#prowlarr').value.trim(), jackett: $('#jackett').value.trim()};
+  const o = {prowlarr: $('#prowlarr').value.trim(), jackett: $('#jackett').value.trim()};
   if ($('#prowlarr_key').value) o.prowlarr_key = $('#prowlarr_key').value.trim();
   if ($('#jackett_key').value) o.jackett_key = $('#jackett_key').value.trim();
-  await api('/api/settings', form(o)); $('#prowlarr_key').value = ''; $('#jackett_key').value = ''; toast('Saved'); refresh();
+  await api('/api/settings', form(o)); $('#prowlarr_key').value = ''; $('#jackett_key').value = ''; toast('Saved'); cfg = null; refresh();
 };
 $('#addsrc').onclick = async () => {
   const name = $('#c_name').value.trim(), url = $('#c_url').value.trim(), key = $('#c_key').value.trim();
   if (!name || !url) { toast('Name and URL are needed'); return; }
   const r = await api('/api/sources', form({action: 'add', name, url, key}));
-  if (r.ok) { $('#c_name').value = ''; $('#c_url').value = ''; $('#c_key').value = ''; toast('Source added'); refresh(); }
+  if (r.ok) { $('#c_name').value = ''; $('#c_url').value = ''; $('#c_key').value = ''; toast('Source added'); cfg = null; refresh(); }
   else toast('Could not add (12 custom max)');
 };
-// files on their way to the PS5 (any type, any size: the browser streams them from the disk, nothing is read into memory)
+
+// ---- files on their way to the PS5 (any type, any size: the browser streams them from the disk)
 const ups = []; let upSeq = 0;
 function drawUps() {
-  $('#ups').innerHTML = ups.map(u => `<div class="item" style="margin:8px 0 0"><div class="k">&#8679;</div><div class="b"><div class="t">${esc(u.name)}</div>
-    <div class="s ${u.state === 'error' ? 'err' : ''}">${esc(u.msg)}</div>${u.state === 'sending' ? `<div class="bar"><i style="width:${u.total ? Math.floor(100 * u.sent / u.total) : 0}%"></i></div>` : ''}</div>
-    ${u.state === 'sending' ? `<button class="small" onclick="stopUp(${u.id})">&#10005;</button>` : ''}</div>`).join('');
+  $('#ups').innerHTML = ups.map(u => `<div class="it"><div class="k${u.state === 'error' ? ' e' : u.state === 'done' ? ' d' : ''}">${ic(u.state === 'done' ? 'check' : 'up')}</div><div class="t">${esc(u.name)}</div>
+    <div class="m${u.state === 'error' ? ' err' : ''}">${esc(u.msg)}</div>
+    ${u.state === 'sending' ? `<div><div class="bar"><i style="width:${u.total ? Math.floor(100 * u.sent / u.total) : 0}%"></i></div></div><div class="row"><button class="btn sm ghost" onclick="stopUp(${u.id})">${ic('x')}Stop</button></div>` : ''}</div>`).join('');
 }
 function stopUp(id) { const u = ups.find(x => x.id === id); if (u && u.xhr) u.xhr.abort(); }
 function sendFile(f, dir) {
@@ -511,12 +733,12 @@ function sendFile(f, dir) {
     x.setRequestHeader('X-Filename', encodeURIComponent(f.name));          // a header cannot carry every character: the PS5 decodes it
     if (dir) x.setRequestHeader('X-Dir', encodeURIComponent(dir));
     x.upload.onprogress = e => { u.sent = e.loaded; const now = Date.now(), dt = (now - u.t0) / 1000;
-      u.msg = size(e.loaded) + ' / ' + size(f.size) + (dt > 0.5 && e.loaded ? ' \u00b7 ' + size(e.loaded / dt) + '/s' : '');
+      u.msg = size(e.loaded) + ' of ' + size(f.size) + (dt > 0.5 && e.loaded ? ' · ' + size(e.loaded / dt) + '/s' : '');
       if (now - u.drawn > 250) { u.drawn = now; drawUps(); } };              // not at every event: the Stop button must stay tappable
     x.onload = () => {
-      if (x.status === 401) { $('#pinbox').style.display = 'flex'; end(false, 'The PIN is needed: type it, then send the file again'); return; }
+      if (x.status === 401) { modal('#pinbox', true); end(false, 'The PIN is needed: type it, then send the file again'); return; }
       let j = {}; try { j = JSON.parse(x.responseText); } catch (e) {}
-      if (j.torrent) { end(!!j.ok, j.ok ? 'Torrent started \u2192 ' + (j.dir || '') : 'Torrent not started: ' + (j.err || 'the PS5 did not take it')); if (j.ok) toast(f.name + ': torrent started'); return; }
+      if (j.torrent) { end(!!j.ok, j.ok ? 'Torrent started → ' + (j.dir || '') : 'Torrent not started: ' + (j.err || 'the PS5 did not take it')); if (j.ok) toast(f.name + ': torrent started'); return; }
       end(!!j.ok, j.ok ? 'On the PS5: ' + (j.dir || '') + '/' + j.name : (j.err || 'The PS5 did not take the file')); };
     x.onerror = () => end(false, 'The connection was lost while sending');
     x.onabort = () => end(false, 'Stopped');
@@ -525,10 +747,9 @@ function sendFile(f, dir) {
   });
 }
 function upload(list) {
-  // every file, .torrent files too, goes the same way: a row with progress, then what the PS5 made of it
-  // (a .torrent is started as a torrent there, and its row says so or says why not); one folder for the whole batch
+  // every file, .torrent files too, goes the same way: a row with progress, then what the PS5 made of it; one folder for the batch
   const files = Array.from(list || []);
-  $('#file').value = '';                                                      // the same file can be chosen again
+  $('#file').value = '';
   if (!files.length) return;
   askThen(async dir => { for (const f of files) await sendFile(f, dir); refresh(); }, files.length === 1 ? files[0].name : files.length + ' files');
 }
@@ -540,7 +761,11 @@ drop.addEventListener('drop', e => {
   if (e.dataTransfer.files.length) { upload(e.dataTransfer.files); return; }
   const l = linkOf((e.dataTransfer.getData('text') || '').trim()); if (l) add(l); });
 $('#pinok').onclick = async () => { const r = await fetch('/api/login', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: 'pin=' + $('#pin').value});
-  if (r.ok) { $('#pinbox').style.display = 'none'; refresh(); } else toast('Wrong PIN'); };
+  if (r.ok) { modal('#pinbox', false); refresh(); } else toast('Wrong PIN'); };
+$('#pin').onkeydown = e => { if (e.key === 'Enter') $('#pinok').click(); };
+// a tap outside a dialog closes it (the folder chooser counts as Cancel)
+document.querySelectorAll('.modal').forEach(m => m.addEventListener('click', e => { if (e.target !== m || m.id === 'pinbox') return;
+  if (m.id === 'dirbox') $('#dircancel').click(); else if (m.id === 'acctbox') $('#actclose').click(); else modal('#' + m.id, false); }));
 showDest(); refresh(); setInterval(refresh, 2000); fromHash();
 </script>
 </body>

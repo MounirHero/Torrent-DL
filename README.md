@@ -28,10 +28,12 @@ The app's own on-screen interface, drawn by its OpenGL UI kit (the same UI code 
 | ![Search](screenshots/05-search.png) | ![QR panel](screenshots/06-qr-panel.png) |
 | **Options** | **Choosing where a download goes** |
 | ![Options](screenshots/07-options.png) | ![Choose the folder](screenshots/08-choose-folder.png) |
-| **Places and recent folders** | **Web panel on a phone: sending a file, choosing a folder** |
-| ![Places](screenshots/09-folder-places.png) | <img src="screenshots/10-web-panel.png" alt="Web panel" width="220"> <img src="screenshots/11-panel-folders.png" alt="Choosing a folder in the web panel" width="220"> |
+| **Places and recent folders** | **Web panel on a phone: the queue, choosing a torrent's files** |
+| ![Places](screenshots/09-folder-places.png) | <img src="screenshots/10-web-panel.png" alt="Web panel" width="220"> <img src="screenshots/11-panel-files.png" alt="Choosing a torrent's files in the web panel" width="220"> |
 | **Web panel: cloud accounts** | **Web panel: an API key, from the PS5's QR** |
 | <img src="screenshots/16-web-accounts.png" alt="Cloud accounts in the web panel" width="220"> | <img src="screenshots/17-web-key.png" alt="Pasting an API key" width="220"> |
+| **Web panel on a PC** | |
+| ![Web panel on a PC](screenshots/18-web-desktop.png) | |
 
 All screenshots are in [`screenshots/`](screenshots).
 
@@ -46,7 +48,7 @@ All screenshots are in [`screenshots/`](screenshots).
 - **A full torrent engine**: choose which files of a torrent to download and how urgent each is (skip, low, normal, high), optionally before it starts; pieces in order, to watch a video while it downloads, or the rarest first (the default, fastest).
 - **DNS of your choice**: Cloudflare (default), Google, Quad9 or the network's own, for trackers and sites that some providers' DNS does not answer for. If the chosen one does not answer, the network's own is used.
 - **Downloads that go on by themselves**: after a restart of the service, of the app or of the console (open the app once, and it starts the service again), what was coming down goes on from where it was, links and torrents alike, and what you paused stays paused. When the network drops, downloads wait ("No network") and go on as soon as it is back; a server that stops answering is tried again every minute.
-- **Web panel for phone and PC**: scan the QR code on the PS5, then paste a link or a magnet, send `.torrent` files or **any other file of any size** (it is copied to `/data/download`), follow the queue live, pause, resume, remove and change the settings.
+- **Web panel for phone and PC**, laid out for each: tabs on a PC, a bottom bar on a phone, every download a card with large buttons. Scan the QR code on the PS5, then paste a link or a magnet, send `.torrent` files or **any other file of any size** (it is copied to `/data/download`), follow the queue live, pause, resume, remove and change the settings.
 - **Search** with five built-in sources (Torrents-CSV, The Pirate Bay, YTS, EZTV, NYAA) and, if you run them, your own **Prowlarr**, **Jackett** or other Torznab indexers. Every source can be switched on or off, from the PS5 and from the web panel.
 - **Updates itself**: a new build of the app replaces the service of the old one on its own, and the downloads that were running go on from where they were.
 - **One screen for everything**: what is coming down (links and torrents together) on the left, and beside it a panel that is always open on the selected download: speed down and up, time left and time spent so far, size and amount downloaded, peers, ratio, the torrent's pieces as a map, its fastest peers with their speed, and its files. The speeds are measured from the data that actually arrives, and the free space is the console storage's own.
