@@ -1,204 +1,207 @@
 # Torrent & DL
 
-Direct downloads and torrents for the PS5, in their own app. Downloads keep going in the background, and you can add links, magnets, `.torrent` files and any other file from your phone or PC.
+Torrent & DL is a download manager for the PS5. Direct links and torrents in one app, downloads that keep running in the background, debrid accounts, search, and a web panel so you can send stuff to the console from your phone or PC.
+
+It's tested on a real PS5 and works. Install it, open it once, and from then on you can basically forget about it: paste a link or a magnet, close the app, go play something, and the files are there when you come back.
+
+- **Title ID:** `PTDL00000`
+- **Version:** 1.0
+- **Where files go:** wherever you choose for each download. By default links go to `/data/download` and torrents to `/data/torrent`
+- **Web panel:** `http://<PS5 address>:7777` (protected by a 4 digit PIN)
+
+## The app
+
+This is the main screen. Everything that's downloading is in the list on the left, links and torrents together. The panel on the right always shows the one you have selected: speed down and up, time left, how much is done, peers, a map of the pieces and the files inside.
+
+![Downloading](screenshots/01-downloading.png)
+
+A direct link, and a torrent that a debrid account (Real-Debrid here) is downloading on its servers for you:
 
 | | |
 |---|---|
-| Title ID | `PTDL00000` |
-| Version | 1.0 beta |
-| Files | to the folder you choose for each download, or by default links to `/data/download`, torrents and magnets to `/data/torrent` |
-| Web panel | `http://<PS5 address>:7777`, protected by a 4-digit PIN |
+| ![A direct link](screenshots/04-link-panel.png) | ![Cloud job](screenshots/12-cloud-job.png) |
 
-> **Beta.** Still being tested on a real console. Expect rough edges and please report what you find.
+Search looks in all your sources at once. If your debrid account already has a result, it's marked as "Ready", wich means it comes down straight away at full speed:
 
-## Screenshots
+![Search](screenshots/05-search.png)
 
-The app's own on-screen interface, drawn by its OpenGL UI kit (the same UI code the console runs, rendered off-screen), and the web panel as a phone shows it. What they show comes from the real download service at work on a PC, with invented files and sites.
+Settings is one list split in sections: downloads, folders, torrents, cloud accounts and search sources. On the right you always get a short explanation of what the selected option does.
 
-| Downloading: a torrent, with its pieces, peers and files | Downloading: a direct link |
+| | |
 |---|---|
-| ![Downloading](screenshots/01-downloading.png) | ![A direct link](screenshots/04-link-panel.png) |
-| **A torrent your cloud account is downloading** | **Connecting a cloud account with a QR** |
-| ![Cloud job](screenshots/12-cloud-job.png) | ![Connect an account](screenshots/13-connect-account.png) |
-| **Your cloud's files** | **Choosing a torrent's files and their priority** |
-| ![Cloud files](screenshots/14-cloud-files.png) | ![Choose files](screenshots/15-choose-files.png) |
-| **Completed** | **Settings: general, torrents, cloud accounts, search sources** |
-| ![Completed](screenshots/02-completed.png) | ![Settings](screenshots/03-settings.png) |
-| **Search (results your cloud already has are marked)** | **Add from phone or PC (QR)** |
-| ![Search](screenshots/05-search.png) | ![QR panel](screenshots/06-qr-panel.png) |
-| **Options** | **Choosing where a download goes** |
-| ![Options](screenshots/07-options.png) | ![Choose the folder](screenshots/08-choose-folder.png) |
-| **Places and recent folders** | **Web panel on a phone: the queue, choosing a torrent's files** |
-| ![Places](screenshots/09-folder-places.png) | <img src="screenshots/10-web-panel.png" alt="Web panel" width="220"> <img src="screenshots/11-panel-files.png" alt="Choosing a torrent's files in the web panel" width="220"> |
-| **Web panel: cloud accounts** | **Web panel: an API key, from the PS5's QR** |
-| <img src="screenshots/16-web-accounts.png" alt="Cloud accounts in the web panel" width="220"> | <img src="screenshots/17-web-key.png" alt="Pasting an API key" width="220"> |
-| **Web panel on a PC** | |
-| ![Web panel on a PC](screenshots/18-web-desktop.png) | |
+| ![Settings](screenshots/19-settings.png) | ![Cloud accounts in settings](screenshots/03-settings.png) |
 
-All screenshots are in [`screenshots/`](screenshots).
+For a torrent you can pick only the files you want and give each one a priority. The Options menu has everything else for the selected download (pause, retry, remove, delete with the file…):
 
-## Features
+| | |
+|---|---|
+| ![Choose files](screenshots/15-choose-files.png) | ![Options](screenshots/07-options.png) |
 
-- **Direct links of any kind**: HTTP and HTTPS downloads of any file type. What a link is, is decided by what the server answers and not by the extension in its address; file-host pages the engine can resolve are followed to the file.
-- **Torrents and magnet links**, with up to 3 torrents active at once. `.torrent` files in the newer BitTorrent v2 hybrid format open too, and a link to a `.torrent` file (or an indexer's download link) starts the torrent instead of just saving the file.
-- **You choose where each download goes**: before a download starts, a folder picker opens on the PS5 (console storage, USB drives, extended storage, the folders used last, and new folders). The web panel asks the same before anything you send is downloaded. It can be switched off (the panel then has a "Save to" choice), and the default folders changed, in Settings.
-- **Background downloads**: the work is done by `ptdld`, the app's own background service. Close the app and the downloads continue; open it again and you find them where they are.
-- **Faster downloads**: a big file from a server that allows it comes down over several connections at once (8 by default, up to 16, in Settings); torrents use uTP as well as TCP, keep up to 200 peers each, upload without a cap, and the torrent port (51413) is opened on the router by itself when the router allows it (UPnP or NAT-PMP; Settings shows whether it worked). Up to 5 torrents at once.
-- **Cloud accounts (debrid services)**: Real-Debrid, AllDebrid, Premiumize, TorBox, Debrid-Link, Offcloud and put.io. A connected account downloads torrents on its own servers, even with no seeds near you, then each file comes to the PS5 as a direct link at full speed; links to file hosters are unlocked by it; search results it already has are marked "Ready"; and its cloud can be browsed and downloaded from. Real-Debrid and AllDebrid sign in with a QR on the PS5 (scan, approve, done); the others with their API key, pasted in the web panel the PS5's QR opens. If the cloud cannot take a torrent, the console's own torrent engine downloads it.
-- **A full torrent engine**: choose which files of a torrent to download and how urgent each is (skip, low, normal, high), optionally before it starts; pieces in order, to watch a video while it downloads, or the rarest first (the default, fastest).
-- **DNS of your choice**: Cloudflare (default), Google, Quad9 or the network's own, for trackers and sites that some providers' DNS does not answer for. If the chosen one does not answer, the network's own is used.
-- **Downloads that go on by themselves**: after a restart of the service, of the app or of the console (open the app once, and it starts the service again), what was coming down goes on from where it was, links and torrents alike, and what you paused stays paused. When the network drops, downloads wait ("No network") and go on as soon as it is back; a server that stops answering is tried again every minute.
-- **Web panel for phone and PC**, laid out for each: tabs on a PC, a bottom bar on a phone, every download a card with large buttons. Scan the QR code on the PS5, then paste a link or a magnet, send `.torrent` files or **any other file of any size** (it is copied to `/data/download`), follow the queue live, pause, resume, remove and change the settings.
-- **Search** with five built-in sources (Torrents-CSV, The Pirate Bay, YTS, EZTV, NYAA) and, if you run them, your own **Prowlarr**, **Jackett** or other Torznab indexers. Every source can be switched on or off, from the PS5 and from the web panel.
-- **Updates itself**: a new build of the app replaces the service of the old one on its own, and the downloads that were running go on from where they were.
-- **One screen for everything**: what is coming down (links and torrents together) on the left, and beside it a panel that is always open on the selected download: speed down and up, time left and time spent so far, size and amount downloaded, peers, ratio, the torrent's pieces as a map, its fastest peers with their speed, and its files. The speeds are measured from the data that actually arrives, and the free space is the console storage's own.
-- **Settings**: simultaneous downloads (1 to 5, default 3), active torrents at once (1 to 3), total speed limit.
+Before a download starts you choose where it goes: console storage, a USB drive, extended storage, the folders you used last, or a new folder.
 
-## Requirements
+| | |
+|---|---|
+| ![Choose the folder](screenshots/08-choose-folder.png) | ![Places](screenshots/09-folder-places.png) |
 
-- A jailbroken PS5 with an **ELF loader listening on port 9021**. The app uses it to launch the background service, and to replace it after an update of the app.
-- A way to install `.ffpkg` images, for example **ShadowMountPlus**, which mounts the images it finds in `/data/homebrew`.
+And the QR code that opens the web panel on your phone, already unlocked:
 
-## Installation
+![QR panel](screenshots/06-qr-panel.png)
 
-1. Download `PTDL00000.ffpkg` from the [Releases](../../releases) page.
-2. Copy it to **`/data/homebrew/`** on the PS5, for example over FTP.
+## Debrid accounts
+
+This is the part I like the most. Connect a debrid account and torrents go through it first: the service downloads the torrent on its own servers, even if there are no seeds anywhere near you, then the files arrive on the PS5 as normal direct links, as fast as your connection goes. Links from file hosters (the ones with waiting times and slow free downloads) get unlocked by your account too.
+
+| Service | How you connect it | Shows "Ready" in search |
+|---|---|---|
+| Real-Debrid | QR on the PS5 | |
+| AllDebrid | QR on the PS5 | |
+| Premiumize | API key | ✓ |
+| TorBox | API key | ✓ |
+| Debrid-Link | API key | ✓ |
+| Offcloud | API key | ✓ |
+| put.io | API key | |
+
+With **Real-Debrid** and **AllDebrid** you scan the QR on the PS5, approve on the site and thats it, nothing to type. For the others the QR opens the web panel on your phone already on that account, you paste your API key and press Connect. There's a button in the panel that takes you to the page of the service where the key is, so you don't have to look for it.
+
+| | |
+|---|---|
+| ![Connect with a code](screenshots/13-connect-account.png) | ![Connect with an API key](screenshots/21-connect-key.png) |
+
+Once it's connected you can see your plan and how many days are left, browse everything in your cloud and download any of it to the PS5, turn the account off for a while, or sign out:
+
+| | |
+|---|---|
+| ![Account](screenshots/20-account.png) | ![Cloud files](screenshots/14-cloud-files.png) |
+
+You don't lose anything if the cloud can't handle a torrent: if it refuses it, or it sits at 0% for 15 minutes, the console's own torrent engine takes over automatically.
+
+## Everything it does
+
+- **Any direct link.** HTTP and HTTPS, any kind of file. It goes by what the server actually sends, not by the extension in the address, and file host pages it knows are followed to the real file.
+- **Fast links.** Big files come down over several connections at once (8 by default, 1 to 16 in Settings) when the server allows it. Pause it, restart the console, and it continues from where it stopped.
+- **Torrents and magnets**, up to 5 at the same time. BitTorrent v2 and hybrid `.torrent` files are supported, and a link to a `.torrent` file starts the torrent directly.
+- **A real torrent engine.** Choose the files you want and their priority (skip, low, normal, high), also before the torrent starts if you turn on "Choose the files first". Pieces in order when you want to watch something while it downloads, otherwise rarest first, which is faster. uTP, up to 200 peers per torrent, no upload limit, and port 51413 gets opened on your router automatically when the router allows it (UPnP / NAT-PMP). Settings shows you if it worked.
+- **Your folders.** You pick the folder every time, or turn that off and use the defaults. The default folders can be changed too.
+- **Background downloads.** The work is done by `ptdld`, the app's own background service. Close the app, the downloads keep going.
+- **Nothing gets lost.** Restart the app, the service or the whole console (then open the app once so the service starts again) and every download carries on from where it was. Paused stuff stays paused. If the network drops, downloads wait and start again on their own when it comes back.
+- **DNS of your choice.** Cloudflare (default), Google, Quad9 or your network's one. Handy if your provider's DNS blocks trackers or sites. If the one you chose doesn't answer, it uses the network's one.
+- **Search** with 5 built-in sources (Torrents-CSV, The Pirate Bay, YTS, EZTV, NYAA) plus your own Prowlarr, Jackett or any Torznab indexer. Every source can be turned on and off.
+- **Web panel** for phone and PC, see below.
+- **Updates itself.** Install a new version and it replaces the old service by itself. Running downloads just continue in the new one.
+
+## What you need
+
+- A jailbroken PS5 with an **ELF loader on port 9021**. The app uses it to start its background service, and to replace it after an update.
+- Something to install `.ffpkg` images, for example **ShadowMountPlus**, which mounts whatever it finds in `/data/homebrew`.
+
+## Install
+
+1. Download `PTDL00000.ffpkg` from [Releases](../../releases).
+2. Copy it to **`/data/homebrew/`** on the PS5 (FTP is the easiest way).
 3. ShadowMountPlus mounts it and **Torrent & DL** appears on the Home screen.
 
-The `PTDL00000` folder in this repository is the same app as a folder, except for `sce_module/libc.prx`, which is not stored here. It is inside the release image, and `PTDL00000/sce_module/README.txt` explains where to get it.
+The `PTDL00000` folder in this repo is the same app as a normal folder, except `sce_module/libc.prx` wich can't be shared here. It's inside the release image, and `PTDL00000/sce_module/README.txt` tells you where to get it.
 
 ## First start
 
-1. Open **Torrent & DL**. If the background service is not running, the app starts it through the ELF loader. This takes a few seconds.
-2. The queue screen shows a **QR code**, the panel address (`<PS5 address>:7777`) and a **4-digit PIN**.
-3. Scan the QR code with your phone. The panel opens already unlocked: the link carries the PIN and the browser remembers it.
+1. Open **Torrent & DL**. The first time, it starts its background service through the ELF loader. It takes a few seconds.
+2. The main screen shows a **QR code**, the address of the panel and a **4 digit PIN**.
+3. Scan the QR with your phone. The panel opens already unlocked, because the link carries the PIN and your browser remembers it.
 
-On a PC, open `http://<PS5 address>:7777` and type the PIN.
+On a PC open `http://<PS5 address>:7777` and type the PIN.
 
-## Controls
-
-The left stick and the D-pad move the selection everywhere.
-
-| Screen | Button | Action |
-|---|---|---|
-| Everywhere | L1 / R1 | Change tab or filter |
-| | ○ | Back / close |
-| | Touchpad | Show the QR code full screen, with address and PIN |
-| Downloading / Completed | △ | Pause or resume the selected download |
-| | ✕ | What can be done with it (the Options menu) |
-| | □ | Search |
-| | OPTIONS | Options menu |
-| Search | ✕ | Download now (first choose the folder, if asked) |
-| | △ | Later: added to the queue, paused |
-| | □ | New search (on-screen keyboard) |
-| | L1 / R1 | All, torrents, direct links |
-| Options menu | ✕ | Choose |
-| | ← / → | Change a value |
-| Folder picker | ✕ | Open a folder, or download here |
-| | △ | Up one folder; from a drive, the places and recent folders |
-| | □ | New folder (on-screen keyboard) |
-| | ○ | Cancel |
-| Settings | ← / → | Change a value, switch a search source or a cloud account on or off |
-| | ✕ | Switch an option; change a default folder; connect or manage a cloud account |
-| | L2 / R2 | A page up or down |
-| Cloud account | ✕ | Your files / use it / sign out; while connecting, △ asks for a new code |
-| Your cloud's files | ✕ | Open a torrent or folder; download a file |
-| | □ | Download all of a torrent or folder |
-| Choosing files | ✕ | A file in or out |
-| | ← / → | Its priority: skip, low, normal, high |
-| | □ | All or none |
-| | OPTIONS | Pieces in order on or off |
-| | △ | Start (a torrent waiting for its files) |
-| | OPTIONS | Remove a source you added |
-| Full-screen QR | △ | New PIN: other devices must type it again |
-
-The app has three tabs: **Downloading** (direct links and torrents together), **Completed** and **Settings**. The details of the selected download are always on the right of the list.
-
-The **OPTIONS** menu has two parts. For the selected download: pause or resume, retry, remove from the list (the file stays), delete with the file; for a torrent also choose its files and pieces in order; for a torrent in the cloud, download it as a torrent instead. For all downloads: simultaneous downloads, active torrents at once, total speed limit, restart the download service (what was coming down, links and torrents, goes on in the new one).
+That's all the setup there is. The buttons you can use are always shown at the bottom of every screen, so there's nothing to learn.
 
 ## Web panel
 
-Open `http://<PS5 address>:7777` on any device on the same network.
+Open `http://<PS5 address>:7777` on any phone, tablet or PC on the same network as the PS5. It's made for both: on a phone you get big cards and a bar at the bottom (Downloads, Search, Cloud, Settings), on a PC tabs at the top and more things side by side.
 
-- **Download**: paste a link or a magnet and press Download. An address without `https://` and a bare info-hash are understood too. A link to a `.torrent` file starts the torrent.
-- **Files**: tap the drop area or drag files onto it. `.torrent` files start as torrents; any other file, whatever its type and size, is copied to the PS5 and listed with the finished downloads.
-- **Upload rows**: every file sent gets a row with its progress; for a `.torrent` the row then says "Torrent started" and the folder, or why it did not start.
-- **Where should it go?**: with "Ask where to save each download" on, the panel asks before each link, search result or file (once for a group of files): the default folders, the console's storage, a USB drive or extended storage, a recent folder, or a new one. With it off, **Save to** keeps one choice, which your browser remembers.
-- **Search**: type some words and press Search, then Send to PS5 on a result.
-- **On the PS5 now**: the live queue, with pause, resume and remove, and Clear finished.
-- **Cloud accounts**: connect, manage and browse your debrid accounts. Opened from the QR on the PS5, the panel goes straight to the account to connect.
-- **Files** of a torrent: in or out, priority, pieces in order, and Start for one waiting for its files.
-- **Settings**: simultaneous downloads, active torrents, speed limit, whether to ask where each download goes, the two default folders, the torrent and cloud options, your Prowlarr and Jackett, and the search sources.
+| | | |
+|---|---|---|
+| <img src="screenshots/10-web-panel.png" alt="Downloads on a phone" width="240"> | <img src="screenshots/22-web-search.png" alt="Search on a phone" width="240"> | <img src="screenshots/16-web-accounts.png" alt="Debrid accounts on a phone" width="240"> |
+| <img src="screenshots/11-panel-files.png" alt="Choosing a torrent's files" width="240"> | <img src="screenshots/17-web-key.png" alt="Pasting an API key" width="240"> | |
+
+On a PC:
+
+![Web panel on a PC](screenshots/18-web-desktop.png)
+
+![Debrid services on a PC](screenshots/23-web-services.png)
+
+![Settings on a PC](screenshots/24-web-settings.png)
+
+From the panel you can:
+
+- **Download**: paste a link or a magnet. It also understands an address without `https://` and a bare info hash.
+- **Send files**: tap the box or drop files on it. A `.torrent` starts as a torrent, anything else (any type, any size) is copied to the PS5.
+- **Choose the folder**: with "Ask where to save" on, the panel asks where each thing goes, same as on the PS5.
+- **Search** and send any result to the PS5 with one tap.
+- **Follow the queue** live: pause, resume, remove, clear the finished ones, choose a torrent's files.
+- **Manage your debrid accounts** and browse your cloud.
+- **Change the settings**, including your Prowlarr, Jackett and your own search sources (those are set only from the panel).
 
 ## Search sources
 
-Search works as it is, with five built-in sources: **Torrents-CSV**, **The Pirate Bay**, **YTS**, **EZTV** and **NYAA**. Switch each one on or off under **Settings** on the PS5 (← / →), or under **Search sources** in the web panel.
+Search works out of the box with **Torrents-CSV**, **The Pirate Bay**, **YTS**, **EZTV** and **NYAA**. Turn each one on or off in Settings, on the PS5 or in the panel.
 
-To add the indexers you run yourself:
+To add your own indexers:
 
-1. Open the web panel, then **Settings**.
-2. Fill in the address and the API key of your Prowlarr (for example `http://192.168.1.10:9696`) or Jackett (for example `http://192.168.1.10:9117`), or both, and press **Save**. Any other Torznab source goes under **Add a source**: a name, its address (or a full URL with `{q}` for the search text and `{key}` for the key) and, if it needs one, the API key.
-3. Search from the PS5 (□) or from the panel. The results of every source that is on come together, sorted by seeds.
+1. Open the web panel and go to **Settings**.
+2. Fill in the address and API key of your Prowlarr (like `http://192.168.1.10:9696`) or Jackett (like `http://192.168.1.10:9117`) and press **Save**. Any other Torznab source goes under **Add a source**: a name, its address (or a full URL with `{q}` for the search text and `{key}` for the key) and the API key if it needs one.
+3. Search from the PS5 or from the panel. Results from every source that's on are shown together, sorted by seeds.
 
-The API keys stay on the PS5, in `/data/ptdl/ptdld/settings.txt`. The panel only shows whether a key is saved.
+API keys are stored only on the PS5 (`/data/ptdl/ptdld/settings.txt`). The panel never shows them back, only whether one is saved.
 
-## Folders and files
+## Folders
 
-| Path | What it holds |
+| Path | What's in it |
 |---|---|
-| `/data/download` | Direct downloads, unless you choose another folder (the default can be changed) |
-| `/data/torrent` | Torrent and magnet downloads, unless you choose another folder (the default can be changed) |
-| Any folder you choose | In `/data`, on a USB drive (`/mnt/usb0`…) or on extended storage (`/mnt/ext0`…); nothing else is accepted |
-| `/data/ptdl/ptdld` | The service: `settings.txt`, `pin.txt`, `ptdld.log`, `accounts.txt` (cloud account keys, readable only by the service), `cloud_jobs.txt`, `incoming/` (uploaded `.torrent` files), `bt/` (torrent engine state) |
+| `/data/download` | Direct downloads, unless you choose another folder |
+| `/data/torrent` | Torrents and magnets, unless you choose another folder |
+| Any folder you choose | Under `/data`, on a USB drive (`/mnt/usb0`…) or on extended storage (`/mnt/ext0`…) |
+| `/data/ptdl/ptdld` | The service: `settings.txt`, `pin.txt`, `ptdld.log`, `accounts.txt` (debrid keys, readable only by the service), `cloud_jobs.txt`, `incoming/`, `bt/` (torrent state) |
 | `/data/ptdl` | The app's own data |
-
-Torrent & DL shares a few things with **PS Play**, in `/data/ps_play`: the certificate bundle, the download time window and the engine log. Its settings, PIN, log, download list, cloud accounts and torrent state are its own; the first time it starts, it takes the Real-Debrid, AllDebrid, Premiumize and TorBox keys PS Play already has, once.
 
 ## Ports
 
 | Port | Used for |
 |---|---|
 | 7777 | Web panel (local network) |
-| 7778 | The app talking to the service (console only) |
-| 9021 | ELF loader, used to start the service and to replace it after an update |
-
-None of them clash with PS Play (2124 web panel, 2126 download service).
+| 7778 | The app talking to the service (only inside the console) |
+| 9021 | ELF loader, to start the service and replace it after an update |
+| 51413 | Torrents (opened on the router automatically when possible) |
 
 ## Troubleshooting
 
-- **"The download service is not running"**: the ELF loader on port 9021 is not running. Start it, then reopen the app.
-- **The panel does not open**: the phone or PC must be on the same network as the PS5. Check the address on the QR card. After the PS5 changes network (from Wi-Fi to a phone's hotspot, say) the service opens the panel again on the new address by itself within a few seconds; if it still refuses, use OPTIONS > Restart the download service.
-- **"Wrong PIN"**: press the touchpad on the PS5 to see the current PIN. △ there makes a new one.
-- **The search finds nothing**: check that at least one source is on (Settings on the PS5, or Search sources in the panel).
-- **"Service update waits for the torrents to finish"**: a new build of the app found the service of the old one still running, with a torrent that is not finished. It goes on using it and replaces it by itself as soon as the torrents are finished or removed.
-- **"Old download service in use: no ELF loader on port 9021"**: the same, but the ELF loader is not running, so the new service could not be started. Start the loader, then reopen the app.
-- **"Torrent not started"** after sending a `.torrent`: the reason follows on the same row (usually a damaged file). Hybrid v1/v2 torrents need this build or a later one.
-- **Logs**: `/data/ptdl/ptdld/ptdld.log`.
+- **"The download service is not running"**: the ELF loader on port 9021 isn't running. Start it and open the app again.
+- **The panel doesn't open**: your phone or PC must be on the same network as the PS5, check the address under the QR. If the PS5 switched network (from Wi-Fi to a hotspot for example) the panel moves to the new address by itself after a few seconds. Still nothing? Options > Restart the download service.
+- **"Wrong PIN"**: press the touchpad on the PS5 to see the current PIN. △ makes a new one (every device will have to type it again).
+- **Search finds nothing**: check that at least one source is on.
+- **"Service update waits for the torrents to finish"**: you installed a new version while the old service still had a torrent running. It keeps the old one until the torrents are done or removed, then swaps it by itself.
+- **"Old download service in use: no ELF loader on port 9021"**: same thing, but the loader isn't running so the new service can't start. Start the loader and reopen the app.
+- **"Torrent not started"** after sending a `.torrent`: the reason is written on the same row, usually the file is damaged.
+- **A debrid account says the key is wrong**: copy it again from the service's site, sometimes a space ends up at the end.
+- **Logs**: `/data/ptdl/ptdld/ptdld.log`. If you open an issue please attach it, it helps alot.
 
-## Known limitations of this beta
+## Not there yet
 
-- At most 3 torrents at once (the engine has 3 slots).
-- No scheduled downloads and no choice of single files inside a torrent yet.
-- Prowlarr, Jackett and your own sources can be set only from the web panel.
-- Links are HTTP and HTTPS only (no `ftp://`).
-- The screenshots above are off-screen renders of the app's own interface, not photos of a console.
+- Scheduled downloads.
+- `ftp://` links (only HTTP and HTTPS for now).
+- Prowlarr, Jackett and custom sources can be set only from the web panel, not from the PS5.
 
 ## Source code and building
 
-The full source is in [`source/`](source) and is released under the **GPL-3.0-or-later** ([`LICENSE`](LICENSE)). It is the PS Play source tree: PS Play, Torrent & DL and PYMS are built as **one executable**, and the title in each app's `param.json` decides which app starts.
+The full source is in [`source/`](source), under the **GPL-3.0-or-later** ([`LICENSE`](LICENSE)).
 
 | Path | What it is |
 |---|---|
-| `source/src/concepts/torrentdl.cpp` | Torrent & DL itself |
-| `source/src/concepts/registry.cpp` | Which app starts, from the title ID |
-| `source/src/psplay/` | The modules shared with PS Play: network, YouTube, player, covers |
-| `source/apps/ptdl/sce_sys/` | Torrent & DL's `param.json`, icon and Home backgrounds |
-| `source/tools/package_ptdl.sh` | Packaging: the app folder, the zip and the `.ffpkg` image |
-| `source/tools/ptdld/` | Torrent & DL's background service (`ptdld`) and its web panel |
+| `source/src/concepts/torrentdl.cpp` | The app |
+| `source/tools/ptdld/` | The background service (`ptdld`), the debrid accounts and the web panel |
+| `source/apps/ptdl/sce_sys/` | `param.json`, icon and backgrounds |
+| `source/tools/package_ptdl.sh` | Packaging: app folder, zip and `.ffpkg` |
 
-**What you need:** Linux with clang 18, Python 3 with Pillow, and the toolchain the PS Play tree sets up in `.deps/`: the PS5 payload SDK, ps5-opengl and the PacBrew packages. The PS Play README and `source/docs/` describe it.
+**You need:** Linux with clang 18, Python 3 with Pillow, and the toolchain set up in `.deps/` (PS5 payload SDK, ps5-opengl and the PacBrew packages). `source/docs/` explains how to get it.
 
-**To build:**
+**Build:**
 
 ```
 cd source
@@ -206,15 +209,15 @@ make app PS5_OPENGL_PREFIX=$PWD/.deps/ps5-opengl/current HOST_CXX=clang++
 bash tools/package_ptdl.sh
 ```
 
-The result is in `source/dist/`.
+The result ends up in `source/dist/`.
 
-## Credits and licences
+## Credits
 
-- **InsideMatrixDEV**: Torrent & DL and PS Play.
+- **InsideMatrixDEV**: Torrent & DL.
 - **ps5-homebrew-ui** by BlackBearReloaded (GPL-3.0-or-later): the UI kit the app is built on.
 - **libtransmission 3.00** (GPL-2.0 or GPL-3.0, some files MIT/BSD): the torrent engine.
-- **curl** (curl licence), **Mbed TLS** (Apache-2.0), **libevent** (BSD-3-Clause), **libpsl** (MIT), **zstd** (BSD), **zlib** (zlib licence).
+- **curl** (curl licence), **Mbed TLS** (Apache-2.0), **libevent** (BSD-3-Clause), **libpsl** (MIT), **zstd** (BSD), **zlib** (zlib licence), **cJSON** (MIT).
 
 Torrent & DL is released under the **GPL-3.0-or-later**.
 
-Torrent & DL is not affiliated with or endorsed by Sony Interactive Entertainment. Download only content you have the right to download.
+Not affiliated with or endorsed by Sony Interactive Entertainment. Only download things you have the right to download.
