@@ -33,11 +33,11 @@ with open(sys.argv[1], encoding="utf-8") as source:
 title_id = value.get("titleId", "")
 concept_id = value.get("conceptId", "")
 content_id = value.get("contentId", "")
-if not re.fullmatch(r"(PPSA|PSPL)\d{5}", title_id):
-    raise SystemExit("param.json titleId must use PPSA or PSPL followed by five digits")
+if not re.fullmatch(r"(PPSA|PSPL|PTDL)\d{5}", title_id):
+    raise SystemExit("param.json titleId must use PPSA, PSPL or PTDL followed by five digits")
 if not re.fullmatch(r"\d{5}", concept_id):
     raise SystemExit("param.json conceptId must contain five digits")
-if (not re.fullmatch(r"[A-Z]{2}\d{4}-(PPSA|PSPL)\d{5}_00-[A-Z0-9]{16}", content_id)
+if (not re.fullmatch(r"[A-Z]{2}\d{4}-(PPSA|PSPL|PTDL)\d{5}_00-[A-Z0-9]{16}", content_id)
         or title_id not in content_id):
     raise SystemExit("param.json contentId must be valid and contain titleId")
 if not re.fullmatch(r"\d{2}\.\d{3}\.\d{3}", value.get("contentVersion", "")):
@@ -99,6 +99,15 @@ for source in "${source_paths[@]}"; do
 done
 (( ${#sources[@]} > 0 )) || { echo "src/ has no C or C++ sources" >&2; exit 2; }
 
+# Torrent & DL (PTDL00000) lean build: an explicit source list replaces the src/ glob,
+# so the standalone eboot compiles only the kit + the page, not all of PS Play.
+# Guarded: without this variable the normal PS Play build is byte-for-byte unchanged.
+if [ -n "${PTDL_SOURCES_FILE:-}" ]; then
+    mapfile -t sources < "$PTDL_SOURCES_FILE"
+    (( ${#sources[@]} > 0 )) || { echo "PTDL_SOURCES_FILE is empty" >&2; exit 2; }
+    echo "==> [app] PTDL lean source set: ${#sources[@]} files" >&2
+fi
+
 definitions=()
 includes=()
 archives=()
@@ -146,7 +155,7 @@ fi
 
 objects=()
 for source in "${sources[@]}"; do
-    [[ $source =~ ^src/[A-Za-z0-9_./-]+\.(c|cc|cpp)$ && -f $root/$source ]] || {
+    [[ $source =~ ^(src|ptdl_standalone)/[A-Za-z0-9_./-]+\.(c|cc|cpp)$ && -f $root/$source ]] || {
         echo "invalid source: $source" >&2; exit 2;
     }
     object="$build/obj/$source.o"
@@ -182,7 +191,8 @@ done
 
 
 # ---- v6.1: core emulatori vendored da PS Play originale (src/emu) ----
-if [[ -d $root/src/emu ]]; then
+# PTDL lean: l'app Torrent & DL non ha emulatori -> salta l'intero blocco.
+if [[ -z ${PTDL_SOURCES_FILE:-} && -d $root/src/emu ]]; then
     emu_api=(retro_init retro_deinit retro_api_version retro_get_system_info
         retro_get_system_av_info retro_set_controller_port_device retro_reset retro_run
         retro_serialize_size retro_serialize retro_unserialize retro_cheat_reset
@@ -496,7 +506,7 @@ fi
 # ---- v7.13: client torrent dell'ELF = libtransmission 3.00 (MIT) + adapter pp_bt_download ----
 # Stesse regole del Makefile dell'ELF: tutti i .c di libtransmission tranne
 # crypto-utils-fallback.c (crittografia = backend mbedTLS), dht, b64, port PS5.
-if [[ -d $root/src/vendor/transmission ]]; then
+if [[ -z ${PTDL_SOURCES_FILE:-} && -d $root/src/vendor/transmission ]]; then
     tr_root="$root/src/vendor/transmission"
     tr_flags=(-I"$tr_root" -I"$tr_root/libtransmission" -I"$tr_root/port" -I"$root/src"
         -I"$root/src/psplay" -include "$tr_root/port/trconfig.h" "${pacbrew_cflags[@]}")

@@ -15,7 +15,7 @@
   "conceptId": "00000",
   "contentBadgeType": 1,
   "contentId": "UP9000-PTDL00000_00-TORRENTANDDL0000",
-  "contentVersion": "01.000.000",
+  "contentVersion": "01.000.001",
   "downloadDataSize": 256,
   "kernel": {
     "cpuPageTableSize": 268435456,
